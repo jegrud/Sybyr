@@ -1,0 +1,77 @@
+// Client for zecd, the Zcash wallet server (https://zecd.org).
+// It speaks Bitcoin Core's JSON-RPC. Amounts arrive as JSON numbers with up to
+// 8 decimals and are turned into integer zatoshis right here.
+
+import { ZATOSHIS_PER_ZEC } from '../shared/zip321.js';
+
+export class ZecdError extends Error {
+  constructor(message, code = null) {
+    super(message);
+    this.name = 'ZecdError';
+    this.code = code;
+  }
+}
+
+// Amounts stay far below 2^53 zatoshis, so rounding a double is exact.
+export function toZatoshis(amount) {
+  return BigInt(Math.round(Number(amount) * Number(ZATOSHIS_PER_ZEC)));
+}
+
+export class ZecdClient {
+  #url;
+  #authorization;
+  #fetch;
+
+  constructor({ url, user, password, fetch = globalThis.fetch }) {
+    if (!url || !user || !password) {
+      throw new ZecdError('ZECD_URL, ZECD_USER and ZECD_PASSWORD must be set');
+    }
+    this.#url = url;
+    this.#authorization = `Basic ${btoa(`${user}:${password}`)}`;
+    this.#fetch = fetch;
+  }
+
+  async call(method, ...params) {
+    const response = await this.#fetch(this.#url, {
+      method: 'POST',
+      headers: { Authorization: this.#authorization, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '1.0', id: 'sybyr', method, params }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    // Errors come back as HTTP 500 with a JSON body, as in Bitcoin Core.
+    const payload = await response.json().catch(() => null);
+    if (payload?.error) throw new ZecdError(payload.error.message, payload.error.code);
+    if (!response.ok || !payload) throw new ZecdError(`zecd answered HTTP ${response.status}`);
+    return payload.result;
+  }
+
+  // 'main' or 'test', plus how far the wallet has scanned.
+  async status() {
+    const info = await this.call('getblockchaininfo');
+    return { network: info.chain, blocks: info.blocks, headers: info.headers };
+  }
+
+  // A fresh shielded address. All of them pay into the same wallet, but nobody
+  // looking at two of them can tell that.
+  async newAddress() {
+    const { address } = await this.call('z_getaddressforaccount', 0);
+    return address;
+  }
+
+  // Received outputs since `cursor`, mempool included. Entries repeat until
+  // they are `depth` blocks deep, so callers must handle each output once.
+  async receivedSince(cursor, depth) {
+    const { transactions, lastblock } = await this.call('listsinceblock', cursor ?? '', depth);
+    const payments = transactions
+      .filter((entry) => entry.category === 'receive')
+      .map((entry) => ({
+        id: `${entry.txid}:${entry.vout}`,
+        txid: entry.txid,
+        address: entry.address,
+        zatoshis: toZatoshis(entry.amount),
+        confirmations: entry.confirmations,
+        memo: entry.memoStr ?? null,
+      }));
+    return { payments, cursor: lastblock };
+  }
+}

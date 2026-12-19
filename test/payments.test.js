@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { PaymentWatcher } from '../src/server/payments.js';
+import { ZecdClient, ZecdError, toZatoshis } from '../src/server/zecd.js';
+import { buildMemo, createOrderKey, deriveOrderId } from '../src/shared/envelope.js';
+
+const PRICE = 156_000n;
+
+async function setup({ minConfirmations = 1 } = {}) {
+  const orderKey = createOrderKey();
+  const order = { id: await deriveOrderId(orderKey), zatoshis: PRICE };
+  const updates = [];
+  const cursors = [];
+  let payments = [];
+  const handler = { run: async (update) => updates.push(update) };
+  const watcher = new PaymentWatcher({
+    wallet: {
+      receivedSince: async (cursor) => {
+        cursors.push(cursor);
+        return { payments, cursor: `block-${cursors.length}` };
+      },
+    },
+    findOrderByAddress: (address) => (address === 'order-address' ? order : null),
+    onUpdate: (update) => handler.run(update),
+    minConfirmations,
+  });
+  const payment = (fields) => ({
+    id: 'tx1:0',
+    txid: 'tx1',
+    address: 'order-address',
+    zatoshis: PRICE,
+    confirmations: 1,
+    memo: buildMemo(orderKey),
+    ...fields,
+  });
+  return {
+    orderKey,
+    updates,
+    cursors,
+    handler,
+    payment,
+    states: () => updates.map((update) => update.state),
+    poll: (...next) => {
+      payments = next;
+      return watcher.poll();
+    },
+  };
+}
+
+test('a payment is seen in the mempool, then paid once when confirmed', async () => {
+  const t = await setup();
+  await t.poll(t.payment({ confirmations: 0 }));
+  await t.poll(t.payment({ confirmations: 0 }));
+  await t.poll(t.payment({ confirmations: 1 }));
+  await t.poll(t.payment({ confirmations: 5 }));
+  assert.deepEqual(t.states(), ['seen', 'paid']);
+  assert.equal(t.updates[0].orderKey, undefined);
+  assert.deepEqual(t.updates[1].orderKey, t.orderKey);
+});
+
+test('the required number of confirmations is respected', async () => {
+  const t = await setup({ minConfirmations: 3 });
+  await t.poll(t.payment({ confirmations: 2 }));
+  assert.deepEqual(t.states(), ['seen']);
+  await t.poll(t.payment({ confirmations: 3 }));
+  assert.deepEqual(t.states(), ['seen', 'paid']);
+});
+
+test('a memo that arrives after the output is still picked up', async () => {
+  const t = await setup();
+  await t.poll(t.payment({ memo: null }));
+  await t.poll(t.payment({}));
+  assert.deepEqual(t.states(), ['no_memo', 'paid']);
+});
+
+test('too little money does not unlock the order, more than enough does', async () => {
+  const t = await setup();
+  await t.poll(t.payment({ zatoshis: PRICE - 1n }));
+  assert.deepEqual(t.states(), ['underpaid']);
+  await t.poll(t.payment({ id: 'tx2:0', zatoshis: PRICE + 1n }));
+  assert.deepEqual(t.states(), ['underpaid', 'paid']);
+});
+
+test('the key of another order and foreign memos are refused', async () => {
+  const t = await setup();
+  await t.poll(
+    t.payment({ id: 'a:0', memo: buildMemo(createOrderKey()) }),
+    t.payment({ id: 'b:0', memo: 'hello' }),
+  );
+  assert.deepEqual(t.states(), ['wrong_memo', 'wrong_memo']);
+  assert.ok(t.updates.every((update) => update.orderKey === undefined));
+});
+
+test('money on an address without an order is ignored', async () => {
+  const t = await setup();
+  await t.poll(t.payment({ address: 'someone-else' }));
+  assert.deepEqual(t.updates, []);
+});
+
+test('if handling a payment fails, it is retried and not lost', async () => {
+  const t = await setup();
+  const record = t.handler.run;
+  t.handler.run = async () => {
+    throw new Error('disk full');
+  };
+  await assert.rejects(t.poll(t.payment({})), /disk full/);
+  t.handler.run = record;
+  await t.poll(t.payment({}));
+  assert.deepEqual(t.states(), ['paid']);
+  assert.deepEqual(t.cursors, [null, null]);
+});
+
+test('zecd amounts become exact zatoshis', () => {
+  assert.equal(toZatoshis(0.00156), 156_000n);
+  assert.equal(toZatoshis(0.1 + 0.2), 30_000_000n);
+  assert.equal(toZatoshis(20_999_999.99999999), 2_099_999_999_999_999n);
+});
+
+function zecd(status, body) {
+  const requests = [];
+  const client = new ZecdClient({
+    url: 'http://wallet',
+    user: 'u',
+    password: 'p',
+    fetch: async (url, options) => {
+      requests.push({ url, ...options, body: JSON.parse(options.body) });
+      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+    },
+  });
+  return { client, requests };
+}
+
+test('received payments are read from the wallet history', async () => {
+  const entry = {
+    txid: 'ab', vout: 1, address: 'utest1x', amount: 0.00156, confirmations: 0, memoStr: 'hi',
+  };
+  const { client, requests } = zecd(200, {
+    result: {
+      transactions: [
+        { ...entry, category: 'receive' },
+        { ...entry, category: 'send', amount: -1 },
+        { ...entry, category: 'receive', vout: 2, memoStr: undefined },
+      ],
+      lastblock: 'ff',
+    },
+    error: null,
+  });
+  assert.deepEqual(await client.receivedSince(null, 10), {
+    payments: [
+      { id: 'ab:1', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: 'hi' },
+      { id: 'ab:2', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: null },
+    ],
+    cursor: 'ff',
+  });
+  assert.deepEqual(requests[0].body.params, ['', 10]);
+  assert.equal(requests[0].headers.Authorization, `Basic ${btoa('u:p')}`);
+});
+
+test('wallet errors keep their code, and a bad page is an error too', async () => {
+  const failing = zecd(500, { result: null, error: { code: -28, message: 'warming up' } });
+  await assert.rejects(failing.client.status(), { name: 'ZecdError', code: -28 });
+  await assert.rejects(zecd(401, '').client.status(), { message: 'zecd answered HTTP 401' });
+  assert.throws(() => new ZecdClient({ url: 'http://wallet', user: 'u', password: '' }), ZecdError);
+});

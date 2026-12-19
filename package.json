@@ -9,7 +9,8 @@
   },
   "scripts": {
     "test": "node --test",
-    "check:overpay": "node --env-file=.env scripts/check-overpay.js"
+    "check:overpay": "node --env-file=.env scripts/check-overpay.js",
+    "try:payment": "node --env-file=.env scripts/try-payment.js"
   },
   "license": "MIT"
 }
