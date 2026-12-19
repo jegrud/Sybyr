@@ -40,6 +40,7 @@
           <button type="button" class="primary" id="to-review" data-i18n="toReview"></button>
           <button type="button" id="open-file" data-i18n="openFile"></button>
           <button type="button" id="use-example" data-i18n="useExample"></button>
+          <button type="button" id="see-example" data-i18n="seeExample"></button>
           <input type="file" id="file" accept=".pdf,.docx,.txt" hidden>
         </div>
         <details id="recover">
@@ -85,6 +86,19 @@
           <button type="button" id="demo-pay" data-i18n="demoPay"></button>
           <p id="demo-status" role="status" hidden></p>
         </div>
+        <details id="wallet-help">
+          <summary data-i18n="walletHelp"></summary>
+          <ol>
+            <li><span data-i18n="walletStep1"></span>
+              <a href="https://github.com/zingolabs/zingo-pc/releases" target="_blank" rel="noreferrer">Zingo PC</a></li>
+            <li><span data-i18n="walletStep2"></span>
+              <a href="https://fauzec.com" target="_blank" rel="noreferrer">fauzec.com</a>,
+              <a href="https://faucet.testnet.valargroup.dev" target="_blank" rel="noreferrer">faucet.testnet.valargroup.dev</a></li>
+            <li data-i18n="walletStep3"></li>
+          </ol>
+          <p data-i18n="walletNote"></p>
+        </details>
+        <details id="evidence" hidden></details>
         <p class="note" data-i18n="keepTab"></p>
         <div class="actions">
           <button type="button" id="cancel" data-i18n="cancel"></button>
@@ -94,12 +108,14 @@
       <section id="step-result" hidden>
         <h2 data-i18n="step4" tabindex="-1"></h2>
         <div id="report"></div>
+        <p class="note" id="example-note" data-i18n="exampleNote" hidden></p>
         <p class="note" id="recovered-note" data-i18n="recoveredNote" hidden></p>
         <p class="note" data-i18n="disclaimer"></p>
         <div class="actions">
           <button type="button" class="primary" id="print" data-i18n="print"></button>
           <button type="button" id="new-order" data-i18n="newOrder"></button>
         </div>
+        <section id="letter" class="letter" hidden></section>
       </section>
 
       <section class="who" id="who">
@@ -114,8 +130,10 @@
     </main>
 
     <footer>
+      <p id="on-chain" hidden></p>
       <p id="totals" hidden></p>
       <p id="funding" hidden></p>
+      <p><a href="https://github.com/jegrud/Sybyr" target="_blank" rel="noreferrer" data-i18n="sourceCode"></a></p>
     </footer>
   </body>
 </html>

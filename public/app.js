@@ -3,6 +3,8 @@
 
 import qrcode from './vendor/qrcode.mjs';
 import { readDocx } from './docx.js';
+import { renderEvidence } from './evidence.js';
+import { renderLetter } from './letter.js';
 import { readPdf } from './pdf.js';
 import { TEXTS } from './i18n.js';
 import {
@@ -34,12 +36,13 @@ let info = null;
 let extraTerms = [];
 let keep = [];
 let redacted = null;
-// { id, key, entries, address, zatoshis, network }. An order opened with a memo
+// { id, key, entries, sent, address, zatoshis, network }, and a ticket where the
+// server may lose its disk. `sent` is the request that created it. An order opened with a memo
 // has no address and no entries: they existed only in the tab that was closed.
 let order = null;
 let exampleText = null; // Set while the field holds our example, unchanged.
 let review = null;
-let status = null; // { state, reason }
+let status = null; // { state, reason, demo, zatoshis, receivedZatoshis }
 let pollTimer = null;
 
 const t = (key, values = {}) =>
@@ -116,7 +119,10 @@ function renderInfo() {
   $('to-payment').textContent = t('toPayment', { tenge: info?.tenge ?? '' });
   $('testnet').hidden = info?.network !== 'test';
   $('temporary').hidden = !info?.temporary;
-  const { completed = 0, earnedCents = 0, spentCents = 0 } = info?.stats ?? {};
+  $('wallet-help').hidden = info?.network !== 'test';
+  const { completed = 0, earnedCents = 0, spentCents = 0, onChain = 0 } = info?.stats ?? {};
+  $('on-chain').hidden = onChain === 0;
+  $('on-chain').textContent = t('onChain', { n: onChain });
   $('totals').hidden = completed === 0;
   $('totals').textContent = t(info?.network === 'test' ? 'totalsTest' : 'totals', {
     n: completed,
@@ -204,11 +210,11 @@ async function createOrder() {
   try {
     const key = createOrderKey();
     const id = await deriveOrderId(key);
-    const sealed = toBase64Url(await seal(key, 'document', redacted.text));
-    const created = await api('POST', '/orders', { id, document: sealed, language });
+    const sent = { id, document: toBase64Url(await seal(key, 'document', redacted.text)), language };
+    const created = await api('POST', '/orders', sent);
     // Our own example with the automatic hiding, so nothing in it is the visitor's.
     const isExample = redacted.text === exampleText;
-    order = { id, key: toBase64Url(key), entries: redacted.entries, isExample, ...created };
+    order = { id, key: toBase64Url(key), entries: redacted.entries, sent, isExample, ...created };
     // This tab only: closing it erases the key.
     sessionStorage.setItem(SAVED_ORDER, JSON.stringify(order));
     status = { state: 'waiting' };
@@ -264,7 +270,9 @@ function copyField(label, value, shown = value, className = '') {
 function renderPayment() {
   if (!order.address) return;
   const { address, network } = order;
-  const zatoshis = BigInt(order.zatoshis);
+  // After a payment that was too small, the code and the link ask for the rest.
+  const missing = BigInt(order.zatoshis) - BigInt(status?.receivedZatoshis ?? 0);
+  const zatoshis = missing > 0n ? missing : BigInt(order.zatoshis);
   const memo = buildMemo(fromBase64Url(order.key));
   const uri = buildPaymentUri({ address, zatoshis, memo, network });
   const amount = formatZec(zatoshis);
@@ -276,6 +284,7 @@ function renderPayment() {
     ...copyField('memo', memo),
     ...copyField('paymentLink', uri),
   );
+  renderEvidence($('evidence'), { order, t, kindLabel, element });
 }
 
 // For visitors without a testnet wallet: we pay for our own example contract.
@@ -303,7 +312,12 @@ async function payDemo() {
 
 function renderStatus() {
   const { state, reason } = status;
-  $('status').textContent = t(state === 'offline' ? 'offline' : `state_${state}`, { reason });
+  const amount = (zatoshis) => `${formatZec(BigInt(zatoshis ?? 0))} ${info?.network === 'main' ? 'ZEC' : 'TAZ'}`;
+  $('status').textContent = t(state === 'offline' ? 'offline' : `state_${state}`, {
+    reason,
+    received: amount(status.receivedZatoshis),
+    total: amount(status.zatoshis),
+  });
   $('status').dataset.tone = PROBLEMS.has(state) ? 'problem' : state === 'waiting' ? '' : 'good';
   $('payment').hidden = !PAYABLE.has(state) || !order.address;
   // Once the money is on its way, one click must not throw the answer away.
@@ -322,6 +336,18 @@ async function recoverOrder() {
   return openPayment();
 }
 
+// A demo server may lose its disk while it sleeps. This tab still has the
+// encrypted order and the server's signature under its address and price.
+async function bringBack() {
+  if (!order.ticket) return false;
+  const { address, zatoshis, createdAt, ticket } = order;
+  const restore = { address, zatoshis, createdAt, ticket };
+  return api('POST', '/orders', { ...order.sent, restore }).then(
+    () => true,
+    (error) => error.status === 409,
+  );
+}
+
 async function poll() {
   clearTimeout(pollTimer);
   const { id, key } = order;
@@ -336,10 +362,14 @@ async function poll() {
       loadInfo();
       return;
     }
-    status = { state: answer.state, reason: answer.reason, demo: answer.demo };
+    const received = status?.receivedZatoshis ?? '0';
+    status = answer;
+    if (answer.receivedZatoshis !== received) renderPayment();
   } catch (error) {
     if (order?.id !== id) return;
-    status = { state: error.status === 404 ? 'lost' : 'offline' };
+    const restored = error.status === 404 && (await bringBack());
+    if (order?.id !== id) return;
+    status = { state: restored ? 'waiting' : error.status === 404 ? 'lost' : 'offline' };
   }
   renderStatus();
   if (!['failed', 'lost'].includes(status.state)) pollTimer = setTimeout(poll, POLL_MS);
@@ -387,7 +417,27 @@ function renderReview() {
     parts.push(element('h3', { textContent: t('missing') }), element('ul', {}, ...items));
   }
   $('report').replaceChildren(...parts);
-  $('recovered-note').hidden = Boolean(order.address);
+  $('recovered-note').hidden = Boolean(order.address ?? order.saved);
+  $('example-note').hidden = !order.saved;
+  renderLetter($('letter'), { findings: review.findings, show, t, element });
+}
+
+// A review of our example that the AI wrote earlier, for a look without paying.
+async function showExample() {
+  const file = async (name) => {
+    const response = await fetch(`/samples/${name}`);
+    if (!response.ok) throw new Error(`No ${name}`);
+    return response;
+  };
+  try {
+    const source = (await (await file(`${EXAMPLES[language]}.txt`)).text()).trim();
+    review = await (await file(`review-${language}.json`)).json();
+    order = { entries: redact(source).entries, saved: true };
+    renderReview();
+    showStep('result');
+  } catch {
+    showAlert('errorServer');
+  }
 }
 
 // Erases the order here and on the server.
@@ -423,6 +473,7 @@ $('use-example').addEventListener('click', async () => {
   exampleText = redact($('source').value.trim()).text;
   showAlert(null);
 });
+$('see-example').addEventListener('click', showExample);
 $('hide-selection').addEventListener('click', hideSelection);
 $('back').addEventListener('click', () => showStep('write'));
 $('to-payment').addEventListener('click', createOrder);

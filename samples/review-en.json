@@ -1,0 +1,61 @@
+{
+  "isContract": true,
+  "documentType": "Apartment rental agreement (12 months)",
+  "summary": "The Landlord rents out an apartment in Almaty for 250,000 tenge a month for 12 months, and the Tenant pays rent and a 500,000 tenge deposit. The contract is heavily one-sided: the Landlord can raise the rent or end the lease almost instantly, keep the deposit, and enter at any time, while the Tenant carries all the risk and cost. I would not sign it in this form.",
+  "findings": [
+    {
+      "severity": "high",
+      "quote": "The Landlord may change the rent at any time by giving the Tenant 1 day's notice.",
+      "problem": "The rent can be raised by any amount overnight. The Tenant cannot plan a budget, and if they refuse to pay the new price the Landlord can claim a breach. The fixed 12-month term and the 250,000 rent become meaningless.",
+      "suggestion": "The rent is fixed for the whole term. Any change only by written agreement of both sides, and not more than once a year with at least 60 days' notice."
+    },
+    {
+      "severity": "high",
+      "quote": "The Landlord may terminate this agreement unilaterally by giving the Tenant 3 days' notice.",
+      "problem": "The Tenant can be put out on the street within 3 days, without any reason, in the middle of the term. Moving costs and a search for new housing cannot be done in 3 days. Only the Landlord has this right.",
+      "suggestion": "Allow the Landlord to terminate only for a serious breach by the Tenant (for example, rent unpaid for over 30 days after a written warning), with at least 30 days' notice. Give the Tenant the same right."
+    },
+    {
+      "severity": "high",
+      "quote": "The deposit is not refundable under any circumstances.",
+      "problem": "The Tenant could lose 500,000 tenge (two months' rent) even if they leave the apartment spotless and pay everything on time, or even if the Landlord ends the lease early.",
+      "suggestion": "The deposit is returned within 7 days after the Tenant moves out, minus only proven unpaid rent, utilities or damage beyond normal wear, with a written list of deductions."
+    },
+    {
+      "severity": "high",
+      "quote": "If the Tenant moves out early, the Tenant pays the rent for the entire remaining term.",
+      "problem": "If the Tenant leaves after 2 months, they still owe 10 months, which is 2,500,000 tenge, even if the Landlord quickly rents the apartment to someone else. Combined with the Landlord's right to evict in 3 days, it is very unfair.",
+      "suggestion": "Allow the Tenant to leave with 30 days' written notice, paying only rent up to the move-out date. At most, a penalty of one month's rent. This should not apply if the Landlord caused the move or ended the lease."
+    },
+    {
+      "severity": "high",
+      "quote": "Late payment is subject to a penalty of 5% of the monthly rent for each day of delay.",
+      "problem": "5% of 250,000 is 12,500 tenge per day. After 20 days the penalty equals 250,000, a full month's rent. It is far above any reasonable level and could be used to build a large debt from a short delay.",
+      "suggestion": "Limit the penalty to a small rate, such as 0.1% per day, with a total cap (for example, 10% of the overdue amount)."
+    },
+    {
+      "severity": "high",
+      "quote": "The Tenant pays for major repairs, including the replacement of pipes and wiring, if they become necessary.",
+      "problem": "Major repairs of the building's systems are normally the owner's cost. The Tenant could face bills of hundreds of thousands of tenge for wear that is not their fault, in someone else's property.",
+      "suggestion": "The Landlord pays for major repairs and for any failure not caused by the Tenant. The Tenant pays only for small daily repairs and for damage they caused."
+    },
+    {
+      "severity": "medium",
+      "quote": "The Landlord may enter the apartment at any time without warning.",
+      "problem": "The Tenant has no privacy or protection in their home. The Landlord could come at night or show the apartment to others while the Tenant is away.",
+      "suggestion": "Entry only with at least 24 hours' notice and at agreed times, except real emergencies such as a flood or fire."
+    }
+  ],
+  "missing": [
+    "No description of the apartment's condition at handover and no handover act with an inventory of furniture and appliances. Without it, the Landlord can later blame the Tenant for old damage.",
+    "No proof of ownership. The contract does not say that the Landlord owns the apartment or has the right to rent it out, and does not mention registration of the lease.",
+    "No rules on how the deposit is held and returned, and no deadline for refund.",
+    "No right for the Tenant to end the contract early with notice, and no right to a refund of prepaid rent if the Landlord ends the lease.",
+    "No details on how rent is paid (account, cash) and no requirement for the Landlord to give a receipt.",
+    "No rule on which utilities are included, or what happens if the Landlord's own debts for services cause a shut-off.",
+    "No right of the Tenant to stay or to get the first chance to renew when the 12 months end, and no notice period before the term ends.",
+    "No penalty or responsibility for the Landlord if they break the contract."
+  ],
+  "droppedFindings": 0,
+  "model": "anthropic/claude-sonnet-5.5"
+}

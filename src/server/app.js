@@ -34,6 +34,7 @@ const TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.json': 'application/json',
   '.svg': 'image/svg+xml',
 };
 
@@ -197,8 +198,8 @@ export function createApp({
   function readOrder(id) {
     const order = store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
-    const { state, answer = null, reason = null, receivedZatoshis = '0' } = order;
-    return { state, answer, reason, receivedZatoshis, demo: demoPayer?.progress(id) ?? null };
+    const { state, answer = null, reason = null, receivedZatoshis = '0', zatoshis } = order;
+    return { state, answer, reason, zatoshis, receivedZatoshis, demo: demoPayer?.progress(id) ?? null };
   }
 
   async function payDemo(request) {
