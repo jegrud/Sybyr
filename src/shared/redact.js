@@ -49,7 +49,7 @@ const FIRST_NAMES = new Set(
   едиль елдос еркебұлан еркебулан жақсыбек жанат жомарт заманбек исатай қабдолла қасым касым құаныш куаныш марлен
   меирбек мәди мади нариман нұрлыбек нурлыбек оразбек орынбек рамазан рүстем саят серікбай серикбай сұлтан султан
   талап темірхан темирхан төлеген толеген ғабит габит халел шалқар шалкар эльдар ярослава любовь надежда вера раиса
-  нина таисия богдан валентин виталина герман захар игнат лев марк матвей мирон назар платон родион тарас эмиль`.split(/\s+/),
+  таисия богдан валентин виталина герман захар игнат лев марк матвей мирон назар платон родион тарас эмиль`.split(/\s+/),
 );
 // Russian and Kazakh case endings a first name or surname may carry.
 const ENDINGS = `ның нің дың дің тың тің ға ге қа ке ны ні ды ді ты ті мен бен пен да де та те дан ден тан тен
@@ -62,6 +62,15 @@ const SURNAME_ONLY =
   /^\p{L}{2,}(?:баев|беков|бетов|галиев|ғалиев|диев|жанов|ханов|муратов|мұратов|гельдин|гелдин|кулов|құлов)(?:а|у|ым|ой|ом|е|ы)?(?:ның|нің|дың|дің|тың|тің|ға|ге|қа|ке|ны|ні|ды|ді|ты|ті|мен|бен|пен)?$/u;
 const SHORT_SURNAMES = new Set(['ким', 'пак', 'цой', 'тен', 'тян', 'шин', 'югай', 'хегай', 'ли']);
 
+// Names that lose a vowel in other cases: Павел, but Павлу.
+const SHORT_STEMS = new Set(['павл', 'льв', 'петр']);
+
+// First names that are ordinary words, places or company names as well.
+const ALSO_WORDS = new Set(
+  `вера веры вере веру верой надежда надежды надежде надежду любовь любви роза розы лев льва марк марка марки марку
+  ислам рахат дана дария султан сұлтан баян жазира назар талап аман мәди мади саят абай`.split(/\s+/),
+);
+
 const isCapital = (word) => /^\p{Lu}/u.test(word);
 
 function isFirstName(word) {
@@ -71,6 +80,7 @@ function isFirstName(word) {
   return ENDINGS.some((ending) => {
     if (!lower.endsWith(ending) || lower.length - ending.length < 3) return false;
     const stem = lower.slice(0, -ending.length);
+    if (SHORT_STEMS.has(stem)) return true;
     return [stem, `${stem}а`, `${stem}я`, `${stem}й`, `${stem}ь`].some((form) => FIRST_NAMES.has(form));
   });
 }
@@ -79,6 +89,14 @@ function isSurname(word) {
   if (!isCapital(word)) return false;
   const lower = word.toLowerCase();
   return SURNAME.test(lower) || SHORT_SURNAMES.has(lower.replace(/(?:а|у|ом|е|ға|ке|тің|нің)$/u, '')) || SHORT_SURNAMES.has(lower);
+}
+
+// A capitalised word that is neither a part of the contract nor the usual start
+// of a sentence.
+function isNameWord(word) {
+  const lower = word.toLowerCase();
+  const verb = /(?:ть|ться|ся)$/.test(lower); // "Оплатить Петру"
+  return isCapital(word) && word.length > 2 && !verb && !CONTRACT_WORD.test(lower) && !SENTENCE_START.has(lower);
 }
 
 // Names without a patronymic: "Сериков Алмас", "ИВАНОВ СЕРГЕЙ", "Алмасқа
@@ -91,10 +109,19 @@ function findNamePairs(text) {
     const next = words[i + 1];
     const end = word.index + word[0].length;
     const together = next && /^ {1,2}$/.test(text.slice(end, next.index));
-    if (together && ((isSurname(word[0]) && isFirstName(next[0])) || (isFirstName(word[0]) && isSurname(next[0])))) {
+    // A known first name is enough: many Kazakh surnames have no ending of their
+    // own, as in "Нұрлан Қасым".
+    const pair = together && [word[0], next[0]];
+    if (pair && pair.some(isFirstName) && pair.every((part) => isNameWord(part) || isFirstName(part) || isSurname(part))) {
       const value = text.slice(word.index, next.index + next[0].length);
       found.push({ index: word.index, 0: value });
       i += 1;
+      continue;
+    }
+    // A first name alone, in the middle of a sentence.
+    const inside = /[\p{Ll},:] {1,2}$/u.test(text.slice(Math.max(0, word.index - 4), word.index));
+    if (inside && isFirstName(word[0]) && !ALSO_WORDS.has(word[0].toLowerCase())) {
+      found.push({ index: word.index, 0: word[0] });
       continue;
     }
     const initial = /^ ?\p{Lu}\.(?! ?\p{Lu}\.)/u.exec(text.slice(end, end + 4));
@@ -107,11 +134,8 @@ function findNamePairs(text) {
       const name = [words[i - 1], next].find(
         (other) =>
           other &&
-          isCapital(other[0]) &&
-          other[0].length > 2 &&
-          /^ {1,2}$/.test(text.slice(...(other.index < word.index ? [other.index + other[0].length, word.index] : [end, other.index]))) &&
-          !CONTRACT_WORD.test(other[0].toLowerCase()) &&
-          !SENTENCE_START.has(other[0].toLowerCase()),
+          isNameWord(other[0]) &&
+          /^ {1,2}$/.test(text.slice(...(other.index < word.index ? [other.index + other[0].length, word.index] : [end, other.index]))),
       );
       const from = Math.min(word.index, name?.index ?? word.index);
       found.push({ index: from, 0: text.slice(from, Math.max(end, name ? name.index + name[0].length : end)) });
@@ -147,7 +171,7 @@ const PERSON = `${NAME}(?: +${NAME}){1,2}`;
 const BEFORE_NAME =
   '(?:[Вв] лице(?: \\p{Ll}+){0,2}|[Гг]раждан(?:ина?|ину|ином|ка|ки|ке|кой|ку)|[Ии]ндивидуальный предприниматель|ИП|' +
   '[Жж]еке кәсіпкер|ЖК|деп аталатын|атынан(?: \\p{Ll}+){0,4}) +';
-const AFTER_NAME = '(?=,? *(?:ИИН|ЖСН|именуем|бұдан әрі|далее))';
+const AFTER_NAME = '(?=,? *\\(?(?:ИИН|ЖСН|именуем|бұдан әрі|далее))';
 
 // Contracts also write roles and titles with capitals in the same places:
 // "Договор Займа, далее Договор", "Жалға Беруші, бұдан әрі". Taken for a name,
@@ -251,7 +275,9 @@ const DATE =
 // Order is priority: where two matches overlap, the earlier rule wins.
 const RULES = [
   ['EMAIL', /(?<![\p{L}\d._%+-])[\p{L}\d._%+-]{1,64}@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/gu],
-  ['СЧЁТ', /(?<![\p{L}\d])KZ ?\d{2}(?: ?[A-Z\d]){16}(?![\p{L}\d])/gu],
+  ['СЧЁТ', /(?<![\p{L}\d])KZ[ -]?\d{2}(?:[ -]?[A-Z\d]){16}(?![\p{L}\d])/giu],
+  // Other countries: two letters, then mostly digits in groups of four.
+  ['СЧЁТ', /(?<![\p{L}\d])(?=(?:[ -]?[A-Z\d]){2}(?:[ -]?[A-Z]*\d){10})[A-Z]{2}\d{2}(?:[ -]?[A-Z\d]{4}){2,7}(?:[ -]?[A-Z\d]{1,3})?(?![\p{L}\d])/gu],
   // A Russian account has 20 digits.
   ['СЧЁТ', /(?<!\d)(?:\d{20}|(?:\d{4} ){4}\d{4}|\d{5} \d{3} \d \d{4} \d{7})(?!\d)/gu],
   ['ИИН', after('(?:ИИН|ЖСН|IIN)[^\\d\\n]{0,25}', '\\d(?:[ -]?\\d){11}(?!\\d)')],
@@ -353,24 +379,35 @@ const ENGLISH_RULES = [
 ];
 
 // Latin words also occur in Russian and Kazakh contracts, mostly in names of
-// companies and products, so these rules run only on mostly Latin text.
-function isEnglish(text) {
-  const latin = text.match(/[A-Za-z]/g)?.length ?? 0;
-  const cyrillic = text.match(/\p{Script=Cyrillic}/gu)?.length ?? 0;
+// companies and products, so these rules count only where the text around is
+// mostly Latin. Contracts in two languages have both kinds of places.
+const AROUND = 60;
+function isEnglishAt(text, start, end) {
+  const around = text.slice(Math.max(0, start - AROUND), end + AROUND);
+  const latin = around.match(/[A-Za-z]/g)?.length ?? 0;
+  const cyrillic = around.match(/\p{Script=Cyrillic}/gu)?.length ?? 0;
   return latin > cyrillic;
 }
+
+const inEnglish = ([kind, rule]) => [
+  kind,
+  (text) =>
+    (typeof rule === 'function' ? rule(text) : [...text.matchAll(rule)]).filter(
+      (match) => isEnglishAt(text, match.index, match.index + match[0].length),
+    ),
+];
+RULES.push(...ENGLISH_RULES.map(inEnglish));
 
 function escapeRegExp(text) {
   return text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
 }
 
-function rulesWith(text, extraTerms) {
-  const rules = isEnglish(text) ? [...RULES, ...ENGLISH_RULES] : RULES;
+function rulesWith(extraTerms) {
   const terms = extraTerms.map((term) => term.trim()).filter((term) => term.length > 1);
   terms.sort((a, b) => b.length - a.length);
-  if (terms.length === 0) return rules;
+  if (terms.length === 0) return RULES;
   const pattern = new RegExp(`${START}(?:${terms.map(escapeRegExp).join('|')})${END}`, 'giu');
-  return [['СКРЫТО', pattern], ...rules];
+  return [['СКРЫТО', pattern], ...RULES];
 }
 
 // A surname or first name found once is hidden wherever else it appears, also
@@ -443,7 +480,12 @@ function findAllSpans(text, rules, keep) {
 
 // Returns { text, entries }, where entries is [{ token, kind, value }].
 // `extraTerms` are words to hide as well, `keep` are found values to leave.
-export function redact(text, { extraTerms = [], keep = [] } = {}) {
+//
+// Word and PDF files are full of spaces that look ordinary and are not, and of
+// invisible characters inside words. They are evened out first, because a rule
+// that does not expect them would miss the value.
+export function redact(source, { extraTerms = [], keep = [] } = {}) {
+  const text = source.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ').replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '');
   const tokens = new Map();
   const counters = new Map();
 
@@ -463,7 +505,7 @@ export function redact(text, { extraTerms = [], keep = [] } = {}) {
 
   let output = '';
   let position = 0;
-  for (const span of findAllSpans(text, rulesWith(text, extraTerms), new Set(keep))) {
+  for (const span of findAllSpans(text, rulesWith(extraTerms), new Set(keep))) {
     output += text.slice(position, span.start) + tokenFor(span);
     position = span.end;
   }

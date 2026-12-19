@@ -54,7 +54,7 @@ export class DemoPayer {
   async start(order, memo) {
     const orderKey = parseMemo(memo);
     if (!orderKey || (await deriveOrderId(orderKey)) !== order.id) throw new DemoPayError('wrong_memo');
-    const text = await unseal(orderKey, 'document', fromBase64Url(order.document ?? '')).catch(() => null);
+    const text = await this.#open(orderKey, order.document);
     if (text === null || !this.#examples.has(text)) throw new DemoPayError('not_the_example');
     // From here on nothing waits, so a double click cannot pay twice.
     if (order.state !== 'waiting' || ['sending', 'sent'].includes(this.progress(order.id))) {
@@ -75,6 +75,14 @@ export class DemoPayer {
           this.#progress.set(id, 'failed');
         },
       );
+  }
+
+  async #open(orderKey, document) {
+    try {
+      return await unseal(orderKey, 'document', fromBase64Url(document ?? ''));
+    } catch {
+      return null;
+    }
   }
 
   // Resolves when nothing is being paid. For tests.

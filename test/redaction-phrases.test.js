@@ -58,8 +58,36 @@ const MORE = [
   ['ЖСН: 990314-450123, туған күні 14.03.1999 ж.',['990314','14.03.1999']],
 ];
 
+// Found by Gemini Neon, which was asked to break the rules.
+const FROM_A_SECOND_REVIEW = [
+  ['Подпись: Иванов С. П., Нұрлан Қасым және Айгерім Сәбит', ['Иванов', 'Нұрлан', 'Қасым', 'Айгерім', 'Сәбит']],
+  ['Оплатить Петру и Павлу, передать Куанышбаев Ернар (ИИН 950505300123)', ['Петру', 'Павлу', 'Куанышбаев', 'Ернар', '950505']],
+  ['IBAN: kz86-125k-zt50-0410-0100', ['kz86', '0410']],
+  ['Счёт DE89 3704 0044 0532 0130 00 в банке', ['DE89', '3704', '0130']],
+  [
+    'Договор оказания услуг на территории Республики Казахстан. Исполнитель обязуется выполнить работы в срок. ' +
+      'Client: Mr. David Brown, Passport No. A12345678, residing at 10 Abay Street, apt. 25. Signed by John Smith.',
+    ['David', 'Brown', 'A12345678', 'Abay', 'John', 'Smith'],
+  ],
+];
+
+test('spaces and invisible characters from Word and PDF files do not protect a value', () => {
+  const plain = 'Иванов Сергей Петрович, ИИН 900101 300123, тел. +7 701 123 45 67, карта 4400 4301 2345 6789, ул. Абая, д. 10, кв. 25';
+  const expected = redact(plain).text;
+  assert.ok(!/Иванов|900101|701|4400|Абая/.test(expected), expected);
+  for (const space of ['\u00a0', '\u202f', '\u2009']) assert.equal(redact(plain.replaceAll(' ', space)).text, expected);
+  for (const nothing of ['\u00ad', '\u200b', '\ufeff']) {
+    assert.equal(redact(plain.replace('Сергей', `Сер${nothing}гей`)).text, expected);
+  }
+});
+
 // Ordinary sentences that look a little like the rules.
 const NOT_PERSONAL = [
+  'Компания Samsung Electronics поставляет телевизоры на условиях DAP Incoterms 2020',
+  'Оплатить услуги банка Kaspi Bank в течение 3 дней',
+  'Стороны доверяют друг другу, Вера и Надежда здесь не имена',
+  'The Parties agree on 2 copies of the Agreement, in English and Russian',
+  'Артикул AB12 3456 и заводской номер CD34 5678 указаны в накладной',
   'АРЕНДАТОР ОБЯЗУЕТСЯ ВЫПЛАЧИВАТЬ АРЕНДНУЮ ПЛАТУ',
   'Арендатор Обязуется Внести Депозит',
   'ПОРЯДОК РАСЧЁТОВ И ПЕРЕЧЕНЬ ДОКУМЕНТОВ',
@@ -89,7 +117,7 @@ const NOT_PERSONAL = [
   'Наименование: Услуги Связи',
 ];
 
-for (const [name, phrases] of Object.entries({ FROM_THE_REVIEW, MORE })) {
+for (const [name, phrases] of Object.entries({ FROM_THE_REVIEW, MORE, FROM_A_SECOND_REVIEW })) {
   test(`personal data in short phrases is hidden: ${name}`, () => {
     for (const [phrase, values] of phrases) {
       const { text, entries } = redact(phrase);

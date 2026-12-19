@@ -12,26 +12,31 @@ import { deriveOrderId, parseMemo } from '../shared/envelope.js';
 // Depth at which zecd stops repeating an entry. Deeper than we require, so a
 // payment moved by a small reorg is reported again.
 const CURSOR_DEPTH = 10;
+// A payment that never gets into a block expires after about 17 minutes.
+const FORGET_MS = 20 * 60 * 1000;
 
 const sum = (outputs) => outputs.reduce((total, { zatoshis }) => total + zatoshis, 0n);
 
 export class PaymentWatcher {
   #wallet;
-  #findOrderByAddress;
+  #findOrder;
   #onUpdate;
   #minConfirmations;
   #cursor = null;
   #rescans = 0;
-  #orders = new Map(); // order id -> { outputs, reported }
+  #now;
+  #orders = new Map(); // order id -> { outputs, orderKey, reported, order }, until it is paid
   #keysSeen = new Set(); // ids of all orders whose key arrived in a block
 
-  // findOrderByAddress(address) -> { id, zatoshis } | null
+  // findOrder(address, paidId) -> { id, zatoshis } | null, where paidId is the
+  // order the memo belongs to, or null.
   // onUpdate({ order, state, received, orderKey }) runs once per change.
-  constructor({ wallet, findOrderByAddress, onUpdate, minConfirmations = 1 }) {
+  constructor({ wallet, findOrder, onUpdate, minConfirmations = 1, now = Date.now }) {
     this.#wallet = wallet;
-    this.#findOrderByAddress = findOrderByAddress;
+    this.#findOrder = findOrder;
     this.#onUpdate = onUpdate;
     this.#minConfirmations = minConfirmations;
+    this.#now = now;
   }
 
   // Orders paid over the whole life of the wallet. It is read from the chain,
@@ -60,27 +65,47 @@ export class PaymentWatcher {
       const paidId = orderKey && (await deriveOrderId(orderKey));
       if (paidId && payment.confirmations > 0) this.#keysSeen.add(paidId);
 
-      const order = await this.#findOrderByAddress(payment.address);
+      const order = await this.#findOrder(payment.address, paidId);
       if (!order) continue;
       if (!this.#orders.has(order.id)) this.#orders.set(order.id, { outputs: new Map(), reported: null });
       const entry = this.#orders.get(order.id);
+      if (entry.reported === 'paid') continue;
       // A memo can arrive a moment after the output itself, so this may change.
       const problem = payment.memo === null ? 'no_memo' : paidId === order.id ? null : 'wrong_memo';
-      entry.outputs.set(payment.id, { problem, zatoshis: payment.zatoshis, confirmations: payment.confirmations });
+      const { zatoshis, confirmations } = payment;
+      // Below zero: another transaction spent the same coins, it will never count.
+      if (confirmations < 0) entry.outputs.delete(payment.id);
+      else entry.outputs.set(payment.id, { problem, zatoshis, confirmations, seenAt: this.#now() });
       if (!problem) entry.orderKey = orderKey;
       touched.set(order.id, order);
+      entry.order = order;
     }
+    this.#forgetExpired(touched);
 
     for (const order of touched.values()) {
       const entry = this.#orders.get(order.id);
       const { state, received } = this.#summarise(entry, order);
       const report = `${state}:${received}`;
-      if (entry.reported === 'paid' || entry.reported === report) continue;
+      if (entry.reported === report) continue;
       const orderKey = state === 'paid' ? entry.orderKey : undefined;
       await this.#onUpdate({ order, state, received, orderKey });
-      entry.reported = state === 'paid' ? 'paid' : report;
+      // The key and the rest are not needed any more, so they do not stay here.
+      if (state === 'paid') this.#orders.set(order.id, { outputs: new Map(), reported: 'paid' });
+      else entry.reported = report;
     }
     if (rescans === this.#rescans) this.#cursor = cursor;
+  }
+
+  // The wallet repeats an unconfirmed payment every time. One that has been gone
+  // for long expired, and its customer must be able to pay again.
+  #forgetExpired(touched) {
+    for (const { outputs, order } of this.#orders.values()) {
+      for (const [id, { confirmations, seenAt }] of outputs) {
+        if (confirmations > 0 || this.#now() - seenAt < FORGET_MS) continue;
+        outputs.delete(id);
+        touched.set(order.id, order);
+      }
+    }
   }
 
   #summarise({ outputs }, order) {
@@ -88,6 +113,7 @@ export class PaymentWatcher {
     const ours = all.filter(({ problem }) => !problem);
     const confirmed = ours.filter(({ confirmations }) => confirmations >= this.#minConfirmations);
     const received = sum(ours);
+    if (all.length === 0) return { state: 'waiting', received };
     if (ours.length === 0) return { state: all.at(-1).problem, received };
     if (sum(confirmed) >= order.zatoshis) return { state: 'paid', received };
     return { state: received >= order.zatoshis ? 'seen' : 'underpaid', received };

@@ -35,7 +35,8 @@ const wallet = {
 const client = {
   async complete({ messages }) {
     await new Promise((resolve) => setTimeout(resolve, 2_000));
-    const lines = messages[1].content.split('\n').filter((line) => line.length > 30);
+    const lines = messages[1].content.split('\n').slice(1, -1).filter((line) => line.length > 15);
+    if (lines.length === 0) lines.push(messages[1].content.split('\n').slice(1, -1).join(' '));
     const finding = (severity, quote) => ({
       severity,
       quote: quote.slice(0, 200),

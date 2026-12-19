@@ -11,7 +11,7 @@
 // derived from the key one way, and puts the key into the payment memo itself.
 // The demo payment is the one exception, see demo-payer.js.
 
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
@@ -24,6 +24,8 @@ import { isOrderId, KEEP_MS } from './orders.js';
 // tag, in base64url.
 export const MAX_SEALED_CHARS = Math.ceil(((MAX_DOCUMENT_CHARS * 3 + 28) * 4) / 3);
 const MAX_BODY_BYTES = MAX_SEALED_CHARS + 1_000;
+// Nonce and tag alone: anything shorter cannot be one of our envelopes.
+const MIN_SEALED_CHARS = 38;
 const MAX_STORED_ORDERS = 1_000;
 const ORDERS_PER_HOUR = 30;
 const HOUR_MS = 60 * 60 * 1000;
@@ -82,6 +84,15 @@ async function readJson(request) {
   } catch {
     throw new HttpError(400, 'bad_json');
   }
+}
+
+// One household or server gets 2^64 addresses in IPv6, so its network counts as
+// one visitor. "2001:db8::1" is short for "2001:db8:0:0:0:0:0:1".
+export function visitorName(address) {
+  if (!address.includes(':') || address.includes('.')) return address;
+  const [head, tail] = address.split('::').map((half) => half.split(':').filter(Boolean));
+  const groups = tail ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  return groups.slice(0, 4).map((group) => Number.parseInt(group, 16).toString(16)).join(':');
 }
 
 // Counts new orders per visitor in memory, only to stop floods.
@@ -147,20 +158,25 @@ export function createApp({
   }
 
   function visitor(request) {
-    const address = (visitorHeader && request.headers[visitorHeader]) || request.socket.remoteAddress;
-    // One household or server gets 2^64 addresses in IPv6, so count its network.
-    return address.includes(':') ? address.split(':').slice(0, 4).join(':') : address;
+    return visitorName((visitorHeader && request.headers[visitorHeader]) || request.socket.remoteAddress);
   }
 
-  // Fixes the address and the price: without our signature nobody could claim
-  // another address or a lower price for an order we no longer know.
-  const sign = ({ id, address, zatoshis, createdAt }) =>
-    createHmac('sha256', ticketSecret).update(JSON.stringify([id, address, zatoshis, createdAt])).digest();
+  // Fixes everything about an order: without our signature somebody could claim
+  // another address or a lower price, or swap the document after the demo wallet
+  // agreed to pay for our example.
+  const sign = ({ id, address, zatoshis, createdAt, language, document }) => {
+    const contents = createHash('sha256').update(document).digest('base64url');
+    const fields = JSON.stringify([id, address, zatoshis, createdAt, language, contents]);
+    return createHmac('sha256', ticketSecret).update(fields).digest();
+  };
+  // A customer who deleted an order does not get it back, or one payment could
+  // be turned into many finished orders.
+  const deleted = new Set();
 
-  function isOurs(id, { address, zatoshis, createdAt, ticket } = {}) {
-    if (!ticketSecret || typeof ticket !== 'string') return false;
+  function isOurs({ id, language, document }, { address, zatoshis, createdAt, ticket }) {
+    if (!ticketSecret || typeof ticket !== 'string' || deleted.has(id)) return false;
     const given = Buffer.from(ticket, 'base64url');
-    const expected = sign({ id, address, zatoshis, createdAt });
+    const expected = sign({ id, address, zatoshis, createdAt, language, document });
     return given.length === expected.length && timingSafeEqual(given, expected) && now() - createdAt < KEEP_MS;
   }
 
@@ -171,7 +187,9 @@ export function createApp({
     if (
       !isOrderId(id) ||
       typeof document !== 'string' ||
+      document.length < MIN_SEALED_CHARS ||
       document.length > MAX_SEALED_CHARS ||
+      document.length % 4 === 1 || // No bytes encode to such a length.
       !/^[A-Za-z0-9_-]+$/.test(document) ||
       typeof language !== 'string' ||
       !Object.hasOwn(LANGUAGES, language)
@@ -180,14 +198,17 @@ export function createApp({
     }
     if (store.get(id)) throw new HttpError(409, 'order_exists');
 
-    if (restore && !isOurs(id, restore)) throw new HttpError(422, 'bad_ticket');
+    if (restore && !isOurs(body, restore)) throw new HttpError(422, 'bad_ticket');
     const { address, zatoshis, createdAt } = restore ?? {
       zatoshis: String((await price.quote()).zatoshis),
       address: await wallet.newAddress(),
       createdAt: now(),
     };
+    // Asked again: the same order may have arrived twice while we waited.
+    if (store.get(id)) throw new HttpError(409, 'order_exists');
     if (!store.makeRoom(MAX_STORED_ORDERS, now())) throw new HttpError(503, 'busy');
-    const order = store.save({ id, createdAt, language, document, address, zatoshis, state: 'waiting' });
+    const order = { id, createdAt, language, document, address, zatoshis, state: 'waiting' };
+    store.save(order);
     if (restore) onRestore(id);
     return {
       address,
@@ -224,7 +245,7 @@ export function createApp({
     const id = /^\/api\/orders\/([^/]+)$/.exec(path)?.[1];
     if (id && request.method === 'GET') return [200, readOrder(id)];
     if (id && request.method === 'DELETE') {
-      store.remove(id);
+      if (store.remove(id)) deleted.add(id);
       return [200, { state: 'deleted' }];
     }
     throw new HttpError(404, 'not_found');

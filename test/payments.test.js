@@ -7,7 +7,7 @@ import { buildMemo, createOrderKey, deriveOrderId } from '../src/shared/envelope
 
 const PRICE = 156_000n;
 
-async function setup({ minConfirmations = 1 } = {}) {
+async function setup({ minConfirmations = 1, now } = {}) {
   const orderKey = createOrderKey();
   const order = { id: await deriveOrderId(orderKey), zatoshis: PRICE };
   const updates = [];
@@ -21,9 +21,10 @@ async function setup({ minConfirmations = 1 } = {}) {
         return { payments, cursor: `block-${cursors.length}` };
       },
     },
-    findOrderByAddress: (address) => (address === 'order-address' ? order : null),
+    findOrder: (address) => (address === 'order-address' ? order : null),
     onUpdate: (update) => handler.run(update),
     minConfirmations,
+    now,
   });
   const payment = (fields) => ({
     id: 'tx1:0',
@@ -125,6 +126,35 @@ test('a part that a reorganisation took out of the chain no longer pays the orde
   await t.poll(t.payment({ id: 'a:0', zatoshis: PRICE - 10n, confirmations: 2 }));
   await t.poll(t.payment({ id: 'a:0', zatoshis: PRICE - 10n, confirmations: 0 }), t.payment({ id: 'b:0', zatoshis: 10n, confirmations: 2 }));
   assert.deepEqual(t.states(), ['underpaid', 'seen']);
+});
+
+test('a payment that lost to another one does not count, and its customer can pay again', async () => {
+  const t = await setup();
+  await t.poll(t.payment({ id: 'a:0', zatoshis: 100_000n, confirmations: 0 }));
+  await t.poll(t.payment({ id: 'a:0', zatoshis: 100_000n, confirmations: -1 }));
+  assert.deepEqual(t.updates.map(({ state, received }) => [state, received]), [['underpaid', 100_000n], ['waiting', 0n]]);
+  await t.poll(t.payment({ id: 'a:0', zatoshis: 100_000n, confirmations: -1 }), t.payment({ id: 'b:0', zatoshis: 56_000n }));
+  assert.equal(t.states().at(-1), 'underpaid');
+  await t.poll(t.payment({ id: 'c:0', zatoshis: 100_000n }));
+  assert.equal(t.states().at(-1), 'paid');
+});
+
+test('a payment that never got into a block is forgotten after it expired', async () => {
+  const clock = { now: 0 };
+  const t = await setup({ now: () => clock.now });
+  await t.poll(t.payment({ confirmations: 0 }));
+  clock.now = 10 * 60_000;
+  await t.poll();
+  assert.deepEqual(t.states(), ['seen'], 'a short gap in the list means nothing');
+  clock.now = 21 * 60_000;
+  await t.poll();
+  assert.deepEqual(t.states(), ['seen', 'waiting']);
+
+  const confirmed = await setup({ now: () => clock.now, minConfirmations: 1 });
+  await confirmed.poll(confirmed.payment({ zatoshis: 1n }));
+  clock.now += 60 * 60_000;
+  await confirmed.poll();
+  assert.deepEqual(confirmed.states(), ['underpaid'], 'money in a block stays');
 });
 
 test('money on an address without an order is ignored', async () => {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { createApp, MAX_SEALED_CHARS } from '../src/server/app.js';
+import { createApp, MAX_SEALED_CHARS, visitorName } from '../src/server/app.js';
 import { KEEP_MS, KEEP_PAID_MS, OrderStore } from '../src/server/orders.js';
 import { PriceFeed, tengeToZatoshis } from '../src/server/price.js';
 import { callName, Worker } from '../src/server/worker.js';
@@ -192,6 +192,51 @@ test('an order the server has lost comes back with its ticket and is still paid 
   assert.equal(s.store.get(order.id).state, 'done');
 });
 
+test('a ticket is for one document: it cannot be swapped, and a deleted order stays deleted', async (t) => {
+  const options = { ticketSecret: 'secret', onRestore: (id) => s.worker.rescan(id) };
+  const s = await start(t, { options });
+  const order = await s.order();
+  const restore = order.created.body;
+  const bringBack = (fields) =>
+    s.request('POST', '/api/orders', { id: order.id, document: order.document, language: 'ru', restore, ...fields });
+
+  // Somebody lets us pay for our example and then brings a contract of their own.
+  s.store.remove(order.id);
+  const own = toBase64Url(await seal(order.orderKey, 'document', 'Договор, за который никто не платил.'));
+  assert.equal((await bringBack({ document: own })).status, 422);
+  assert.equal((await bringBack({ language: 'en' })).status, 422);
+  assert.equal((await bringBack()).status, 201);
+
+  s.pay(order);
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.equal(s.store.stats.completed, 1);
+  await s.request('DELETE', `/api/orders/${order.id}`);
+  assert.equal((await bringBack()).status, 422, 'one payment buys one review');
+  assert.equal(s.store.stats.completed, 1);
+});
+
+test('two requests for one order at the same moment make one order', async (t) => {
+  const s = await start(t);
+  const orderKey = createOrderKey();
+  const body = { id: await deriveOrderId(orderKey), language: 'ru', document: toBase64Url(await seal(orderKey, 'document', DOCUMENT)) };
+  const answers = await Promise.all([1, 2, 3].map(() => s.request('POST', '/api/orders', body)));
+  assert.deepEqual(answers.map(({ status }) => status).sort(), [201, 409, 409]);
+  const { address } = answers.find(({ status }) => status === 201).body;
+  assert.equal(s.store.get(body.id).address, address);
+});
+
+test('if two orders share an address, the memo decides whose money it is', async (t) => {
+  const s = await start(t);
+  const [first, second] = [await s.order(), await s.order()];
+  s.store.update(second.id, { address: first.created.body.address });
+  s.pay({ ...second, created: first.created });
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.equal(s.store.get(second.id).state, 'done');
+  assert.equal(s.store.get(first.id).state, 'waiting');
+});
+
 test('a ticket is worth nothing after a day, or on a server that gives none', async (t) => {
   const clock = { now: Date.now() };
   const s = await start(t, { options: { ticketSecret: 'secret', now: () => clock.now } });
@@ -264,6 +309,17 @@ test('answers we paid for and could not use are limited', async (t) => {
   // Three runs of two attempts each.
   assert.deepEqual([body.state, body.reason, s.calls.length], ['failed', 'bad_answer', 6]);
   assert.equal(s.store.get(order.id).spentCents, 18);
+});
+
+test('a service that answers with nothing is not asked for ever', async (t) => {
+  for (const code of ['empty_answer', 'rejected', 'cancelled']) {
+    const s = await start(t, { replies: Array.from({ length: 50 }, () => Object.assign(new Error('x'), { code })) });
+    const order = await s.order();
+    s.pay(order);
+    await s.worker.poll();
+    await s.worker.idle();
+    assert.deepEqual([s.store.get(order.id).state, s.store.get(order.id).reason, s.calls.length], ['failed', code, 3]);
+  }
 });
 
 test('a paid document that cannot be opened fails without calling the AI', async (t) => {
@@ -383,6 +439,8 @@ test('bad orders are refused', async (t) => {
   const status = async (fields) => (await s.order(fields)).created.status;
   assert.equal(await status({ id: '../../../etc/passwd' }), 422);
   assert.equal(await status({ document: '<script>' }), 422);
+  assert.equal(await status({ document: 'A' }), 422, 'shorter than any envelope');
+  assert.equal(await status({ document: 'A'.repeat(41) }), 422, 'not a length base64 can have');
   assert.equal(await status({ document: 'A'.repeat(MAX_SEALED_CHARS + 1) }), 422);
   assert.equal(await status({ language: 'constructor' }), 422);
   assert.equal((await s.request('POST', '/api/orders', 'not json')).status, 400);
@@ -401,6 +459,15 @@ test('bad orders are refused', async (t) => {
   const order = await s.order();
   const { id, document } = order;
   assert.equal((await s.request('POST', '/api/orders', { id, document, language: 'ru' })).status, 409);
+});
+
+test('all spellings of an IPv6 network are one visitor', () => {
+  const same = ['2001:db8::1', '2001:db8::ffff:1', '2001:0db8:0:0:5::9', '2001:db8:0:0:1:2:3:4', '2001:DB8::'];
+  for (const address of same) assert.equal(visitorName(address), '2001:db8:0:0', address);
+  assert.equal(visitorName('2001:db8:0:1::1'), '2001:db8:0:1');
+  assert.equal(visitorName('::1'), '0:0:0:0');
+  assert.equal(visitorName('203.0.113.7'), '203.0.113.7');
+  assert.equal(visitorName('::ffff:203.0.113.7'), '::ffff:203.0.113.7', 'an IPv4 address in disguise');
 });
 
 test('one visitor cannot flood the server with orders', async (t) => {

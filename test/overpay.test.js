@@ -89,6 +89,14 @@ test('an unpaid order is an error, not an endless wait', async () => {
   assert.equal(requests.length, 1);
 });
 
+test('trouble with downloading a finished answer is not a reason to buy it again', async () => {
+  const link = order({ fulfillment_status: 'delivered', delivered_content_url: 'https://files.example/answer' });
+  const refused = simulate(link, { status: 503, body: 'busy' });
+  await assert.rejects(refused.client.complete(CALL), { code: 'download_failed', unfinished: true });
+  const offline = simulate(link); // No second response: the connection breaks.
+  await assert.rejects(offline.client.complete(CALL), { code: 'download_failed', unfinished: true });
+});
+
 test('failed and rejected work is reported with the order id', async () => {
   const failed = simulate(order({ fulfillment_status: 'failed', fulfillment_error: 'boom' }));
   await assert.rejects(failed.client.complete(CALL), { message: 'boom', code: 'failed', orderId: 'o1' });

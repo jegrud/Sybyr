@@ -18,6 +18,8 @@ import { analyzeContract } from './analyze.js';
 import { PaymentWatcher } from './payments.js';
 
 const MAX_UNUSABLE_ANSWERS = 3;
+// The service worked, and still there was nothing for the customer.
+const UNUSABLE = new Set(['bad_answer', 'empty_answer', 'rejected', 'cancelled']);
 // How often we ask for one unfinished call, and how many of them we give up on.
 const MAX_WAITS = 6;
 const MAX_ABANDONED = 10;
@@ -50,8 +52,11 @@ export class Worker {
     this.#watcher = new PaymentWatcher({
       wallet,
       minConfirmations,
-      findOrderByAddress: (address) => {
-        const order = store.findByAddress(address);
+      findOrder: (address, paidId) => {
+        // The memo names the order. The address alone is only a hint, for
+        // payments whose memo is missing or wrong.
+        const named = paidId && store.get(paidId);
+        const order = named?.address === address ? named : store.findByAddress(address);
         return order && { id: order.id, zatoshis: BigInt(order.zatoshis) };
       },
       onUpdate: (update) => this.#onPayment(update),
@@ -102,7 +107,7 @@ export class Worker {
         const code = error.code ?? error.name;
         this.#log(`Order run ${run} failed: ${code}`);
         const spentCents = (order.spentCents ?? 0) + (error.costCents ?? 0);
-        const unusable = (order.unusable ?? 0) + (code === 'bad_answer' ? 1 : 0);
+        const unusable = (order.unusable ?? 0) + (UNUSABLE.has(code) ? 1 : 0);
         const waits = error.unfinished ? (order.waits ?? 0) + 1 : 0;
         const giveUp = waits > MAX_WAITS;
         const abandoned = (order.abandoned ?? 0) + (giveUp ? 1 : 0);

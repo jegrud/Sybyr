@@ -47,9 +47,9 @@ console.log(`Or by hand:\n  address ${address}\n  amount  ${formatZec(PRICE)} TA
 let done = false;
 const watcher = new PaymentWatcher({
   wallet,
-  findOrderByAddress: (candidate) => (candidate === address ? { id, zatoshis: PRICE } : null),
-  onUpdate: async ({ state, payment, orderKey }) => {
-    log(`${state}: ${formatZec(payment.zatoshis)} TAZ, confirmations ${payment.confirmations}, tx ${payment.txid}`);
+  findOrder: (candidate) => (candidate === address ? { id, zatoshis: PRICE } : null),
+  onUpdate: async ({ state, received, orderKey }) => {
+    log(`${state}: ${formatZec(received)} TAZ with this memo so far`);
     if (state !== 'paid') return;
     const text = await unseal(orderKey, 'document', sealed);
     log(text === SAMPLE ? `The memo key opened the document: "${text}"` : 'MISMATCH');

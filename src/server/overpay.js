@@ -69,18 +69,18 @@ export class OverpayClient {
   // so our key must not be sent to it.
   async #deliveredContent(order) {
     if (order.delivered_content) return order.delivered_content;
-    const response = await this.#fetch(order.delivered_content_url, {
-      signal: AbortSignal.timeout(30_000),
+    // The answer is paid for already, so whatever goes wrong here is worth
+    // another try with the same call.
+    const failed = (status = null) =>
+      new OverpayError('Could not download the answer', { code: 'download_failed', status, orderId: order.id, unfinished: true });
+    const options = { signal: AbortSignal.timeout(30_000) };
+    const response = await this.#fetch(order.delivered_content_url, options).catch(() => {
+      throw failed();
     });
-    if (!response.ok) {
-      throw new OverpayError('Could not download the answer', {
-        code: 'download_failed',
-        status: response.status,
-        orderId: order.id,
-        unfinished: true,
-      });
-    }
-    return response.text();
+    if (!response.ok) throw failed(response.status);
+    return response.text().catch(() => {
+      throw failed();
+    });
   }
 
   // Credits that can pay for inference, in US cents.
