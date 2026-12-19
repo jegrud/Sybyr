@@ -1,0 +1,17 @@
+# The public demo on Render's free plan: https://render.com/docs/blueprint-spec
+# Values marked `sync: false` are typed into Render's dashboard, never stored here.
+services:
+  - type: web
+    name: sybyr
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerCommand: scripts/start-hosted.sh
+    healthCheckPath: /
+    envVars:
+      - key: OVERPAY_TOKEN
+        sync: false
+      - key: SYBYR_UFVK
+        sync: false
+      - key: BIRTHDAY
+        sync: false

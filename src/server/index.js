@@ -58,6 +58,8 @@ const app = createApp({
   price,
   folders,
   treasury,
+  trustProxy: env.TRUST_PROXY === 'yes',
+  temporary: env.TEMPORARY === 'yes',
 });
 app.listen(PORT, HOST, () => {
   const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;

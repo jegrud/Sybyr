@@ -1,0 +1,37 @@
+#!/bin/bash
+# Wallet and site in one container, for hosts that run a single container and
+# may wipe its disk at any time, such as Render's free plan. See render.yaml.
+#
+# Needs OVERPAY_TOKEN, SYBYR_UFVK (viewing key of the merchant wallet) and
+# BIRTHDAY (block height at which that wallet was made). There is no spending
+# key here, and the wallet is rebuilt from the chain after every restart.
+set -euo pipefail
+umask 077
+
+for name in OVERPAY_TOKEN SYBYR_UFVK BIRTHDAY; do
+  if [ -z "${!name:-}" ]; then echo "$name is not set" >&2; exit 78; fi
+done
+
+cd "$(dirname "$0")/.."
+scripts/wallet.sh init shop
+unset SYBYR_UFVK
+
+scripts/wallet.sh run shop &
+WALLET_PID=$!
+
+export ZECD_URL=http://127.0.0.1:18234 ZECD_USER=sybyr
+until ZECD_PASSWORD=$(cat "$SYBYR_HOME/wallets/rpc-password" 2>/dev/null) && [ -n "$ZECD_PASSWORD" ]; do sleep 0.2; done
+export ZECD_PASSWORD
+until (: < /dev/tcp/127.0.0.1/18234) 2>/dev/null; do
+  kill -0 "$WALLET_PID" 2>/dev/null || { echo "The wallet did not start" >&2; exit 1; }
+  sleep 0.5
+done
+
+export HOST=0.0.0.0 TRUST_PROXY=yes TEMPORARY=yes
+node src/server/index.js &
+SITE_PID=$!
+
+# If either of the two stops, the container stops, and the host starts it again.
+trap 'kill "$SITE_PID" "$WALLET_PID" 2>/dev/null || true' EXIT
+trap 'exit 0' TERM INT
+wait -n "$SITE_PID" "$WALLET_PID"
