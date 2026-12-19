@@ -8,16 +8,17 @@
 | --- | --- | --- |
 | ![Personal data covered by black bars](docs/images/hide.jpg) | ![QR code with the key in the memo](docs/images/pay.jpg) | ![Dangerous clauses with suggested changes](docs/images/review.jpg) |
 
-## Try it in two minutes, nothing to install
+## Try it in two minutes, without installing anything
 
 **Live on Zcash testnet: https://sybyr.onrender.com.** The wallet, the payment and the AI are real, the coins are free. The free host falls asleep when nobody visits, so the first page may take a minute.
 
 1. Press *Use the example*, then *Hide personal data*. The black bars are applied in your browser.
 2. Press *Encrypt and pay*. From here on the server holds only ciphertext.
-3. Pay with a testnet wallet that supports memos, such as [Zingo PC](https://github.com/zingolabs/zingo-pc): *Wallet → Pay URI*, and paste *Everything in one link*. Free coins: [fauzec.com](https://fauzec.com) or [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev).
-4. The review appears about a minute later. Close the tab, open the site in another browser, and paste the memo from your wallet under *Already paid?*: the wallet is the key.
+3. **No testnet wallet?** Press *Pay from our wallet*. A real testnet transaction with the key in its memo goes out, and the server treats it like any other payment. This works only with our unchanged example, because here the key passes through our server first.
+   **With a wallet**, such as [Zingo PC](https://github.com/zingolabs/zingo-pc), choose *Wallet → Pay URI* and paste *Everything in one link*. Free coins: [fauzec.com](https://fauzec.com) or [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev).
+4. The review appears one to two minutes later. Copy the memo before you pay, or take it from your wallet afterwards, then open the site in another browser and paste it under *Already paid?*: the memo is the key.
 
-No testnet wallet at hand? Steps 1 and 2 work without one, the pictures above show the rest, and [`npm run dev`](#quick-look-simulated) simulates the payment on your computer. `/api/info` on the live site names the commit it runs.
+[`npm run dev`](#quick-look-simulated) shows the same on your computer with a simulated payment. `/api/info` on the live site names the commit it runs.
 
 - **Category:** Payments, Finance & Commerce
 - **Challenge:** Overpay, "Open for Business"
@@ -103,7 +104,7 @@ An order counts as paid only when **one** output lands on the address of that or
 ### Who guarantees what
 
 - **Zcash:** amount, addresses and memo are readable only by sender and receiver; a confirmed payment cannot be forged.
-- **Our code in your browser:** hiding, encryption, and that the key goes only into the memo. You can check this in [`public/app.js`](public/app.js) and in the network tab.
+- **Our code in your browser:** hiding, encryption, and that the key goes only into the memo. The one exception is the button *Pay from our wallet*, which the server accepts only for our unchanged example. You can check this in [`public/app.js`](public/app.js) and in the network tab.
 - **Our server, on trust:** that it erases the document after the review, keeps no log, and serves the same page code that is in this repository.
 - **Overpay and the model provider, on trust:** how they treat the text they receive.
 
@@ -165,7 +166,7 @@ docker compose exec app npm run pay -- "zcash:utest1..."    # pays the link from
 
 ### A public demo on one server
 
-[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never a seed phrase. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, finished reviews are lost, and the page warns about it. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. It needs about 80 MB of memory.
+[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet. That wallet is started only for a payment, works through one payment at a time, and has a daily limit. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, finished reviews are lost, and the page warns about it. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. It needs about 80 MB of memory.
 
 ### The real thing, without Docker
 
@@ -200,7 +201,8 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 - a paid order outlives an outage of the AI service: it is retried for up to 7 days, and the customer is told not to pay again;
 - findings with an invented quote are dropped;
 - PDF files: normal, Kazakh, scanned, damaged and password-protected;
-- automatic top-ups respect every limit and are never sent twice, whatever fails.
+- automatic top-ups respect every limit and are never sent twice, whatever fails;
+- the demo payment refuses every document except our unchanged examples, and a double click pays once.
 
 **How well personal data is hidden.** We wrote 12 invented contracts, 6 in Russian and 6 in Kazakh, and listed every personal value in them. The rules were developed on 8 of them; the other 4 were set aside first and not used for tuning.
 
