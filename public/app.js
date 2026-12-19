@@ -22,6 +22,7 @@ const POLL_MS = 2_000;
 const MIN_CHARS = 80;
 const SAVED_ORDER = 'sybyr-order';
 const STEPS = ['write', 'review', 'pay', 'result'];
+const EXAMPLES = { ru: 'rental-ru', kk: 'rental-ru', en: 'rental-en' };
 const PROBLEMS = new Set(['no_memo', 'wrong_memo', 'underpaid', 'failed', 'lost', 'offline']);
 // While one of these is shown, a (new) payment is still expected.
 const PAYABLE = new Set(['waiting', 'no_memo', 'wrong_memo', 'underpaid', 'offline']);
@@ -42,6 +43,10 @@ let pollTimer = null;
 
 const t = (key, values = {}) =>
   TEXTS[language][key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
+
+// Placeholders are always written in Russian inside the text. People see them in
+// the language of the page.
+const kindLabel = (kind) => TEXTS[language].kinds[kind] ?? kind;
 
 // Text always goes in as text, never as HTML: it comes from documents and AI.
 function element(tag, properties = {}, ...children) {
@@ -146,7 +151,7 @@ function renderPreview() {
     const entry = entries.get(part);
     if (!entry) return part;
     const bar = element('button', { type: 'button', className: 'bar', title: entry.value });
-    bar.textContent = entry.kind;
+    bar.textContent = kindLabel(entry.kind);
     bar.addEventListener('click', () => {
       keep.push(entry.value);
       extraTerms = extraTerms.filter((term) => term.toLowerCase() !== entry.value.toLowerCase());
@@ -315,7 +320,10 @@ async function poll() {
 // ---- step 4: the answer ----
 
 function renderReview() {
-  const show = (text) => restore(text, order.entries);
+  const show = (text) =>
+    restore(text, order.entries).replace(/\[(\p{L}+)_(\d+)\]/gu, (token, kind, number) =>
+      kind in TEXTS[language].kinds ? `[${kindLabel(kind)} ${number}]` : token,
+    );
   const tally = element('ul', { className: 'tally' });
   for (const level of ['high', 'medium', 'low']) {
     const count = review.findings.filter((finding) => finding.severity === level).length;
@@ -383,7 +391,7 @@ $('file').addEventListener('change', () => {
   $('file').value = '';
 });
 $('use-example').addEventListener('click', async () => {
-  $('source').value = await (await fetch('/samples/rental-ru.txt')).text();
+  $('source').value = await (await fetch(`/samples/${EXAMPLES[language]}.txt`)).text();
   showAlert(null);
 });
 $('hide-selection').addEventListener('click', hideSelection);

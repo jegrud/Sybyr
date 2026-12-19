@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+import { TEXTS } from '../public/i18n.js';
+
+const read = (name) => readFileSync(new URL(`../public/${name}`, import.meta.url), 'utf8');
+
+test('every text exists in all three languages, with the same values to fill in', () => {
+  const values = (text) => (String(text).match(/\{\w+\}/g) ?? []).sort();
+  for (const language of ['kk', 'en']) {
+    assert.deepEqual(Object.keys(TEXTS[language]).sort(), Object.keys(TEXTS.ru).sort(), language);
+    assert.deepEqual(Object.keys(TEXTS[language].kinds), Object.keys(TEXTS.ru.kinds), language);
+    for (const key of Object.keys(TEXTS.ru)) {
+      assert.deepEqual(values(TEXTS[language][key]), values(TEXTS.ru[key]), `${language}.${key}`);
+    }
+  }
+});
+
+test('every text the page asks for exists, and no text is left over', () => {
+  const inPage = [...read('index.html').matchAll(/data-i18n(?:-\w+)?="(\w+)"/g)].map((match) => match[1]);
+  for (const key of inPage) assert.ok(key in TEXTS.ru, key);
+  const code = read('app.js');
+  for (const key of Object.keys(TEXTS.ru)) {
+    const used = inPage.includes(key) || code.includes(`'${key}'`) || code.includes(`.${key}`);
+    assert.ok(used || key.startsWith('state_'), `not used: ${key}`);
+  }
+});
+
+test('every kind of hidden value has a label', () => {
+  const kinds = [...readFileSync(new URL('../src/shared/redact.js', import.meta.url), 'utf8')
+    .matchAll(/\['([\p{Lu}]+)',/gu)].map((match) => match[1]);
+  assert.ok(kinds.length > 10);
+  for (const kind of kinds) assert.ok(kind in TEXTS.ru.kinds, kind);
+});

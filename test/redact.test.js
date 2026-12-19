@@ -196,3 +196,29 @@ test('roles and titles in the place of a name stay readable', () => {
   assert.deepEqual(redact(plain), { text: plain, entries: [] });
   assert.deepEqual(hiddenIn('Тоқтарбай Ғазиз, бұдан әрі Жалға Беруші'), ['Тоқтарбай Ғазиз']);
 });
+
+test('the English example loses its 8 personal values and keeps its terms', () => {
+  const source = readFileSync(new URL('../samples/rental-en.txt', import.meta.url), 'utf8');
+  const { text, entries } = redact(source);
+  assert.deepEqual(entries.map((entry) => entry.value), [
+    'Sergey Ivanov', '900101300123', 'Almas Serikov', '020202500456', '+7 701 123 45 67',
+    '10 Abay Street, apt. 25', 'S. Ivanov', 'A. Serikov',
+  ]);
+  assert.ok(text.includes('The Tenant pays a deposit of 500,000 tenge.'));
+  assert.equal(restore(text, entries), source);
+});
+
+test('English names are found by title, place and surname, roles and companies are not', () => {
+  assert.deepEqual(hiddenIn('Mr. John Smith, passport No. 123456789'), ['John Smith', '123456789']);
+  assert.deepEqual(hiddenIn('between Aigerim Nurlanova and Coffee House LLP'), ['Aigerim Nurlanova']);
+  assert.deepEqual(hiddenIn('Serikbayev A.B. and IVANOV SERGEY'), ['Serikbayev A.B.', 'IVANOV SERGEY']);
+  const plain =
+    'The Republic of Kazakhstan. The General Director signs. Service Provider ("Provider"). ' +
+    'The Tenant, hereinafter the Tenant. Margin is within reason. Payment by September 5.';
+  assert.deepEqual(redact(plain), { text: plain, entries: [] });
+});
+
+test('English rules leave Russian contracts with Latin words alone', () => {
+  const plain = 'Исполнитель настраивает Google Cloud и Martin Audio в офисе Esentai Tower по договору.';
+  assert.deepEqual(redact(plain), { text: plain, entries: [] });
+});

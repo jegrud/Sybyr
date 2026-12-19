@@ -158,16 +158,58 @@ const RULES = [
   ['ИМЯ', findPersons(new RegExp(`${START}${PERSON}${AFTER_NAME}`, 'gu'))],
 ];
 
+// ---- contracts in English ----
+// Names are transliterated in many ways (Sergey, Sergei, Serikbayev, Serikbaev),
+// so they are found by their place, by common endings of surnames, and by title.
+const LATIN_NAME = "[A-Z][A-Za-z'’-]+";
+const LATIN_SURNAME =
+  "[A-Z][A-Za-z'’-]*(?:ov|ev|yev|ova|eva|yeva|in|ina|yn|yna|sky|skiy|skaya|enko|chuk|uly|kyzy|OV|EV|OVA|EVA|IN|INA|SKY|SKAYA|ENKO|ULY|KYZY)";
+const LATIN_PERSON = `${LATIN_NAME}(?: ${LATIN_NAME}){1,2}`;
+const STREET = '(?:Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Lane|Boulevard|Blvd\\.?)';
+const FLAT = '(?:,? *(?:apt\\.?|apartment|flat|room|No\\.?) *\\d+[A-Za-z]?)?';
+const ENGLISH_CONTRACT_WORD =
+  /^(?:agreement|contract|annex|appendix|schedule|landlord|tenant|lessor|lessee|employer|employee|lender|borrower|seller|buyer|purchaser|customer|client|contractor|provider|supplier|agent|party|parties|company|limited|liability|llp|llc|ltd|inc|jsc|bank|republic|kazakhstan|civil|labou?r|code|law|court|service|services|rental|lease|loan|sale|work|the|this|and|of|in|general|director|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|iin|bin|iban|apartment|street|section|article|clause)$/i;
+
+function findEnglishPersons(source) {
+  const pattern = new RegExp(source, 'gu');
+  return (text) =>
+    [...text.matchAll(pattern)].filter(
+      ([person]) => !person.split(' ').some((word) => ENGLISH_CONTRACT_WORD.test(word)),
+    );
+}
+
+const ENGLISH_RULES = [
+  ['АДРЕС', new RegExp(`${START}\\d+[A-Za-z]?,? (?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET}${FLAT}`, 'gu')],
+  ['АДРЕС', new RegExp(`${START}(?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET},? *\\d+[A-Za-z]?${FLAT}`, 'gu')],
+  ['ДОКУМЕНТ', /(?<=(?:passport|identity card|ID card|ID)(?: number)?:? ?(?:No\.? ?)?)[A-Z]?\d{8,9}(?!\d)/giu],
+  ['ИМЯ', findEnglishPersons(`(?<=\\b(?:Mr|Mrs|Ms|Miss|Dr)\\.? )${LATIN_NAME}(?: ${LATIN_NAME}){0,2}`)],
+  ['ИМЯ', findEnglishPersons(`(?<=(?:represented by|on behalf of|between|I,) )${LATIN_PERSON}${END}`)],
+  ['ИМЯ', findEnglishPersons(`${START}${LATIN_PERSON}(?=,? *\\(?(?:IIN|ID\\b|born|passport|hereinafter|the [“"]|[“"]))`)],
+  ['ИМЯ', findEnglishPersons(`${START}${LATIN_NAME} ${LATIN_SURNAME}(?: ${LATIN_SURNAME})?${END}`)],
+  ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} ${LATIN_NAME}${END}`)],
+  ['ИМЯ', findEnglishPersons(`${START}(?:[A-Z]\\. ?){1,2}[A-Z][a-z'’-]{2,}${END}`)],
+  ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} (?:[A-Z]\\. ?){1,2}(?![a-z])`)],
+];
+
+// Latin words also occur in Russian and Kazakh contracts, mostly in names of
+// companies and products, so these rules run only on mostly Latin text.
+function isEnglish(text) {
+  const latin = text.match(/[A-Za-z]/g)?.length ?? 0;
+  const cyrillic = text.match(/\p{Script=Cyrillic}/gu)?.length ?? 0;
+  return latin > cyrillic;
+}
+
 function escapeRegExp(text) {
   return text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
 }
 
-function rulesWith(extraTerms) {
+function rulesWith(text, extraTerms) {
+  const rules = isEnglish(text) ? [...RULES, ...ENGLISH_RULES] : RULES;
   const terms = extraTerms.map((term) => term.trim()).filter((term) => term.length > 1);
   terms.sort((a, b) => b.length - a.length);
-  if (terms.length === 0) return RULES;
+  if (terms.length === 0) return rules;
   const pattern = new RegExp(`${START}(?:${terms.map(escapeRegExp).join('|')})${END}`, 'giu');
-  return [['СКРЫТО', pattern], ...RULES];
+  return [['СКРЫТО', pattern], ...rules];
 }
 
 // A surname or first name found once is hidden wherever else it appears, also
@@ -240,7 +282,7 @@ export function redact(text, { extraTerms = [], keep = [] } = {}) {
 
   let output = '';
   let position = 0;
-  for (const span of findAllSpans(text, rulesWith(extraTerms), new Set(keep))) {
+  for (const span of findAllSpans(text, rulesWith(text, extraTerms), new Set(keep))) {
     output += text.slice(position, span.start) + tokenFor(span);
     position = span.end;
   }
