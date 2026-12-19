@@ -343,3 +343,31 @@ test('an old rate is used for an hour at most', async () => {
   time = 61 * 60_000;
   await assert.rejects(feed.quote(), /offline/);
 });
+
+test('the second rate service is asked when the first refuses or answers nonsense', async () => {
+  const refusals = [
+    () => new Response('{"status":{"error_code":429}}', { status: 429 }),
+    () => new Response('{}'),
+    () => new Response('{"zcash":{"kzt":0,"usd":0}}'),
+    () => new Response('<html>'),
+    () => Promise.reject(new Error('offline')),
+  ];
+  for (const refuse of refusals) {
+    const asked = [];
+    const feed = new PriceFeed({
+      tenge: 500,
+      fetch: async (url) => {
+        asked.push(new URL(url).host);
+        if (asked.length === 1) return refuse();
+        const answers = {
+          'api.kraken.com': { result: { XZECZUSD: { c: ['500.00000', '1'] } } },
+          'open.er-api.com': { rates: { KZT: 500 } },
+        };
+        return new Response(JSON.stringify(answers[asked.at(-1)]));
+      },
+    });
+    const { zatoshis, usdPerZec } = await feed.quote();
+    assert.deepEqual([zatoshis, usdPerZec], [200_000n, 500]);
+    assert.deepEqual(asked, ['api.coingecko.com', 'api.kraken.com', 'open.er-api.com']);
+  }
+});

@@ -275,7 +275,7 @@ Code that spends money on its own should rather do too little than too much:
 - **Before the event:** nothing. The first commit is from December 19, 2026.
 - **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. The team chose the direction and the category, made the decisions, and owns the accounts and the repository.
 - **Third-party code:** `qrcode-generator` (MIT) and `pdfjs-dist` (Apache-2.0). zecd (Apache-2.0 or MIT) is a separate program and is not part of this repository.
-- **Service:** ZEC exchange rate from the CoinGecko API. No customer data is sent there.
+- **Service:** ZEC exchange rate from CoinGecko, or from Kraken and [ExchangeRate-API](https://www.exchangerate-api.com) if it refuses. No customer data is sent there.
 
 ## 10. Repository map
 
