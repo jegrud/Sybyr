@@ -1,13 +1,14 @@
 #!/bin/bash
 # Runs the zecd wallets Sybyr needs on Zcash testnet (Linux or WSL).
 #
+#   scripts/wallet.sh install         download zecd and verify its checksum
 #   scripts/wallet.sh init merchant   create the wallet that receives payments
 #   scripts/wallet.sh run  merchant   start it, RPC on 127.0.0.1:18232
 #   scripts/wallet.sh init customer   optional second wallet, to pay in tests
 #   scripts/wallet.sh run  customer   start it, RPC on 127.0.0.1:18233
 #
-# Needs zecd 0.11.0-rc1 or later: since NU8, payments sent by older versions are
-# rejected by the network. https://github.com/zecrocks/zecd/releases
+# zecd has to be 0.11.0-rc1 or later: since NU8, payments sent by older versions
+# are rejected by the network. https://github.com/zecrocks/zecd/releases
 #
 # Everything is kept in $SYBYR_HOME (default ~/sybyr), outside the repository.
 set -euo pipefail
@@ -18,10 +19,36 @@ ZECD=${ZECD:-$SYBYR_HOME/bin/zecd}
 ACTION=${1:-}
 WALLET=${2:-}
 
+usage() { echo "usage: $0 install | init|run merchant|customer" >&2; exit 2; }
+
+install_zecd() {
+  local version=0.11.0-rc1 arch sum name work
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64) arch=amd64 sum=ec47faf897bc0a0319e21d823424e368c3a3a4f1fa345ba6cde7a33cc1c348d9 ;;
+    Linux-aarch64) arch=arm64 sum=8fefeb87f0843532b403f14fc9bebf259c5a97389bb1e019e8760ab3b66e9e33 ;;
+    *) echo "zecd has no ready build for $(uname -sm). Use Linux or WSL." >&2; exit 1 ;;
+  esac
+  name=zecd-$version-linux-$arch
+  work=$(mktemp -d)
+  # Expanded now: the variable is gone by the time the script exits.
+  trap "rm -rf '$work'" EXIT
+  echo "Downloading $name (66 MB)..."
+  curl -fSL --retry 3 --progress-bar -o "$work/zecd.tar.gz" \
+    "https://github.com/zecrocks/zecd/releases/download/v$version/$name.tar.gz"
+  # The expected checksum is written here, so a swapped download is refused.
+  echo "$sum  $work/zecd.tar.gz" | sha256sum --check --quiet
+  tar -xzf "$work/zecd.tar.gz" -C "$work"
+  mkdir -p "$(dirname "$ZECD")"
+  install -m 0755 "$work/$name/zecd" "$ZECD"
+  echo "Installed $("$ZECD" --version) to $ZECD"
+}
+
+if [ "$ACTION" = install ]; then install_zecd; exit; fi
+
 case "$WALLET" in
   merchant) PORT=18232 ;;
   customer) PORT=18233 ;;
-  *) echo "usage: $0 init|run merchant|customer" >&2; exit 2 ;;
+  *) usage ;;
 esac
 
 DATA=$SYBYR_HOME/wallets/$WALLET
@@ -34,7 +61,8 @@ case "$ACTION" in
   init)
     if [ -s "$SEED" ]; then echo "$WALLET already exists, left unchanged"; exit 0; fi
     # The seed phrase is printed once, so it goes straight to a private file.
-    "$ZECD" "${COMMON[@]}" init --wallet default > "$SEED"
+    "$ZECD" "${COMMON[@]}" init --wallet default > "$SEED.new"
+    mv "$SEED.new" "$SEED"
     echo "$WALLET created. Seed phrase saved to $SEED (do not share it)"
     ;;
   run)
@@ -48,5 +76,5 @@ case "$ACTION" in
     export ZECD_RPC_PASSWORD
     exec "$ZECD" "${COMMON[@]}" --rpcuser sybyr --rpcbind 127.0.0.1 --rpcport "$PORT"
     ;;
-  *) echo "usage: $0 init|run merchant|customer" >&2; exit 2 ;;
+  *) usage ;;
 esac

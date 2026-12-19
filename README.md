@@ -1,0 +1,212 @@
+# Sybyr
+
+**AI contract review that never learns who you are.** The contract is encrypted in your browser, and the key to it travels inside the memo of a shielded Zcash payment. Paying is what unlocks the document.
+
+*Sybyr* (сыбыр) is Kazakh for "whisper". The interface speaks Kazakh, Russian and English.
+
+| Hide | Pay | Read |
+| --- | --- | --- |
+| ![Personal data covered by black bars](docs/images/hide.jpg) | ![QR code with the key in the memo](docs/images/pay.jpg) | ![Dangerous clauses with suggested changes](docs/images/review.jpg) |
+
+- **Category:** Payments, Finance & Commerce
+- **Challenge:** Overpay, "Open for Business"
+- **Network:** Zcash testnet, with real testnet payments
+- **License:** [MIT](LICENSE)
+- **Demo video:** _link will be added before submission_
+
+## 1. Team
+
+| Name | Role |
+| --- | --- |
+| _to be filled in_ | Project owner, testing, demo |
+| _to be filled in_ | PDF import, hiding of personal data |
+
+## 2. Project description
+
+**Problem.** Students and young workers in Kazakhstan sign rental, job and loan contracts they do not fully understand. A lawyer is expensive. An AI chat is cheap, but it asks for an account and a bank card, so a contract with your national ID number, address and salary ends up tied to your name.
+
+**For whom.** Anyone who was just handed a contract and wants to know what is dangerous in it before signing.
+
+**How it works.**
+
+1. You paste the contract or open a .docx file. The browser covers names, ID numbers, phones, bank accounts and addresses with black bars. You can cover more words or uncover some.
+2. The browser makes a random key, encrypts the text and uploads only ciphertext. The server answers with a fresh shielded address and a price (500 ₸, converted to ZEC).
+3. You scan the QR code and pay. The memo of the payment holds the key.
+4. The server sees the payment, takes the key from the memo, opens the document in memory and asks an AI model through Overpay for the dangerous clauses.
+5. The answer is encrypted with your key. Your browser decrypts it and puts your hidden data back in place. The stored document is erased at once.
+
+Each finding quotes the contract, says what it can cost you, and suggests a better wording. **A finding whose quote is not really in the contract is thrown away**, so the AI cannot scare you with a clause that does not exist.
+
+## 3. Zcash integration
+
+### Why Zcash
+
+A card payment would connect the question to a person, and the privacy of everything else would be pointless. Zcash does two jobs here that a transparent chain cannot do:
+
+- **Payment without identity.** No account, email or card. Amount, addresses and memo are encrypted on chain.
+- **Delivery of the key.** The memo is a private channel from the customer to the service. It carries the only copy of the decryption key outside the customer's browser, so "paid" and "allowed to read" are the same event. There is no login or session to steal.
+
+```
+ browser                                server                        Zcash
+ ───────                                ──────                        ─────
+ hide personal data
+ key  = 32 random bytes
+ id   = HKDF(key)
+ blob = AES-256-GCM(key, text) ──id, blob──▶ store ciphertext
+                               ◀──address, price──
+ memo = "SYBYR1 " + key ─────────────────────────── shielded payment ──▶
+                                        memo ◀───── zecd, our wallet ────
+                                        key → open the blob in memory
+                                        ask the AI through Overpay
+                               ◀──answer, encrypted with the key──
+ decrypt, restore hidden data           erase the blob
+```
+
+### What we use
+
+| Tool | For |
+| --- | --- |
+| [zecd](https://zecd.org) 0.11.0-rc1 | Wallet server: one address per order (`z_getaddressforaccount`), incoming payments with memos (`listsinceblock`) |
+| [ZIP 321](https://zips.z.cash/zip-0321) | Payment link and QR code with amount and memo |
+| [ZIP 302](https://zips.z.cash/zip-0302) | Text memo, one line of 50 ASCII characters. Wallets pass such memos on unchanged, according to the [Applied Zcash survey](https://appliedzcash.com/patterns/wallet-native-orders/) |
+| zec.rocks light server | Chain data for zecd, so no full node is needed |
+| [Overpay](https://overpay.com/docs/services/inference) inference API | The AI model, paid per call from prepaid credits |
+
+An order counts as paid only when **one** output lands on the address of that order, its memo key derives to that same order id, the amount is at least the price, and it has one confirmation. The code is in [`src/server/payments.js`](src/server/payments.js).
+
+### Who can see what
+
+| Who | Sees | Does not see |
+| --- | --- | --- |
+| Your browser | Everything | |
+| Our server, before payment | Ciphertext, order id, IP address (not recorded) | The text, the key |
+| Our server, after payment | The text without hidden data, in memory | Hidden data, who paid |
+| Overpay and the AI model | The text without hidden data | Hidden data, who paid, the customer's IP address |
+| Zcash blockchain | That a shielded transaction happened | Amount, addresses, memo |
+| zec.rocks light server | Which transactions our wallet downloads | Keys, memos |
+
+### Who guarantees what
+
+- **Zcash:** amount, addresses and memo are readable only by sender and receiver; a confirmed payment cannot be forged.
+- **Our code in your browser:** hiding, encryption, and that the key goes only into the memo. You can check this in [`public/app.js`](public/app.js) and in the network tab.
+- **Our server, on trust:** that it erases the document after the review, keeps no log, and serves the same page code that is in this repository.
+- **Overpay and the model provider, on trust:** how they treat the text they receive.
+
+## 4. Installation
+
+**Without keys or coins** you need only [Node.js](https://nodejs.org) 22 or newer, on any system:
+
+```bash
+git clone https://github.com/jegrud/Sybyr.git
+cd Sybyr
+npm install
+```
+
+**For real payments** you also need:
+
+- Linux or WSL on x86-64 or ARM64, for the zecd wallet. Node can run on Windows next to it.
+- An [Overpay developer key](https://overpay.com/account/api_keys) with a few cents of credit. Set a spend limit on it.
+
+```bash
+scripts/wallet.sh install          # downloads zecd and verifies its checksum
+scripts/wallet.sh init merchant    # the wallet that receives payments
+```
+
+The only npm dependency is [`qrcode-generator`](https://github.com/kazuhikoarase/qrcode-generator).
+
+## 5. Running the project
+
+### Quick look, simulated
+
+```bash
+npm run dev
+```
+
+Open http://localhost:3100. The wallet and the AI are **simulated** and say so; hiding, encryption and the server are real. To "pay", copy the address of the link *Open in wallet*, paste it into the terminal and press Enter.
+
+### The real thing, on testnet
+
+1. Start the wallet and leave it running: `scripts/wallet.sh run merchant`
+2. Copy `.env.example` to `.env`. Put in your Overpay key, and as `ZECD_PASSWORD` the content of `~/sybyr/wallets/rpc-password`, which the first start of the wallet creates.
+3. Run `npm start` and open http://localhost:3000.
+4. Pay with any testnet wallet that supports memos. Free coins: [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev) or [fauzec.com](https://fauzec.com).
+
+You can also pay from the command line with a second wallet:
+
+```bash
+scripts/wallet.sh init customer
+scripts/wallet.sh run customer                      # in its own terminal
+npm run pay                                         # shows an address for the faucet
+npm run pay -- "zcash:utest1...?amount=...&memo=..."  # pays the link from the page
+```
+
+Optional settings in `.env`: `PRICE_KZT` (default 500), `MIN_CONFIRMATIONS` (1), `PORT` (3000), `HOST` (127.0.0.1), `DATA_DIR` (data).
+
+## 6. Testing
+
+```bash
+npm test
+```
+
+Expected: all tests pass in a few seconds, without keys, coins or network. They cover, among other things:
+
+- wrong key, swapped purpose and changed bytes are rejected by the encryption;
+- underpaid orders, missing memos and the key of another order unlock nothing and cost nothing;
+- neither the key nor readable text is ever on the server's disk;
+- a crash after payment loses no order and buys no second AI call;
+- findings with an invented quote are dropped.
+
+**Live checks**, which use the real network:
+
+| Command | What it proves | Cost |
+| --- | --- | --- |
+| `npm run check:overpay` | The Overpay key works | free |
+| `npm run try:analysis` | The real model reviews [an invented rental contract](samples/rental-ru.txt) with 7 planted traps. In our two recorded runs in Russian it found all 7; the first took 14 seconds | about 3 cents |
+| `npm run try:payment` | Encrypts a text, forgets the key, and waits for a testnet payment whose memo brings it back | 0.001 TAZ |
+
+**The core demonstration.** Run the real version, press *Use the example*, hide, encrypt and pay. Expected: the page notices the payment within seconds, the network confirms it in about a minute, the review appears well under a minute later, and the address in the review is readable again although the server never had it.
+
+We did this on testnet on December 19, 2026, paying from our own zecd test wallet: transaction `fb4bbb06ddf2d675ca91aca271f65e688b108376825c6c47cd828211665910a2`.
+
+## 7. Business
+
+One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us about 3 cents of AI. The page shows the running totals. Revenue on testnet is in test coins and has no value; the AI costs are real.
+
+## 8. Project limitations
+
+**Incomplete**
+
+- Files: .docx and plain text. Scans and photos are not read.
+- No automatic refunds. Underpayments are not added up: the full price has to arrive in one payment.
+- It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
+
+**Known risks**
+
+- Hiding personal data is pattern matching. A name without a patronymic can be missed, which is why the customer sees the text before it is sent.
+- Whoever runs the server could change the page code to leak keys. This is true of every web app that encrypts in the browser.
+- The memos stay in the merchant wallet, so its owner keeps the keys of past orders. They open nothing once the document and the answer are erased, but a copy of the disk made earlier could be opened.
+- Overpay keeps the orders placed with it, and its documentation says that long answers may be stored behind a link that needs no sign-in.
+- The key lives in one browser tab. Closing it after paying loses the answer.
+- One confirmation is accepted, which is reasonable for this price but not for large sums.
+- Timing can be correlated: a light server operator sees when our wallet fetches a transaction.
+- zecd 0.11.0-rc1 is a release candidate. It is the first version that can send since network upgrade NU8.
+- AI can be wrong. The page says so and recommends a lawyer before an important signature.
+
+**Simulated:** only `npm run dev` and the automated tests. `npm start` uses the real wallet, network and model.
+
+## 9. Existing work and AI assistance
+
+- **Before the event:** nothing. The first commit is from December 19, 2026.
+- **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. The team chose the direction and the category, made the decisions, and owns the accounts and the repository.
+- **Third-party code:** `qrcode-generator` (MIT). zecd (Apache-2.0 or MIT) is a separate program and is not part of this repository.
+- **Service:** ZEC exchange rate from the CoinGecko API. No customer data is sent there.
+
+## 10. Repository map
+
+| Path | Content |
+| --- | --- |
+| `public/` | The page: hiding, encryption, payment, report |
+| `src/shared/` | Code used by both browser and server: envelope, payment link, hiding |
+| `src/server/` | Orders, payment watcher, contract review, Overpay and zecd clients |
+| `scripts/` | Wallet setup, live checks, simulated server |
+| `test/` | Automated tests |
