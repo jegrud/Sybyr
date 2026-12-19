@@ -3,6 +3,8 @@
 #   cp .env.example .env     put in OVERPAY_TOKEN, nothing else
 #   docker compose up        the site is at http://127.0.0.1:3000
 #
+# If port 3000 is taken: SYBYR_PORT=3030 docker compose up
+#
 # Only the watch-only `shop` wallet runs: the merchant's seed phrase stays in the
 # `merchant` volume, which no running container mounts. The app shares the
 # network of the wallet container and reaches its RPC on 127.0.0.1, so the RPC
@@ -17,10 +19,21 @@ x-sybyr: &sybyr
   init: true
 
 services:
-  # Runs once on every start and leaves existing wallets unchanged.
+  # Runs once on every start: checks the settings and leaves existing wallets
+  # unchanged. Nothing else starts if it fails.
   setup:
     <<: *sybyr
-    command: ["sh", "-c", "scripts/wallet.sh init merchant && scripts/wallet.sh init shop"]
+    environment:
+      OVERPAY_TOKEN: ${OVERPAY_TOKEN:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$OVERPAY_TOKEN" ]; then
+          echo "OVERPAY_TOKEN is empty. Copy .env.example to .env, put your Overpay key after OVERPAY_TOKEN= and run docker compose up again." >&2
+          exit 78
+        fi
+        scripts/wallet.sh init merchant && scripts/wallet.sh init shop
     volumes:
       - merchant:/sybyr/wallets
       - shop:/sybyr/wallets/shop
@@ -37,7 +50,7 @@ services:
       - shop:/sybyr/wallets/shop
     # The app's port: the app runs in this container's network.
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${SYBYR_PORT:-3000}:3000"
     healthcheck:
       test:
         - CMD
@@ -75,10 +88,6 @@ services:
       - sh
       - -c
       - |
-        if [ -z "$$OVERPAY_TOKEN" ]; then
-          echo "OVERPAY_TOKEN is empty. Copy .env.example to .env, put your Overpay key after OVERPAY_TOKEN= and run docker compose up again." >&2
-          exit 78
-        fi
         printf 'ZECD_PASSWORD=%s\n' "$$(cat /sybyr/wallets/rpc-password)" > /run/sybyr/env
         exec node --env-file=.env src/server/index.js
     volumes:
