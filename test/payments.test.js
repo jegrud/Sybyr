@@ -88,8 +88,43 @@ test('the key of another order and foreign memos are refused', async () => {
     t.payment({ id: 'a:0', memo: buildMemo(createOrderKey()) }),
     t.payment({ id: 'b:0', memo: 'hello' }),
   );
-  assert.deepEqual(t.states(), ['wrong_memo', 'wrong_memo']);
+  assert.deepEqual(t.states(), ['wrong_memo']);
   assert.ok(t.updates.every((update) => update.orderKey === undefined));
+});
+
+test('several payments for one order add up, and each output counts once', async () => {
+  const t = await setup();
+  const part = (id, zatoshis, fields) => t.payment({ id, zatoshis, ...fields });
+  await t.poll(part('a:0', 100_000n));
+  await t.poll(part('a:0', 100_000n, { confirmations: 2 }));
+  await t.poll(part('a:0', 100_000n, { confirmations: 3 }), part('b:0', 50_000n, { confirmations: 0 }));
+  assert.deepEqual(t.states(), ['underpaid', 'underpaid']);
+  assert.deepEqual(t.updates.map((update) => update.received), [100_000n, 150_000n]);
+  await t.poll(part('c:0', 6_000n, { confirmations: 0 }));
+  assert.equal(t.states().at(-1), 'seen', 'enough money, but part of it is not in a block yet');
+  await t.poll(part('b:0', 50_000n), part('c:0', 6_000n));
+  assert.deepEqual(t.states(), ['underpaid', 'underpaid', 'seen', 'paid']);
+  assert.deepEqual(t.updates.at(-1).orderKey, t.orderKey);
+  assert.equal(t.updates.at(-1).received, PRICE);
+});
+
+test('money with a foreign key never helps to reach the price', async () => {
+  const t = await setup();
+  await t.poll(
+    t.payment({ id: 'a:0', zatoshis: PRICE - 1n }),
+    t.payment({ id: 'b:0', zatoshis: PRICE, memo: buildMemo(createOrderKey()) }),
+    t.payment({ id: 'c:0', zatoshis: PRICE, memo: null }),
+    t.payment({ id: 'd:0', zatoshis: PRICE, address: 'someone-else' }),
+  );
+  assert.deepEqual(t.states(), ['underpaid']);
+  assert.equal(t.updates[0].received, PRICE - 1n);
+});
+
+test('a part that a reorganisation took out of the chain no longer pays the order', async () => {
+  const t = await setup({ minConfirmations: 2 });
+  await t.poll(t.payment({ id: 'a:0', zatoshis: PRICE - 10n, confirmations: 2 }));
+  await t.poll(t.payment({ id: 'a:0', zatoshis: PRICE - 10n, confirmations: 0 }), t.payment({ id: 'b:0', zatoshis: 10n, confirmations: 2 }));
+  assert.deepEqual(t.states(), ['underpaid', 'seen']);
 });
 
 test('money on an address without an order is ignored', async () => {

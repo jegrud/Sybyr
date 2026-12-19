@@ -1,15 +1,22 @@
-// Orders on disk, one JSON file each, so a restart loses nothing.
-// What is stored can never be read on its own: the document and the answer are
-// encrypted, and the key is not here. It exists only in the customer's browser,
-// in the payment memo, and in memory while an order is being worked on.
+// Orders on disk, so a restart loses nothing. Each order is one JSON file, and
+// its encrypted document is a file of its own, read only when it is needed:
+// kept in memory, many unpaid orders could bring a small server down.
+//
+// What is stored here cannot be read on its own: the document and the answer
+// are encrypted, and the key is not in these files. It exists in the customer's
+// browser, in the payment memo, which the shop's wallet can read, and in memory
+// while an order is being worked on.
 
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ORDER_ID = /^[A-Za-z0-9_-]{22}$/;
-export const KEEP_MS = 24 * 60 * 60 * 1000;
-// Someone paid and has no answer yet, so the order must outlive an outage.
+const HOUR_MS = 60 * 60 * 1000;
+export const KEEP_MS = 24 * HOUR_MS;
+// Someone sent money and has no answer yet, so the order must outlive an outage
+// and a payment that takes long to confirm.
 export const KEEP_PAID_MS = 7 * KEEP_MS;
+const WITH_MONEY = new Set(['seen', 'underpaid', 'paid', 'delayed']);
 
 export const isOrderId = (value) => typeof value === 'string' && ORDER_ID.test(value);
 
@@ -23,10 +30,17 @@ export class OrderStore {
     this.#directory = join(directory, 'orders');
     this.#statsFile = join(directory, 'stats.json');
     mkdirSync(this.#directory, { recursive: true });
-    for (const name of readdirSync(this.#directory)) {
+    const names = readdirSync(this.#directory);
+    for (const name of names) {
       if (!name.endsWith('.json')) continue;
       const order = JSON.parse(readFileSync(join(this.#directory, name), 'utf8'));
       this.#orders.set(order.id, order);
+    }
+    // Documents whose order is gone: the process died between two steps.
+    for (const name of names) {
+      if (name.endsWith('.sealed') && !this.#orders.has(name.slice(0, -'.sealed'.length))) {
+        rmSync(join(this.#directory, name), { force: true });
+      }
     }
     try {
       this.#stats = JSON.parse(readFileSync(this.#statsFile, 'utf8'));
@@ -36,14 +50,14 @@ export class OrderStore {
   }
 
   // Written to a temporary file first: a crash never leaves half an order.
-  #write(file, value) {
-    writeFileSync(`${file}.tmp`, JSON.stringify(value), { mode: 0o600 });
+  #write(file, text) {
+    writeFileSync(`${file}.tmp`, text, { mode: 0o600 });
     renameSync(`${file}.tmp`, file);
   }
 
-  #file(id) {
+  #file(id, extension) {
     if (!isOrderId(id)) throw new TypeError('Not an order id');
-    return join(this.#directory, `${id}.json`);
+    return join(this.#directory, `${id}.${extension}`);
   }
 
   get size() {
@@ -59,8 +73,21 @@ export class OrderStore {
     return null;
   }
 
-  save(order) {
-    this.#write(this.#file(order.id), order);
+  // The encrypted document, or null once it was erased.
+  document(id) {
+    try {
+      return readFileSync(this.#file(id, 'sealed'), 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
+  // `document` is stored next to the order: a string is written, null erases it.
+  save({ document, ...order }) {
+    if (document) this.#write(this.#file(order.id, 'sealed'), document);
+    this.#write(this.#file(order.id, 'json'), JSON.stringify(order));
+    if (document === null) rmSync(this.#file(order.id, 'sealed'), { force: true });
     this.#orders.set(order.id, order);
     return order;
   }
@@ -72,17 +99,26 @@ export class OrderStore {
 
   remove(id) {
     if (!this.#orders.has(id)) return false;
-    rmSync(this.#file(id), { force: true });
+    for (const extension of ['json', 'sealed']) rmSync(this.#file(id, extension), { force: true });
     return this.#orders.delete(id);
   }
 
   // An unpaid order is kept for a day, an answer for a day after it was ready.
   removeExpired(now = Date.now()) {
     for (const order of [...this.#orders.values()]) {
-      const unanswered = ['paid', 'delayed'].includes(order.state);
       const age = now - (order.answeredAt ?? order.createdAt);
-      if (age > (unanswered ? KEEP_PAID_MS : KEEP_MS)) this.remove(order.id);
+      if (age > (WITH_MONEY.has(order.state) ? KEEP_PAID_MS : KEEP_MS)) this.remove(order.id);
     }
+  }
+
+  // Makes place for one more order by dropping the oldest one nobody paid for
+  // within an hour. Without this, unpaid orders could close the shop for a day.
+  makeRoom(limit, now = Date.now()) {
+    if (this.size < limit) return true;
+    const idle = [...this.#orders.values()]
+      .filter((order) => order.state === 'waiting' && now - order.createdAt > HOUR_MS)
+      .sort((a, b) => a.createdAt - b.createdAt)[0];
+    return Boolean(idle) && this.remove(idle.id);
   }
 
   // Totals for the public "does it pay for itself" panel. No order details.
@@ -96,6 +132,6 @@ export class OrderStore {
       earnedZatoshis: String(BigInt(this.#stats.earnedZatoshis) + BigInt(zatoshis)),
       spentCents: this.#stats.spentCents + costCents,
     };
-    this.#write(this.#statsFile, this.#stats);
+    this.#write(this.#statsFile, JSON.stringify(this.#stats));
   }
 }

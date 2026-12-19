@@ -29,6 +29,10 @@ scripts/wallet.sh run shop &
 WALLET_PID=$!
 
 export ZECD_URL=http://127.0.0.1:18234 ZECD_USER=sybyr
+# Signs what a customer's browser keeps, so a lost order can come back. Made from
+# the token, because it must stay the same after the disk is wiped.
+TICKET_SECRET=$(printf 'sybyr-tickets:%s' "$OVERPAY_TOKEN" | sha256sum | cut -d' ' -f1)
+export TICKET_SECRET
 until ZECD_PASSWORD=$(cat "$SYBYR_HOME/wallets/rpc-password" 2>/dev/null) && [ -n "$ZECD_PASSWORD" ]; do sleep 0.2; done
 export ZECD_PASSWORD
 until (: < /dev/tcp/127.0.0.1/18234) 2>/dev/null; do
@@ -36,7 +40,8 @@ until (: < /dev/tcp/127.0.0.1/18234) 2>/dev/null; do
   sleep 0.5
 done
 
-export HOST=0.0.0.0 TRUST_PROXY=yes TEMPORARY=yes
+# Render's proxy overwrites this header, so a visitor cannot pretend to be others.
+export HOST=0.0.0.0 VISITOR_HEADER=cf-connecting-ip TEMPORARY=yes
 node src/server/index.js &
 SITE_PID=$!
 

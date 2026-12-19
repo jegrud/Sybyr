@@ -7,12 +7,15 @@ const INFERENCE_LISTING_ID = '7d695e95-6c9c-5a26-a685-57fec7f8bfad';
 const FAILED_STATUSES = new Set(['failed', 'cancelled', 'rejected']);
 
 export class OverpayError extends Error {
-  constructor(message, { code = 'unknown', status = null, orderId = null } = {}) {
+  // `unfinished`: the call may still be running, or done and paid for. Asking
+  // again with the same idempotency key returns it instead of buying another.
+  constructor(message, { code = 'unknown', status = null, orderId = null, unfinished = false } = {}) {
     super(message);
     this.name = 'OverpayError';
     this.code = code;
     this.status = status;
     this.orderId = orderId;
+    this.unfinished = unfinished;
   }
 }
 
@@ -46,12 +49,17 @@ export class OverpayClient {
       },
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
+    }).catch((error) => {
+      const code = error.name === 'TimeoutError' ? 'timeout' : 'no_connection';
+      throw new OverpayError('Overpay did not answer', { code, unfinished: true });
     });
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
       throw new OverpayError(payload?.error ?? `Overpay answered HTTP ${response.status}`, {
         code: payload?.code,
         status: response.status,
+        // A gateway error without a reason says nothing about the call itself.
+        unfinished: response.status >= 500 && !payload?.code,
       });
     }
     return payload?.data;
@@ -69,6 +77,7 @@ export class OverpayClient {
         code: 'download_failed',
         status: response.status,
         orderId: order.id,
+        unfinished: true,
       });
     }
     return response.text();
@@ -125,7 +134,7 @@ export class OverpayClient {
         });
       }
       if (Date.now() >= deadline) {
-        throw new OverpayError('Inference took too long', { code: 'timeout', orderId });
+        throw new OverpayError('Inference took too long', { code: 'timeout', orderId, unfinished: true });
       }
       await this.#sleep(pollMs);
       order = await this.#request('GET', `/orders/${encodeURIComponent(orderId)}`);

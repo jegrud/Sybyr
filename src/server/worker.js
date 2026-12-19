@@ -2,12 +2,13 @@
 //
 // Order states:
 //   waiting -> seen -> paid -> done
-//   waiting -> no_memo | wrong_memo | underpaid   (a later payment can fix it)
+//   waiting -> no_memo | wrong_memo | underpaid   (another payment can fix it)
 //   paid -> delayed -> paid ...                   (the AI failed, we retry)
 //   paid -> failed                                (retrying cannot help)
 //
 // While the AI service is down, a paid order is retried for as long as the
 // order is kept. Only answers we had to pay for and could not use are limited.
+// A call that did not finish in time is asked for again, not bought again.
 //
 // The order key is kept in memory only. After a restart the watcher reads the
 // payment from the wallet again and hands the key back.
@@ -17,11 +18,21 @@ import { analyzeContract } from './analyze.js';
 import { PaymentWatcher } from './payments.js';
 
 const MAX_UNUSABLE_ANSWERS = 3;
+// How often we ask for one unfinished call, and how many of them we give up on.
+const MAX_WAITS = 6;
+const MAX_ABANDONED = 10;
 const MAX_PAUSE_MS = 10 * 60 * 1000;
 const FINAL = new Set(['done', 'failed']);
 const PAID = new Set(['paid', 'delayed', ...FINAL]);
 // Trying again with the same document would fail the same way.
 const PERMANENT = new Set(['bad_language', 'empty_document', 'document_too_long', 'unreadable']);
+
+// Overpay learns the name of a call. It must not be the order id, because that
+// id is enough to delete the order.
+export async function callName(orderId, run) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`sybyr-call:${orderId}`));
+  return `${toBase64Url(new Uint8Array(digest)).slice(0, 22)}:${run}`;
+}
 
 export class Worker {
   #store;
@@ -51,21 +62,29 @@ export class Worker {
     return this.#watcher.poll();
   }
 
+  rescan(orderId) {
+    this.#watcher.rescan(orderId);
+  }
+
+  get ordersOnChain() {
+    return this.#watcher.ordersOnChain;
+  }
+
   // Resolves when no order is being worked on. Used by tests and on shutdown.
   async idle() {
     while (this.#active.size > 0) await Promise.all(this.#active.values());
   }
 
-  #onPayment({ order: { id }, state, orderKey }) {
+  #onPayment({ order: { id }, state, received, orderKey }) {
     const order = this.#store.get(id);
     if (!order || FINAL.has(order.state)) return;
     if (state !== 'paid') {
       // A stray second payment must not push a paid order back.
-      if (!PAID.has(order.state)) this.#store.update(id, { state });
+      if (!PAID.has(order.state)) this.#store.update(id, { state, receivedZatoshis: String(received) });
       return;
     }
     if (this.#active.has(id)) return;
-    this.#store.update(id, { state: 'paid' });
+    this.#store.update(id, { state: 'paid', receivedZatoshis: String(received) });
     const work = this.#work(id, orderKey).finally(() => this.#active.delete(id));
     this.#active.set(id, work);
   }
@@ -84,12 +103,23 @@ export class Worker {
         this.#log(`Order run ${run} failed: ${code}`);
         const spentCents = (order.spentCents ?? 0) + (error.costCents ?? 0);
         const unusable = (order.unusable ?? 0) + (code === 'bad_answer' ? 1 : 0);
-        if (PERMANENT.has(code) || unusable >= MAX_UNUSABLE_ANSWERS) {
+        const waits = error.unfinished ? (order.waits ?? 0) + 1 : 0;
+        const giveUp = waits > MAX_WAITS;
+        const abandoned = (order.abandoned ?? 0) + (giveUp ? 1 : 0);
+        if (PERMANENT.has(code) || unusable >= MAX_UNUSABLE_ANSWERS || abandoned >= MAX_ABANDONED) {
           this.#store.update(id, { state: 'failed', reason: code, spentCents });
           return;
         }
-        this.#store.update(id, { state: 'delayed', run: run + 1, spentCents, unusable });
-        const pause = Math.min(this.#retryMs * 2 ** (run - 1), MAX_PAUSE_MS);
+        const askAgain = waits > 0 && !giveUp;
+        this.#store.update(id, {
+          state: 'delayed',
+          run: askAgain ? run : run + 1,
+          waits: askAgain ? waits : 0,
+          spentCents,
+          unusable,
+          abandoned,
+        });
+        const pause = Math.min(this.#retryMs * 2 ** (run + waits - 1), MAX_PAUSE_MS);
         await new Promise((resolve) => setTimeout(resolve, pause));
       }
     }
@@ -98,7 +128,7 @@ export class Worker {
   async #answer(order, orderKey, run) {
     let document;
     try {
-      document = await unseal(orderKey, 'document', fromBase64Url(order.document));
+      document = await unseal(orderKey, 'document', fromBase64Url(this.#store.document(order.id) ?? ''));
     } catch {
       throw Object.assign(new Error('The document cannot be opened'), { code: 'unreadable' });
     }
@@ -108,14 +138,15 @@ export class Worker {
       client: this.#client,
       document,
       language: order.language,
-      orderId: `${order.id}:${run}`,
+      orderId: await callName(order.id, run),
     });
     const answer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify(review)));
     const spentCents = (order.spentCents ?? 0) + costCents;
     // The document is no longer needed, so it goes away right now.
     const done = { state: 'done', answer, document: null, spentCents, answeredAt: Date.now() };
     if (this.#store.update(order.id, done)) {
-      this.#store.recordCompleted({ zatoshis: order.zatoshis, costCents: spentCents });
+      const zatoshis = order.receivedZatoshis ?? order.zatoshis;
+      this.#store.recordCompleted({ zatoshis, costCents: spentCents });
     }
   }
 }

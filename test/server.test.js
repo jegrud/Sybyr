@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { createApp } from '../src/server/app.js';
+import { createApp, MAX_SEALED_CHARS } from '../src/server/app.js';
 import { KEEP_MS, KEEP_PAID_MS, OrderStore } from '../src/server/orders.js';
 import { PriceFeed, tengeToZatoshis } from '../src/server/price.js';
-import { Worker } from '../src/server/worker.js';
+import { callName, Worker } from '../src/server/worker.js';
 import {
   buildMemo,
   createOrderKey,
@@ -144,26 +144,70 @@ test('neither the key nor any readable text is ever on disk', async (t) => {
 
 test('without the right payment the AI is never called', async (t) => {
   const s = await start(t);
-  const order = await s.order();
   const cases = [
     ['underpaid', { zatoshis: 156_999n }],
     ['wrong_memo', { memo: buildMemo(createOrderKey()) }],
     ['no_memo', { memo: null }],
   ];
   for (const [expected, fields] of cases) {
+    const order = await s.order();
     s.pay(order, { id: expected, ...fields });
     await s.worker.poll();
     assert.equal((await s.request('GET', `/api/orders/${order.id}`)).body.state, expected);
+    assert.equal(s.calls.length, 0);
+    s.pay(order, { id: `good after ${expected}` });
+    await s.worker.poll();
+    await s.worker.idle();
+    assert.equal(s.store.get(order.id).state, 'done');
+    s.calls.length = 0;
   }
-  assert.equal(s.calls.length, 0);
-  s.pay(order, { id: 'good' });
+});
+
+test('an order the server has lost comes back with its ticket and is still paid for', async (t) => {
+  const options = { ticketSecret: 'secret', onRestore: (id) => s.worker.rescan(id) };
+  const s = await start(t, { options });
+  const order = await s.order();
+  const { address, zatoshis, createdAt, ticket } = order.created.body;
+  const restore = { address, zatoshis, createdAt, ticket };
+  const bringBack = (changes = {}, id = order.id) =>
+    s.request('POST', '/api/orders', { id, document: order.document, language: 'ru', restore: { ...restore, ...changes } });
+
+  // The disk is wiped, and the payment is passed over: nobody knows the order.
+  s.store.remove(order.id);
+  s.pay(order);
+  await s.worker.poll();
+
+  const other = (await s.order()).created.body;
+  for (const changes of [{ zatoshis: '1' }, { address: other.address }, { createdAt: createdAt + 1 }, { ticket: other.ticket }, { ticket: undefined }]) {
+    const refused = await bringBack(changes);
+    assert.deepEqual([refused.status, refused.body.error], [422, 'bad_ticket']);
+  }
+  assert.equal((await bringBack({}, 'A'.repeat(22))).status, 422);
+
+  const back = await bringBack();
+  assert.deepEqual([back.status, back.body], [201, order.created.body]);
+  assert.equal((await bringBack()).status, 409);
   await s.worker.poll();
   await s.worker.idle();
   assert.equal(s.store.get(order.id).state, 'done');
 });
 
+test('a ticket is worth nothing after a day, or on a server that gives none', async (t) => {
+  const clock = { now: Date.now() };
+  const s = await start(t, { options: { ticketSecret: 'secret', now: () => clock.now } });
+  const order = await s.order();
+  s.store.remove(order.id);
+  clock.now += KEEP_MS;
+  const body = { id: order.id, document: order.document, language: 'ru', restore: order.created.body };
+  assert.equal((await s.request('POST', '/api/orders', body)).status, 422);
+
+  const plain = await start(t);
+  assert.equal((await plain.order()).created.body.ticket, undefined);
+  assert.equal((await plain.request('POST', '/api/orders', body)).status, 422);
+});
+
 test('a temporary AI failure is retried, and a later payment does not disturb it', async (t) => {
-  const failure = Object.assign(new Error('secret text'), { code: 'timeout' });
+  const failure = Object.assign(new Error('secret text'), { code: 'upstream_unavailable' });
   const s = await start(t, { replies: [failure, REVIEW] });
   const order = await s.order();
   s.pay(order);
@@ -172,8 +216,30 @@ test('a temporary AI failure is retried, and a later payment does not disturb it
   await s.worker.poll();
   await s.worker.idle();
   assert.equal(s.store.get(order.id).state, 'done');
-  assert.deepEqual(s.calls.map((c) => c.idempotencyKey), [`${order.id}:1:1`, `${order.id}:2:1`]);
-  assert.deepEqual(s.logs, ['Order run 1 failed: timeout']);
+  const names = [await callName(order.id, 1), await callName(order.id, 2)];
+  assert.deepEqual(s.calls.map((c) => c.idempotencyKey), names.map((name) => `${name}:1`));
+  assert.ok(!names.some((name) => name.includes(order.id)), 'Overpay must not learn the order id');
+  assert.deepEqual(s.logs, ['Order run 1 failed: upstream_unavailable']);
+});
+
+test('a call that did not finish is asked for again and not bought again', async (t) => {
+  const slow = (n) => Array.from({ length: n }, () => Object.assign(new Error('x'), { code: 'timeout', unfinished: true }));
+  const s = await start(t, { replies: [...slow(5), REVIEW] });
+  const order = await s.order();
+  s.pay(order);
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.equal(s.store.get(order.id).state, 'done');
+  assert.equal(new Set(s.calls.map((call) => call.idempotencyKey)).size, 1);
+
+  // A call that never finishes is given up, and the number of new ones is limited.
+  const stuck = await start(t, { replies: slow(500) });
+  const lost = await stuck.order();
+  stuck.pay(lost);
+  await stuck.worker.poll();
+  await stuck.worker.idle();
+  assert.deepEqual([stuck.store.get(lost.id).state, stuck.store.get(lost.id).reason], ['failed', 'timeout']);
+  assert.equal(new Set(stuck.calls.map((call) => call.idempotencyKey)).size, 10);
 });
 
 test('a long outage of the AI does not lose a paid order', async (t) => {
@@ -220,7 +286,7 @@ test('after a crash the paid order is finished, not lost or paid twice', async (
   await restarted.worker.poll();
   await restarted.worker.idle();
   assert.equal(restarted.store.get(order.id).state, 'done');
-  assert.equal(s.calls[0].idempotencyKey, `${order.id}:1:1`);
+  assert.equal(s.calls[0].idempotencyKey, `${await callName(order.id, 1)}:1`);
 
   const again = s.boot();
   await again.worker.poll();
@@ -256,12 +322,68 @@ test('a paid order outlives an outage, and an answer is kept for a day after it 
   assert.equal(s.store.get(order.id), null);
 });
 
+test('the longest allowed contract is accepted in every alphabet, and is not kept in memory', async (t) => {
+  const s = await start(t);
+  const { maxDocumentChars } = (await s.request('GET', '/api/info')).body;
+  const key = createOrderKey();
+  const document = toBase64Url(await seal(key, 'document', '₸'.repeat(maxDocumentChars)));
+  const id = await deriveOrderId(key);
+  assert.equal((await s.request('POST', '/api/orders', { id, document, language: 'ru' })).status, 201);
+  assert.equal(s.store.get(id).document, undefined);
+  assert.equal(s.store.document(id), document);
+  assert.equal(s.boot().store.document(id), document);
+});
+
+test('old unpaid orders make room for new ones, orders with money never do', async (t) => {
+  const s = await start(t);
+  const hour = 60 * 60 * 1000;
+  const now = Date.now();
+  const [money, old, fresh] = [await s.order(), await s.order(), await s.order()];
+  s.store.update(money.id, { createdAt: now - 5 * hour, state: 'underpaid' });
+  s.store.update(old.id, { createdAt: now - 2 * hour });
+  assert.equal(s.store.makeRoom(4, now), true);
+  assert.equal(s.store.size, 3);
+  assert.equal(s.store.makeRoom(3, now), true);
+  assert.deepEqual([money, old, fresh].map(({ id }) => Boolean(s.store.get(id))), [true, false, true]);
+  assert.equal(s.store.makeRoom(2, now), false);
+});
+
+test('an order with money on its way is not removed after a day', async (t) => {
+  const s = await start(t);
+  for (const state of ['seen', 'underpaid']) {
+    const order = await s.order();
+    s.store.update(order.id, { state });
+    s.store.removeExpired(Date.now() + 2 * KEEP_MS);
+    assert.ok(s.store.get(order.id), state);
+  }
+});
+
+test('an order can be paid in parts, also across a restart', async (t) => {
+  const s = await start(t);
+  const order = await s.order();
+  const state = async () => (await s.request('GET', `/api/orders/${order.id}`)).body;
+  s.pay(order, { id: 'first', zatoshis: 100_000n });
+  await s.worker.poll();
+  assert.deepEqual([(await state()).state, (await state()).receivedZatoshis], ['underpaid', '100000']);
+
+  // The second part arrives after a restart; the wallet then reports both.
+  const restarted = s.boot();
+  s.pay(order, { id: 'first', zatoshis: 100_000n });
+  await restarted.worker.poll();
+  assert.equal(restarted.store.get(order.id).state, 'underpaid');
+  s.pay(order, { id: 'second', zatoshis: 60_000n });
+  await restarted.worker.poll();
+  await restarted.worker.idle();
+  assert.equal(restarted.store.get(order.id).state, 'done');
+  assert.equal(restarted.store.stats.earnedZatoshis, '160000', 'what arrived, not the price');
+});
+
 test('bad orders are refused', async (t) => {
   const s = await start(t);
   const status = async (fields) => (await s.order(fields)).created.status;
   assert.equal(await status({ id: '../../../etc/passwd' }), 422);
   assert.equal(await status({ document: '<script>' }), 422);
-  assert.equal(await status({ document: 'A'.repeat(330_001) }), 422);
+  assert.equal(await status({ document: 'A'.repeat(MAX_SEALED_CHARS + 1) }), 422);
   assert.equal(await status({ language: 'constructor' }), 422);
   assert.equal((await s.request('POST', '/api/orders', 'not json')).status, 400);
   assert.equal((await s.request('POST', '/api/orders', 'null')).status, 422);
@@ -294,13 +416,17 @@ test('behind a proxy each visitor has an own limit, and a direct visitor cannot 
     const body = JSON.stringify({
       id: await deriveOrderId(key), language: 'ru', document: toBase64Url(await seal(key, 'document', DOCUMENT)),
     });
-    const headers = { 'X-Forwarded-For': address };
+    // Forged by the visitor, and never believed.
+    const headers = { 'CF-Connecting-IP': address, 'X-Forwarded-For': `${Math.random()}` };
     return (await fetch(`${s.base}/api/orders`, { method: 'POST', body, headers })).status;
   };
-  const hosted = await start(t, { options: { trustProxy: true, temporary: true } });
-  for (let i = 0; i < 30; i += 1) assert.equal(await send(hosted, '203.0.113.1, 10.0.0.1'), 201);
+  const hosted = await start(t, { options: { visitorHeader: 'cf-connecting-ip', temporary: true } });
+  for (let i = 0; i < 30; i += 1) assert.equal(await send(hosted, '203.0.113.1'), 201);
   assert.equal(await send(hosted, '203.0.113.1'), 429);
   assert.equal(await send(hosted, '203.0.113.2'), 201);
+  for (let i = 0; i < 30; i += 1) assert.equal(await send(hosted, `2001:db8:1:2::${i}`), 201);
+  assert.equal(await send(hosted, '2001:db8:1:2:ffff::1'), 429, 'one IPv6 network is one visitor');
+  assert.equal(await send(hosted, '2001:db8:1:3::1'), 201);
   assert.equal((await hosted.request('GET', '/api/info')).body.temporary, true);
 
   const direct = await start(t);

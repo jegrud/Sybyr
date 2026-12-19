@@ -74,6 +74,10 @@ function createDemoPayer() {
   });
 }
 
+// A wallet rebuilt from its viewing key hands out the same first address every
+// time. Nobody gets it, or two customers would share one.
+await wallet.newAddress();
+
 const app = createApp({
   store,
   wallet,
@@ -81,10 +85,13 @@ const app = createApp({
   price,
   folders,
   treasury,
-  trustProxy: env.TRUST_PROXY === 'yes',
+  visitorHeader: env.VISITOR_HEADER?.toLowerCase() ?? null,
   temporary: env.TEMPORARY === 'yes',
   version: env.RENDER_GIT_COMMIT ?? null,
   demoPayer: createDemoPayer(),
+  ticketSecret: env.TICKET_SECRET || null,
+  onRestore: (id) => worker.rescan(id),
+  ordersOnChain: () => worker.ordersOnChain,
 });
 app.listen(PORT, HOST, () => {
   const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;

@@ -2,6 +2,7 @@
 //
 //   GET    /api/info         price, network and limits
 //   POST   /api/orders       { id, document, language } -> address and amount
+//                            with { restore }: an order this server has lost
 //   GET    /api/orders/:id   state, and the encrypted answer when it is done
 //   DELETE /api/orders/:id   erase the order now instead of after 24 hours
 //   POST   /api/demo-payment { id, memo } -> we pay for our own example contract
@@ -10,17 +11,20 @@
 // derived from the key one way, and puts the key into the payment memo itself.
 // The demo payment is the one exception, see demo-payer.js.
 
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 
 import { LANGUAGES, MAX_DOCUMENT_CHARS } from './analyze.js';
 import { DemoPayError } from './demo-payer.js';
-import { isOrderId } from './orders.js';
+import { isOrderId, KEEP_MS } from './orders.js';
 
-const MAX_BODY_BYTES = 400_000;
-const MAX_SEALED_CHARS = 330_000;
-const MAX_STORED_ORDERS = 2_000;
+// The longest contract, at most 3 bytes a character, with 28 bytes of nonce and
+// tag, in base64url.
+export const MAX_SEALED_CHARS = Math.ceil(((MAX_DOCUMENT_CHARS * 3 + 28) * 4) / 3);
+const MAX_BODY_BYTES = MAX_SEALED_CHARS + 1_000;
+const MAX_STORED_ORDERS = 1_000;
 const ORDERS_PER_HOUR = 30;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -94,7 +98,13 @@ function createLimiter(now) {
   };
 }
 
-// `trustProxy`: the site is behind a host's proxy that names the visitor.
+// `ticketSecret`: on a host that may wipe its disk, the customer's browser keeps
+// the encrypted order and a ticket signed by us. If the order is lost, the page
+// brings both back, and the payment is found on the chain again. The secret must
+// outlive the disk. `onRestore(id)` looks for payments that came meanwhile.
+// `visitorHeader`: where the host's proxy names the visitor. It must be a header
+// the proxy overwrites. X-Forwarded-For will not do: visitors can start it with
+// any address they like, and so get around the limit.
 // `temporary`: the host may wipe orders at any time, and the page says so.
 // `version`: the commit that is running, where the host tells it.
 export function createApp({
@@ -104,10 +114,13 @@ export function createApp({
   network,
   folders,
   treasury,
-  trustProxy = false,
+  visitorHeader = null,
+  ticketSecret = null,
+  onRestore = () => {},
   temporary = false,
   version = null,
   demoPayer = null,
+  ordersOnChain = () => 0,
   now = Date.now,
 }) {
   const files = loadFiles(folders);
@@ -125,20 +138,33 @@ export function createApp({
       tenge,
       zatoshis: String(zatoshis),
       maxDocumentChars: MAX_DOCUMENT_CHARS,
-      stats: { completed, earnedCents, spentCents },
+      stats: { completed, earnedCents, spentCents, onChain: ordersOnChain() },
       funding: treasury?.summary ?? null,
     };
   }
 
   function visitor(request) {
-    const forwarded = trustProxy && request.headers['x-forwarded-for'];
-    return forwarded ? forwarded.split(',')[0].trim() : request.socket.remoteAddress;
+    const address = (visitorHeader && request.headers[visitorHeader]) || request.socket.remoteAddress;
+    // One household or server gets 2^64 addresses in IPv6, so count its network.
+    return address.includes(':') ? address.split(':').slice(0, 4).join(':') : address;
+  }
+
+  // Fixes the address and the price: without our signature nobody could claim
+  // another address or a lower price for an order we no longer know.
+  const sign = ({ id, address, zatoshis, createdAt }) =>
+    createHmac('sha256', ticketSecret).update(JSON.stringify([id, address, zatoshis, createdAt])).digest();
+
+  function isOurs(id, { address, zatoshis, createdAt, ticket } = {}) {
+    if (!ticketSecret || typeof ticket !== 'string') return false;
+    const given = Buffer.from(ticket, 'base64url');
+    const expected = sign({ id, address, zatoshis, createdAt });
+    return given.length === expected.length && timingSafeEqual(given, expected) && now() - createdAt < KEEP_MS;
   }
 
   async function createOrder(request) {
     if (!allowOrder(visitor(request))) throw new HttpError(429, 'too_many_orders');
     const body = await readJson(request);
-    const { id, document, language } = body ?? {};
+    const { id, document, language, restore } = body ?? {};
     if (
       !isOrderId(id) ||
       typeof document !== 'string' ||
@@ -150,26 +176,29 @@ export function createApp({
       throw new HttpError(422, 'bad_order');
     }
     if (store.get(id)) throw new HttpError(409, 'order_exists');
-    if (store.size >= MAX_STORED_ORDERS) throw new HttpError(503, 'busy');
 
-    const { zatoshis } = await price.quote();
-    const order = store.save({
-      id,
-      createdAt: now(),
-      language,
-      document,
+    if (restore && !isOurs(id, restore)) throw new HttpError(422, 'bad_ticket');
+    const { address, zatoshis, createdAt } = restore ?? {
+      zatoshis: String((await price.quote()).zatoshis),
       address: await wallet.newAddress(),
-      zatoshis: String(zatoshis),
-      state: 'waiting',
-    });
-    return { address: order.address, zatoshis: order.zatoshis, network };
+      createdAt: now(),
+    };
+    if (!store.makeRoom(MAX_STORED_ORDERS, now())) throw new HttpError(503, 'busy');
+    const order = store.save({ id, createdAt, language, document, address, zatoshis, state: 'waiting' });
+    if (restore) onRestore(id);
+    return {
+      address,
+      zatoshis,
+      network,
+      ...(ticketSecret && { createdAt, ticket: sign(order).toString('base64url') }),
+    };
   }
 
   function readOrder(id) {
     const order = store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
-    const { state, answer = null, reason = null } = order;
-    return { state, answer, reason, demo: demoPayer?.progress(id) ?? null };
+    const { state, answer = null, reason = null, receivedZatoshis = '0' } = order;
+    return { state, answer, reason, receivedZatoshis, demo: demoPayer?.progress(id) ?? null };
   }
 
   async function payDemo(request) {
@@ -178,7 +207,7 @@ export function createApp({
     const order = isOrderId(id) && store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
     try {
-      await demoPayer.start(order, memo);
+      await demoPayer.start({ ...order, document: store.document(id) }, memo);
     } catch (error) {
       throw error instanceof DemoPayError ? new HttpError(422, error.code) : error;
     }
