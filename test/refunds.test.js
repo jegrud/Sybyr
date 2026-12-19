@@ -100,11 +100,14 @@ async function start(t, { pay, perDay = 20, aiCode, aiWorks = false, secret = nu
       refund: (address = HOME, secret = password) => request('POST', `/orders/${id}/refund`, { password: secret, address }),
     };
   };
-  const arrive = async (...list) => {
+  const show = async (...list) => {
     look(list.map(([to, zatoshis, fields], i) => ({
       id: `p${i}:0`, txid: `p${i}`, address: to.address, zatoshis, confirmations: 1, memo: buildMemo(to.key), ...fields,
     })));
     await worker.poll();
+  };
+  const arrive = async (...list) => {
+    await show(...list);
     clock.now += 61_000; // Until then a missing memo may still turn up.
     await worker.poll();
     await worker.idle();
@@ -115,7 +118,7 @@ async function start(t, { pay, perDay = 20, aiCode, aiWorks = false, secret = nu
     get worker() { return worker; },
     get directory() { return directory; },
     set caughtUp(value) { caughtUp = value; },
-    boot, wipe, clock, sent, chain, request, order, arrive,
+    boot, wipe, clock, sent, chain, request, order, arrive, show,
   };
 }
 
@@ -344,6 +347,26 @@ test('attack: money with the key of another order is not given to whoever shares
   await s.arrive([victim, PRICE]);
   assert.equal((await thief.read()).refundableZatoshis, '0');
   assert.equal((await thief.refund()).status, 422);
+});
+
+test('attack: a payment whose memo is not read yet is neither taken nor lost', async (t) => {
+  // Two orders on one address, which a rebuilt wallet could hand out again.
+  for (const confirmations of [0, 1]) {
+    const s = await start(t, { aiWorks: true });
+    const [first, second] = [await s.order(), await s.order()];
+    s.store.update(second.id, { address: first.address });
+    second.address = first.address;
+    await s.arrive([first, 50_000n]);
+    const look = (fields) => s.show([first, 50_000n], [second, PRICE, fields]);
+    await look({ memo: null, confirmations });
+    assert.equal((await first.read()).refundableZatoshis, '35000', 'only what is certainly theirs');
+    assert.equal((await first.refund()).status, 202);
+    await s.refunder.idle();
+    assert.equal(s.sent[0].zatoshis, 35_000n);
+    await look({});
+    await s.worker.idle();
+    assert.equal((await second.read()).state, 'done', 'the other customer gets the review');
+  }
 });
 
 test('attack: what arrives while a refund is on its way is not lost if the refund fails', async (t) => {

@@ -33,6 +33,7 @@ export class PaymentWatcher {
   #now;
   #orders = new Map(); // order id -> { outputs, orderKey, reported, order }, until it is paid
   #owners = new Map(); // output id -> order id
+  #counted = new Set(); // outputs that a refund of their order would return
   #refunded = new Map(); // order id -> { txid, reported }
   #readRefund;
   #isClosed;
@@ -111,14 +112,16 @@ export class PaymentWatcher {
       const order = await this.#findOrder(payment.address, paidId);
       if (!order || this.#refunded.has(order.id)) continue;
       // With its memo read, a payment may turn out to belong to another order on
-      // the same address. Money that went back already stays where it was counted.
+      // the same address. Only money that went back already stays where it was.
       const owner = this.#owners.get(payment.id);
-      if (this.#isClosed(order.id) || (owner && this.#isClosed(owner))) continue;
+      const returned = Boolean(owner) && this.#isClosed(owner) && this.#counted.has(payment.id);
+      if (this.#isClosed(order.id) || returned) continue;
       if (!this.#orders.has(order.id)) this.#orders.set(order.id, { outputs: new Map(), reported: null });
       const entry = this.#orders.get(order.id);
       if (owner && owner !== order.id) {
         const wrong = this.#orders.get(owner);
         if (wrong?.outputs.delete(payment.id)) touched.set(owner, wrong.order);
+        this.#counted.delete(payment.id);
       }
       this.#owners.set(payment.id, order.id);
       if (entry.reported === 'paid') continue;
@@ -140,8 +143,9 @@ export class PaymentWatcher {
       const entry = this.#orders.get(order.id);
       if (!entry || this.#isClosed(order.id)) continue;
       const { state, received } = this.#summarise(entry, order);
-      const ours = [...entry.outputs.values()].filter((output) => this.#isConfirmed(output) && !output.foreign);
-      const arrived = sum(ours);
+      const returnable = [...entry.outputs].filter(([, output]) => this.#isReturnable(output));
+      for (const [id] of returnable) this.#counted.add(id);
+      const arrived = sum(returnable.map(([, output]) => output));
       const report = `${state}:${received}:${arrived}`;
       if (entry.reported === report) continue;
       const orderKey = state === 'paid' ? entry.orderKey : undefined;
@@ -176,6 +180,12 @@ export class PaymentWatcher {
 
   #isConfirmed({ confirmations }) {
     return confirmations >= this.#minConfirmations;
+  }
+
+  // Until its memo is read, a payment may turn out to be somebody else's.
+  #isReturnable(output) {
+    const unread = output.problem === 'no_memo' && this.#now() - output.firstAt < MEMO_MS;
+    return this.#isConfirmed(output) && !output.foreign && !unread;
   }
 
   #summarise({ outputs }, order) {
