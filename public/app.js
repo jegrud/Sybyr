@@ -31,6 +31,7 @@ const WAKING_MS = 3 * 60_000;
 // Not ours: anybody can look up there how little of a payment is public.
 const EXPLORER = 'https://testnet.zcashexplorer.app/transactions/';
 const MIN_CHARS = 80;
+const MAX_TEXT_BYTES = 2_000_000;
 const SAVED_ORDER = 'sybyr-order';
 const STEPS = ['write', 'review', 'pay', 'result'];
 const EXAMPLES = { ru: 'rental-ru', kk: 'rental-kk', en: 'rental-en' };
@@ -54,6 +55,8 @@ let review = null;
 let status = null; // { state, reason, demo, zatoshis, receivedZatoshis }
 let pollTimer = null;
 let seenSince = null; // When this page first saw the payment wait for a block.
+let shownAlert = null;
+let placing = null; // AbortController for an order waiting for the server to wake up.
 
 const t = (key, values = {}) =>
   TEXTS[language][key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
@@ -70,6 +73,7 @@ function element(tag, properties = {}, ...children) {
 }
 
 function showAlert(key, values) {
+  shownAlert = key ? { key, values } : null;
   $('alert').hidden = !key;
   $('alert').classList.toggle('calm', key === 'waking');
   $('alert').textContent = key ? t(key, values) : '';
@@ -77,6 +81,7 @@ function showAlert(key, values) {
 }
 
 function showStep(step, { focus = true } = {}) {
+  if (step !== 'review') placing?.abort();
   showAlert(null);
   for (const name of STEPS) $(`step-${name}`).hidden = name !== step;
   $('intro').hidden = step !== 'write';
@@ -102,6 +107,7 @@ function setLanguage(next) {
     button.setAttribute('aria-pressed', String(button.dataset.language === next));
   }
   renderInfo();
+  if (shownAlert) $('alert').textContent = t(shownAlert.key, shownAlert.values);
   if (redacted) renderPreview();
   if (order) renderPayment();
   if (status) renderStatus();
@@ -110,11 +116,12 @@ function setLanguage(next) {
 
 // ---- server ----
 
-async function api(method, path, body) {
+async function api(method, path, body, signal) {
   const response = await fetch(`/api${path}`, {
     method,
     headers: body && { 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
+    signal,
   });
   const payload = await response.json();
   if (!response.ok) throw Object.assign(new Error(payload.error), { status: response.status });
@@ -122,11 +129,13 @@ async function api(method, path, body) {
 }
 
 async function loadInfo() {
-  info = await api('GET', '/info').catch(() => null);
+  const fresh = await api('GET', '/info').catch(() => null);
+  // Keep what we already learned if a refresh fails transiently.
+  if (fresh) info = fresh;
   renderInfo();
   // Some parts of an open order depend on what the server offers.
   if (order && status) renderStatus();
-  if (order && review) renderReview();
+  if (order && review) renderReviewInfo();
 }
 
 function renderInfo() {
@@ -163,6 +172,7 @@ function openReview() {
   if (text.length > max) return showAlert('errorLong', { max });
   extraTerms = [];
   keep = [];
+  if (!info) loadInfo();
   renderPreview();
   return showStep('review');
 }
@@ -176,6 +186,10 @@ function renderPreview() {
     const bar = element('button', { type: 'button', className: 'bar', title: entry.value });
     bar.textContent = kindLabel(entry.kind);
     bar.addEventListener('click', () => {
+      if (placing) {
+        placing.abort();
+        showAlert(null);
+      }
       keep.push(entry.value);
       extraTerms = extraTerms.filter((term) => term.toLowerCase() !== entry.value.toLowerCase());
       renderPreview();
@@ -202,32 +216,58 @@ function hideSelection() {
     extraTerms = extraTerms.filter((value) => value !== term);
     showAlert('selectFirst');
   } else {
+    placing?.abort();
     showAlert(null);
   }
 }
 
 async function readFile(file) {
+  $('open-file').disabled = true;
   try {
     const name = file.name.toLowerCase();
     if (name.endsWith('.pdf')) $('source').value = await readPdf(file);
     else if (name.endsWith('.docx')) $('source').value = await readDocx(file);
-    else $('source').value = await file.text();
+    else {
+      if (file.size > MAX_TEXT_BYTES) throw new Error('The file is too large');
+      const text = await file.text();
+      // Reject binary files (such as legacy .doc or photos) instead of pasting garbage.
+      if (text.includes('\0')) throw new Error('Binary file');
+      $('source').value = text;
+    }
     showAlert(null);
   } catch (error) {
     showAlert(error.code === 'scan' ? 'errorScan' : 'errorFile');
+  } finally {
+    $('open-file').disabled = false;
   }
 }
 
 // ---- step 3: the payment ----
 
+function wait(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    signal?.addEventListener('abort', stop, { once: true });
+  });
+}
+
 // Places the order, however long the server needs to wake up, and says so.
-async function placeOrder(sent) {
+async function placeOrder(sent, signal) {
   const explain = setTimeout(() => showAlert('waking'), SILENT_MS);
   try {
-    for (const end = Date.now() + WAKING_MS; ; await new Promise((resolve) => setTimeout(resolve, 3_000))) {
+    for (const end = Date.now() + WAKING_MS; ; await wait(3_000, signal)) {
       try {
-        return await api('POST', '/orders', sent);
+        return await api('POST', '/orders', sent, signal);
       } catch (error) {
+        if (signal?.aborted) throw error;
         // No status: no connection, or the host's own page instead of our answer.
         const waking = error.status === undefined || error.message === 'unavailable';
         if (!waking || Date.now() > end) throw error;
@@ -240,28 +280,42 @@ async function placeOrder(sent) {
 }
 
 async function createOrder() {
+  placing?.abort();
+  const attempt = new AbortController();
+  placing = attempt;
+  const { signal } = attempt;
+  // Frozen before any await, so later edits cannot drift from what was sealed.
+  const { text, entries } = redacted;
+  const isExample = text === exampleText;
   $('to-payment').disabled = true;
   try {
     const key = createOrderKey();
     const id = await deriveOrderId(key);
     const sent = {
       id,
-      document: toBase64Url(await seal(key, 'document', redacted.text)),
+      document: toBase64Url(await seal(key, 'document', text)),
       language,
       eraseHash: await fingerprint(await deriveErasePassword(key)),
     };
-    const created = await placeOrder(sent);
+    if (signal.aborted) return;
+    const created = await placeOrder(sent, signal);
+    if (signal.aborted) return;
+    placing = null;
+    $('to-payment').disabled = false;
     // Our own example with the automatic hiding, so nothing in it is the visitor's.
-    const isExample = redacted.text === exampleText;
-    order = { id, key: toBase64Url(key), entries: redacted.entries, sent, isExample, ...created };
+    order = { id, key: toBase64Url(key), entries, sent, isExample, ...created };
     // This tab only: closing it erases the key.
     sessionStorage.setItem(SAVED_ORDER, JSON.stringify(order));
     status = { state: 'waiting' };
     openPayment();
   } catch (error) {
+    if (signal.aborted) return;
     showAlert(error.status === 429 ? 'errorTooMany' : 'errorServer');
   } finally {
-    $('to-payment').disabled = false;
+    if (placing === attempt) {
+      placing = null;
+      $('to-payment').disabled = false;
+    }
   }
 }
 
@@ -269,6 +323,7 @@ function openPayment() {
   renderPayment();
   renderStatus();
   showStep('pay');
+  if (!info) loadInfo();
   poll();
 }
 
@@ -307,12 +362,14 @@ function copyField(label, value, shown = value, className = '') {
 }
 
 // Everything on the page that holds the key or text of an order.
-const ORDER_PARTS = ['qr', 'fields', 'evidence', 'report', 'letter', 'preview', 'backup-key'];
+const ORDER_PARTS = ['qr', 'fields', 'evidence', 'report', 'letter', 'preview', 'backup-key', 'proof'];
 
 function clearOrder() {
   for (const id of ORDER_PARTS) $(id).replaceChildren();
   $('evidence').hidden = true;
   $('evidence').open = false;
+  $('proof').hidden = true;
+  $('refund-address').value = '';
   $('wallet-link').removeAttribute('href');
 }
 
@@ -417,11 +474,17 @@ function renderStatus() {
 async function recoverOrder() {
   const key = parseMemo($('recover-memo').value.trim());
   if (!key) return showAlert('errorMemo');
-  clearOrder();
-  order = { id: await deriveOrderId(key), key: toBase64Url(key), entries: [] };
-  status = { state: 'waiting' };
-  $('recover-memo').value = '';
-  return openPayment();
+  $('recover-open').disabled = true;
+  try {
+    clearOrder();
+    order = { id: await deriveOrderId(key), key: toBase64Url(key), entries: [] };
+    status = { state: 'waiting' };
+    $('recover-memo').value = '';
+    // Ask the server before showing the payment step, so a finished review opens straight away.
+    await poll({ showPay: true });
+  } finally {
+    $('recover-open').disabled = false;
+  }
 }
 
 // A demo server may lose its disk while it sleeps. This tab still has the
@@ -436,7 +499,7 @@ async function bringBack() {
   );
 }
 
-async function poll() {
+async function poll({ showPay = false } = {}) {
   clearTimeout(pollTimer);
   const { id, key } = order;
   try {
@@ -454,6 +517,7 @@ async function poll() {
     const received = status?.receivedZatoshis ?? '0';
     status = answer;
     if (answer.receivedZatoshis !== received) renderPayment();
+    if (!info) loadInfo();
   } catch (error) {
     if (order?.id !== id) return;
     const restored = error.status === 404 && (await bringBack());
@@ -461,6 +525,7 @@ async function poll() {
     status = { state: restored ? 'waiting' : error.status === 404 ? 'lost' : 'offline' };
   }
   renderStatus();
+  if (showPay) showStep('pay');
   const over = ['failed', 'lost'].includes(status.state) || (status.state === 'refund' && status.refund.status !== 'sending');
   if (!over) pollTimer = setTimeout(poll, POLL_MS);
 }
@@ -513,6 +578,13 @@ function renderReview() {
   // no wallet history to take it from.
   $('backup').hidden = !order.address;
   if (order.address) $('backup-key').replaceChildren(...copyField('memo', buildMemo(fromBase64Url(order.key))));
+  renderReviewInfo();
+  renderLetter($('letter'), { findings: review.findings, show, t, element });
+}
+
+// Updates only the pieces that depend on /api/info, so a slow refresh never
+// discards what the customer edited in the letter or selected in the report.
+function renderReviewInfo() {
   const txids = (order.txids ?? []).filter((txid) => /^[0-9a-f]{64}$/.test(txid));
   $('proof').hidden = info?.network !== 'test' || txids.length === 0;
   $('proof').replaceChildren(
@@ -528,7 +600,6 @@ function renderReview() {
     model: review.model,
     tenge: info?.tenge ?? 500,
   });
-  renderLetter($('letter'), { findings: review.findings, show, t, element });
 }
 
 // A review of our example that the AI wrote earlier, for a look without paying.
@@ -580,9 +651,15 @@ $('file').addEventListener('change', () => {
   $('file').value = '';
 });
 $('use-example').addEventListener('click', async () => {
-  $('source').value = await (await fetch(`/samples/${EXAMPLES[language]}.txt`)).text();
-  exampleText = redact($('source').value.trim()).text;
-  showAlert(null);
+  try {
+    const response = await fetch(`/samples/${EXAMPLES[language]}.txt`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    $('source').value = await response.text();
+    exampleText = redact($('source').value.trim()).text;
+    showAlert(null);
+  } catch {
+    showAlert('errorServer');
+  }
 });
 $('see-example').addEventListener('click', showExample);
 $('hide-selection').addEventListener('click', hideSelection);
