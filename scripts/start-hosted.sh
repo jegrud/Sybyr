@@ -21,11 +21,13 @@ unset SYBYR_UFVK
 if [ -n "${DEMO_SEED:-}" ]; then
   SYBYR_SEED=$DEMO_SEED scripts/wallet.sh init customer
   export DEMO_PAYMENTS_PER_DAY=${DEMO_PAYMENTS_PER_DAY:-40}
-  export DEMO_WALLET_COMMAND="scripts/wallet.sh run customer"
+  # `nice`: the page answers first, then the shop's wallet, then this one, whose
+  # proofs would otherwise take the whole processor for half a minute.
+  export DEMO_WALLET_COMMAND="nice -n 19 scripts/wallet.sh run customer"
   unset DEMO_SEED
 fi
 
-scripts/wallet.sh run shop &
+nice -n 5 scripts/wallet.sh run shop &
 WALLET_PID=$!
 
 export ZECD_URL=http://127.0.0.1:18234 ZECD_USER=sybyr

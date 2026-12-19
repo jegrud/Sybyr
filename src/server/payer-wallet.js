@@ -12,8 +12,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { formatZec } from '../shared/zip321.js';
 import { ZecdClient } from './zecd.js';
 
-const START_MS = 90_000;
-const SEND_MS = 180_000;
+// Generous, for hosts that give us a tenth of a processor.
+const START_MS = 5 * 60_000;
+const SEND_MS = 5 * 60_000;
 // Stays up for this long after a payment, in case another one follows.
 const REST_MS = 60_000;
 // Not enough money, or refused by the network. After any other failure the

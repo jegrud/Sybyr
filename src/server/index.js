@@ -26,12 +26,28 @@ const wallet = new ZecdClient({
   user: env.ZECD_USER,
   password: env.ZECD_PASSWORD,
 });
-const { network } = await wallet.status();
+
+// Right after a start on a small host the wallet reads the chain and may not
+// answer for a minute or two. That is no reason to give up: a host that starts
+// us again only makes the wallet begin anew.
+const PATIENCE_MS = 10 * 60_000;
+async function patiently(ask) {
+  for (const end = Date.now() + PATIENCE_MS; ; await sleep(2_000)) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (Date.now() > end) throw error;
+      console.error(`The wallet is busy, asking again: ${error.code ?? error.name}`);
+    }
+  }
+}
+
+const { network } = await patiently(() => wallet.status());
 if (network === 'main' && env.ALLOW_MAINNET !== 'yes') {
   throw new Error('The wallet is on mainnet. Set ALLOW_MAINNET=yes to accept real ZEC.');
 }
 
-const canSpend = await wallet.canSpend();
+const canSpend = await patiently(() => wallet.canSpend());
 const settings = readSettings(env);
 if (settings.enabled && !canSpend) {
   throw new Error('TOPUP=on needs a wallet that can spend, and this one can only watch.');
@@ -71,7 +87,6 @@ function createDemoWallet() {
     user: env.ZECD_USER,
     password: env.ZECD_PASSWORD,
   });
-  payerWallet.warmUp();
   return payerWallet;
 }
 
@@ -105,11 +120,19 @@ function createRefunder() {
 
 // A wallet rebuilt from its viewing key hands out the same first address every
 // time. Nobody gets it, or two customers would share one.
-await wallet.newAddress();
+let firstAddress = null;
+async function newAddress() {
+  firstAddress ??= wallet.newAddress();
+  await firstAddress.catch((error) => {
+    firstAddress = null;
+    throw error;
+  });
+  return wallet.newAddress();
+}
 
 const app = createApp({
   store,
-  wallet,
+  wallet: { newAddress },
   network,
   price,
   folders,
@@ -131,9 +154,13 @@ app.listen(PORT, HOST, () => {
 
 async function watchPayments() {
   let walletDown = false;
+  let warm = false;
   for (;;) {
     try {
-      await worker.poll();
+      const caughtUp = await worker.poll();
+      // The second wallet gets its turn when the first one is done.
+      if (caughtUp && !warm) demoWallet?.warmUp();
+      warm ||= caughtUp;
       if (walletDown) console.log('Wallet is back');
       walletDown = false;
     } catch (error) {

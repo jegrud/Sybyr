@@ -85,6 +85,7 @@ export class PaymentWatcher {
   // handled, so a crash or a failing handler means a repeat, never a loss.
   // After a restart the wallet reports everything again, so the parts of an
   // order are never stored by us and never counted twice.
+  // Resolves to true when the wallet has read everything there is.
   async poll() {
     const rescans = this.#rescans;
     const { payments, cursor, caughtUp = true } = await this.#wallet.receivedSince(this.#cursor, CURSOR_DEPTH);
@@ -92,7 +93,7 @@ export class PaymentWatcher {
     // that it was refunded. Wait, but not for ever.
     if (caughtUp) this.#behindSince = null;
     else this.#behindSince ??= this.#now();
-    if (!caughtUp && this.#now() - this.#behindSince < CATCH_UP_MS) return;
+    if (!caughtUp && this.#now() - this.#behindSince < CATCH_UP_MS) return false;
 
     // Refunds first: an order with one never gets a review or a second refund.
     for (const { memo, txid, confirmations } of payments) {
@@ -171,6 +172,7 @@ export class PaymentWatcher {
       this.#orders.delete(id);
     }
     if (rescans === this.#rescans) this.#cursor = cursor;
+    return caughtUp;
   }
 
   // What changes with time alone. The wallet repeats an unconfirmed payment every
