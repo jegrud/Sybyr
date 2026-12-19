@@ -127,6 +127,22 @@ test('waiting stops at the time limit', async () => {
 test('an HTML error page does not crash the client', async () => {
   const { client } = simulate({ status: 502, body: '<html>Bad gateway</html>' });
   await assert.rejects(client.balanceCents(), { status: 502, code: 'unknown' });
+  const maintenance = simulate({ status: 200, body: '<html>maintenance</html>' });
+  await assert.rejects(maintenance.client.balanceCents(), { code: 'unreadable_answer' });
+  const badAllowance = simulate({ status: 200, body: '<html>maintenance</html>' });
+  await assert.rejects(badAllowance.client.allowance(), { code: 'unreadable_answer' });
+});
+
+test('any error while polling an already-paid order asks again instead of buying a second call', async () => {
+  const pending = order({ fulfillment_status: 'processing' });
+  const rateLimited = simulate(pending, { status: 429, body: { error: 'Slow down', code: 'rate_limited' } });
+  await assert.rejects(rateLimited.client.complete(CALL), { code: 'rate_limited', orderId: 'o1', unfinished: true });
+
+  const busy = simulate(pending, { status: 503, body: { error: 'Busy', code: 'upstream_unavailable' } });
+  await assert.rejects(busy.client.complete(CALL), { code: 'upstream_unavailable', orderId: 'o1', unfinished: true });
+
+  const html = simulate(pending, { status: 200, body: '<html>maintenance</html>' });
+  await assert.rejects(html.client.complete(CALL), { code: 'unreadable_answer', orderId: 'o1', unfinished: true });
 });
 
 test('the balance counts only credits that pay for inference', async () => {

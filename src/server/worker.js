@@ -116,7 +116,7 @@ export class Worker {
   async #work(id, orderKey) {
     for (;;) {
       const order = this.#store.get(id);
-      if (!order) return; // The customer deleted it.
+      if (!order || FINAL.has(order.state)) return; // Deleted or settled (such as refunded) meanwhile.
       const run = order.run ?? 1;
       try {
         await this.#answer(order, orderKey, run);
@@ -125,6 +125,8 @@ export class Worker {
         // Only the error code is logged: messages could quote the document.
         const code = error.code ?? error.name;
         this.#log(`Order run ${run} failed: ${code}`);
+        const latest = this.#store.get(id);
+        if (!latest || FINAL.has(latest.state)) return;
         // A run that is asked for again reports its whole cost when it is done.
         const spentCents = (order.spentCents ?? 0) + (error.unfinished ? 0 : (error.costCents ?? 0));
         const unusable = (order.unusable ?? 0) + (UNUSABLE.has(code) ? 1 : 0);
@@ -173,7 +175,8 @@ export class Worker {
     const answer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify({ ...review, costCents: spentCents })));
     // The document is no longer needed, so it goes away right now.
     const done = { state: 'done', answer, document: null, spentCents, answeredAt: this.#now() };
-    if (this.#store.update(order.id, done)) {
+    const latest = this.#store.get(order.id);
+    if (latest && !FINAL.has(latest.state) && this.#store.update(order.id, done)) {
       const zatoshis = order.receivedZatoshis ?? order.zatoshis;
       this.#store.recordCompleted({ zatoshis, costCents: spentCents });
     }

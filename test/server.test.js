@@ -567,6 +567,21 @@ test('an old rate is used for an hour at most', async () => {
   await assert.rejects(feed.quote(), /offline/);
 });
 
+test('simultaneous rate lookups share one upstream request', async () => {
+  let requests = 0;
+  const feed = new PriceFeed({
+    tenge: 500,
+    fetch: async () => {
+      requests += 1;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return new Response(JSON.stringify({ zcash: { kzt: 250_000, usd: 500 } }));
+    },
+  });
+  const quotes = await Promise.all([1, 2, 3, 4, 5].map(() => feed.quote()));
+  assert.equal(requests, 1);
+  for (const quote of quotes) assert.equal(quote.zatoshis, 200_000n);
+});
+
 test('the second rate service is asked when the first refuses or answers nonsense', async () => {
   const refusals = [
     () => new Response('{"status":{"error_code":429}}', { status: 429 }),
