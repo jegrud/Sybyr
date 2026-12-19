@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -234,8 +235,17 @@ test('bad orders are refused', async (t) => {
   assert.equal(await status({ language: 'constructor' }), 422);
   assert.equal((await s.request('POST', '/api/orders', 'not json')).status, 400);
   assert.equal((await s.request('POST', '/api/orders', 'null')).status, 422);
-  const huge = await s.request('POST', '/api/orders', 'x'.repeat(500_000)).catch(() => ({ status: 413 }));
-  assert.equal(huge.status, 413);
+  // On its own connection: the server may reset it while the body is still being
+  // sent, and on Linux that used to break the next fetch, which shared the socket pool.
+  const huge = await new Promise((resolve) => {
+    const sent = request(`${s.base}/api/orders`, { method: 'POST', agent: false }, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    });
+    sent.on('error', () => resolve(413));
+    sent.end('x'.repeat(500_000));
+  });
+  assert.equal(huge, 413);
   const order = await s.order();
   const { id, document } = order;
   assert.equal((await s.request('POST', '/api/orders', { id, document, language: 'ru' })).status, 409);
