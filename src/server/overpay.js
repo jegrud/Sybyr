@@ -80,6 +80,12 @@ export class OverpayClient {
     return Number(credits.find((credit) => credit.core)?.balance_cents ?? 0);
   }
 
+  // The address that turns ZEC into credits, and the credits left.
+  async allowance() {
+    const data = await this.#request('GET', '/merchant_credits/allowance_address');
+    return { address: data.address, balanceCents: Number(data.balance_cents) };
+  }
+
   // `idempotencyKey` must be stable for one customer order: a retry after a
   // crash or timeout then returns the same paid order instead of buying twice.
   async complete({

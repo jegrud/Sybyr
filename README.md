@@ -140,7 +140,7 @@ npm run pay                                         # shows an address for the f
 npm run pay -- "zcash:utest1...?amount=...&memo=..."  # pays the link from the page
 ```
 
-Optional settings in `.env`: `PRICE_KZT` (default 500), `MIN_CONFIRMATIONS` (1), `PORT` (3000), `HOST` (127.0.0.1), `DATA_DIR` (data).
+Optional settings in `.env`: `PRICE_KZT` (default 500), `MIN_CONFIRMATIONS` (1), `PORT` (3000), `HOST` (127.0.0.1), `DATA_DIR` (data), and the `TOPUP` group described in `.env.example`.
 
 ## 6. Testing
 
@@ -154,7 +154,8 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 - underpaid orders, missing memos and the key of another order unlock nothing and cost nothing;
 - neither the key nor readable text is ever on the server's disk;
 - a crash after payment loses no order and buys no second AI call;
-- findings with an invented quote are dropped.
+- findings with an invented quote are dropped;
+- automatic top-ups respect every limit and are never sent twice, whatever fails.
 
 **Live checks**, which use the real network:
 
@@ -171,6 +172,18 @@ We did this on testnet on December 19, 2026, paying from our own zecd test walle
 ## 7. Business
 
 One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us about 3 cents of AI. The page shows the running totals. Revenue on testnet is in test coins and has no value; the AI costs are real.
+
+### It can pay for its own AI
+
+With `TOPUP=on`, the server watches its Overpay credits. When they run low, it sends part of the ZEC it earned to the [allowance address](https://overpay.com/docs/guides/self-funding-agent) of the account, with nobody pressing anything. The code is in [`src/server/treasury.js`](src/server/treasury.js).
+
+Code that spends money on its own should rather do too little than too much:
+
+- It is off by default. The size of a top-up, the daily limit and the reserve that stays in the wallet are fixed in `.env`, and there is at most one top-up per hour.
+- The intention is written to disk before the payment leaves. After a crash or a timeout, the wallet history decides whether the money went out, and until then nothing else is sent. Tests cover both outcomes.
+- If the allowance address ever changes, it stops.
+
+**On testnet this is simulated:** Overpay accepts only real ZEC, so the server records what it would have sent, marks it as simulated, and sends nothing. No real top-up has been made yet.
 
 ## 8. Project limitations
 
@@ -192,7 +205,7 @@ One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us 
 - zecd 0.11.0-rc1 is a release candidate. It is the first version that can send since network upgrade NU8.
 - AI can be wrong. The page says so and recommends a lawyer before an important signature.
 
-**Simulated:** only `npm run dev` and the automated tests. `npm start` uses the real wallet, network and model.
+**Simulated:** `npm run dev`, the automated tests, and automatic top-ups on testnet. Everything else in `npm start` uses the real wallet, network and model.
 
 ## 9. Existing work and AI assistance
 
@@ -207,6 +220,6 @@ One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us 
 | --- | --- |
 | `public/` | The page: hiding, encryption, payment, report |
 | `src/shared/` | Code used by both browser and server: envelope, payment link, hiding |
-| `src/server/` | Orders, payment watcher, contract review, Overpay and zecd clients |
+| `src/server/` | Orders, payment watcher, contract review, top-ups, Overpay and zecd clients |
 | `scripts/` | Wallet setup, live checks, simulated server |
 | `test/` | Automated tests |

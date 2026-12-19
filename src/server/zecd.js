@@ -2,7 +2,7 @@
 // It speaks Bitcoin Core's JSON-RPC. Amounts arrive as JSON numbers with up to
 // 8 decimals and are turned into integer zatoshis right here.
 
-import { ZATOSHIS_PER_ZEC } from '../shared/zip321.js';
+import { formatZec, ZATOSHIS_PER_ZEC } from '../shared/zip321.js';
 
 export class ZecdError extends Error {
   constructor(message, code = null) {
@@ -49,6 +49,35 @@ export class ZecdClient {
   async status() {
     const info = await this.call('getblockchaininfo');
     return { network: info.chain, blocks: info.blocks, headers: info.headers };
+  }
+
+  async isSynced() {
+    const { blocks, headers } = await this.status();
+    return blocks > 0 && blocks >= headers;
+  }
+
+  // What the wallet can send right now.
+  async balance() {
+    return toZatoshis(await this.call('getbalance'));
+  }
+
+  // Returns the transaction id. An error does not prove that nothing was sent.
+  async send(address, zatoshis) {
+    return this.call('sendtoaddress', address, formatZec(zatoshis));
+  }
+
+  // Our payments to one address, newest last. `time` is in milliseconds.
+  async sentTo(address) {
+    const entries = await this.call('listtransactions', '*', 1_000);
+    return entries
+      .filter((entry) => entry.category === 'send' && entry.address === address)
+      .map((entry) => ({
+        txid: entry.txid,
+        zatoshis: -toZatoshis(entry.amount),
+        confirmations: entry.confirmations,
+        abandoned: entry.abandoned === true,
+        time: entry.time * 1_000,
+      }));
   }
 
   // A fresh shielded address. All of them pay into the same wallet, but nobody
