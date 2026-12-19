@@ -1,6 +1,6 @@
 # Task 6: real devices, another wallet, and the Kazakh texts
 
-**Why:** judges will open the site on devices and wallets we have not tried. We want to meet the problems before they do. This is work for people; Claude helps with preparing and writing down. We do not collect reviews from outsiders.
+**Who:** the coordinator and the repository owner. · **Why:** judges will open the site on devices and wallets we have not tried. We want to meet the problems before they do. This is work for people; Claude helps with preparing and writing down. We do not collect reviews from outsiders.
 
 ## Part A: the team's own phones and browsers
 

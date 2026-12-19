@@ -8,11 +8,13 @@ Sybyr reviews contracts with AI without learning who the customer is. The browse
 
 | Who | Tasks | Branches |
 | --- | --- | --- |
-| Claude 1 (teammate) | `docs/tasks/7-letter.md`, then `docs/tasks/6-devices-and-kazakh.md` | `letter`, then as named in the task |
+| Claude 1 (teammate) | `docs/tasks/7-letter.md`, then `docs/tasks/9-pay-the-rest.md` | `letter`, `pay-the-rest` |
 | Second teammate, with ChatGPT or Codex | `docs/tasks/8-what-was-sent.md` | `what-was-sent` |
-| Coordinator (repository owner) | reviews, tests and merges everything; the demo payment; video and submission | `main` |
+| Coordinator (repository owner) | reviews, tests and merges everything; wallets, Docker, devices and real payments; the demo payment; video and submission | `main` |
 
-The two do not talk to each other directly. What the other side needs to know goes into the pull request.
+Teammates need only Node.js and Git. They check their work with `npm test` and `npm run dev`; wallets, keys, Docker and phones are the coordinator's part.
+
+The assistants do not talk to each other directly. What the other side needs to know goes into the pull request.
 
 ## Working in parallel
 

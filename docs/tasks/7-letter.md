@@ -26,4 +26,4 @@ Under the finished review there is a section "Write to the other side". The cust
 
 ## Check before the pull request
 
-Tests for the text in all three languages, with one, several and no ticked findings, and with placeholders. By hand in `npm run dev` at phone width, in all three languages, with an empty console. A person who speaks Kazakh reads the Kazakh letter.
+Tests for the text in all three languages, with one, several and no ticked findings, and with placeholders. By hand in `npm run dev` at phone width, in all three languages, with an empty console. Say in the pull request that the Kazakh letter was not read by a Kazakh speaker.
