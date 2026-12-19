@@ -86,12 +86,14 @@ export class OverpayClient {
   // Credits that can pay for inference, in US cents.
   async balanceCents() {
     const credits = await this.#request('GET', '/merchant_credits');
+    if (!Array.isArray(credits)) throw new OverpayError('Overpay gave an unreadable answer', { code: 'unreadable_answer' });
     return Number(credits.find((credit) => credit.core)?.balance_cents ?? 0);
   }
 
   // The address that turns ZEC into credits, and the credits left.
   async allowance() {
     const data = await this.#request('GET', '/merchant_credits/allowance_address');
+    if (!data?.address) throw new OverpayError('Overpay gave an unreadable answer', { code: 'unreadable_answer' });
     return { address: data.address, balanceCents: Number(data.balance_cents) };
   }
 
@@ -139,7 +141,13 @@ export class OverpayClient {
         throw new OverpayError('Inference took too long', { code: 'timeout', orderId, unfinished: true });
       }
       await this.#sleep(pollMs);
-      order = await this.#request('GET', `/orders/${encodeURIComponent(orderId)}`);
+      order = await this.#request('GET', `/orders/${encodeURIComponent(orderId)}`).catch((error) => {
+        // The order is paid for already; trouble reading its state means ask again, not buy again.
+        throw Object.assign(error, { orderId, unfinished: true });
+      });
+      if (!order?.id) {
+        throw new OverpayError('Overpay gave an unreadable answer', { code: 'unreadable_answer', orderId, unfinished: true });
+      }
     }
 
     const content = await this.#deliveredContent(order);

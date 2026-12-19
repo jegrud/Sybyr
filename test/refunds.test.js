@@ -470,3 +470,66 @@ test('review 2: after a wipe the same order asks Overpay for the same call', asy
   assert.equal(s.calls.length, 2);
   assert.equal(new Set(s.calls).size, 1);
 });
+
+test('a late refund mark while the AI is running never gets overwritten back to failed or done', async (t) => {
+  for (const outcome of ['fail', 'succeed']) {
+    let finishAi;
+    let aiStarted;
+    const started = new Promise((resolve) => { aiStarted = resolve; });
+    const directory = mkdtempSync(join(tmpdir(), 'sybyr-refund-race-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    const store = new OrderStore(directory);
+    const marks = createRefundMarks('stable secret');
+    const key = createOrderKey();
+    const id = await deriveOrderId(key);
+    const address = `utest1${'q'.repeat(60)}`;
+    store.save({
+      id,
+      createdAt: Date.now(),
+      language: 'ru',
+      document: toBase64Url(await seal(key, 'document', 'Договор')),
+      eraseHash: await fingerprint(await deriveErasePassword(key)),
+      address,
+      zatoshis: String(PRICE),
+      state: 'waiting',
+    });
+    let payments = [{ id: 'p:0', txid: 'p', address, zatoshis: PRICE, confirmations: 1, memo: buildMemo(key) }];
+    const worker = new Worker({
+      store,
+      wallet: { receivedSince: async () => ({ payments, cursor: 'tip', caughtUp: true }) },
+      client: {
+        complete: () =>
+          new Promise((resolve, reject) => {
+            aiStarted();
+            finishAi = () => {
+              if (outcome === 'fail') reject(Object.assign(new Error('x'), { code: 'empty_answer' }));
+              else {
+                resolve({
+                  text: JSON.stringify({ is_contract: true, document_type: 'D', summary: 'S', findings: [], missing: [] }),
+                  model: 'm',
+                  chargedCents: 1,
+                });
+              }
+            };
+          }),
+      },
+      retryMs: 0,
+      log: () => {},
+      readRefund: marks.read,
+    });
+    await worker.poll();
+    await started;
+    assert.equal(store.get(id).state, 'paid');
+
+    // A refund mark arrives on chain before the AI call finishes.
+    payments = [...payments, { id: 'm:0', txid: 'mark-tx', address, zatoshis: 1n, confirmations: 1, memo: marks.write(id) }];
+    await worker.poll();
+    assert.equal(store.get(id).state, 'refund');
+
+    finishAi();
+    await worker.idle();
+    assert.equal(store.get(id).state, 'refund', outcome);
+    assert.equal(store.get(id).refund.txid, 'mark-tx', outcome);
+    assert.equal(store.stats.completed, 0, outcome);
+  }
+});

@@ -32,6 +32,7 @@ export class PriceFeed {
   #fetch;
   #now;
   #rate = null;
+  #refreshing = null;
 
   constructor({ tenge, fetch = globalThis.fetch, now = Date.now }) {
     this.#tenge = tenge;
@@ -65,7 +66,11 @@ export class PriceFeed {
     const age = () => (this.#rate ? this.#now() - this.#rate.at : Infinity);
     if (age() > FRESH_MS) {
       try {
-        await this.#refresh();
+        // One refresh at a time so simultaneous visitors do not trigger rate limits.
+        this.#refreshing ??= this.#refresh().finally(() => {
+          this.#refreshing = null;
+        });
+        await this.#refreshing;
       } catch (error) {
         if (age() > USABLE_MS) throw error;
       }
