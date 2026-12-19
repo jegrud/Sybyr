@@ -413,8 +413,12 @@ setLanguage(preferred ?? 'ru');
 showStep('write', { focus: false });
 loadInfo();
 
+// Browsers allow encryption only on https pages and on localhost.
 const saved = sessionStorage.getItem(SAVED_ORDER);
-if (saved) {
+if (!isSecureContext) {
+  showAlert('errorInsecure');
+  $('to-review').disabled = true;
+} else if (saved) {
   order = JSON.parse(saved);
   status = { state: 'waiting' };
   openPayment();

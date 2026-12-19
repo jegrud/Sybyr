@@ -151,6 +151,10 @@ docker compose exec app npm run pay                         # an address for the
 docker compose exec app npm run pay -- "zcash:utest1..."    # pays the link from the page
 ```
 
+### A public demo on one server
+
+[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never a seed phrase. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, finished reviews are lost, and the page warns about it. In our test with 512 MB of memory and a fifth of a processor core it used 80 MB, and a real order took 67 seconds from start to review.
+
 ### The real thing, without Docker
 
 1. Start the wallet and leave it running: `scripts/wallet.sh run shop`
