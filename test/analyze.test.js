@@ -60,6 +60,7 @@ test('findings with an invented quote or missing parts are dropped', () => {
   const findings = [
     finding({ severity: 'low' }),
     finding({ quote: 'штраф 1 000 000 тенге' }),
+    finding({ quote: 'Депозит' }), // It is in the document, but one word proves nothing.
     finding({ severity: 'critical' }),
     finding({ problem: '' }),
     null,
@@ -67,7 +68,7 @@ test('findings with an invented quote or missing parts are dropped', () => {
   ];
   const result = readAnswer(JSON.stringify(answer({ findings })), DOCUMENT);
   assert.deepEqual(result.findings.map((f) => f.severity), ['high', 'low']);
-  assert.equal(result.droppedFindings, 4);
+  assert.equal(result.droppedFindings, 5);
 });
 
 test('a fair contract may have no findings at all', () => {

@@ -1,6 +1,6 @@
 # Sybyr
 
-**AI contract review that never learns who you are.** The contract is encrypted in your browser, and the key to it travels inside the memo of a shielded Zcash payment. Paying is what unlocks the document.
+**AI contract review without giving your name.** Your browser hides personal data and encrypts the contract, and the key to it travels inside the memo of a shielded Zcash payment. Paying is what unlocks the document.
 
 *Sybyr* (сыбыр) is Kazakh for "whisper". The interface speaks Kazakh, Russian and English.
 
@@ -13,10 +13,12 @@
 **Live on Zcash testnet: https://sybyr.onrender.com.** The wallet, the payment and the AI are real, the coins are free. The free host falls asleep when nobody visits, so the first page may take a minute.
 
 1. Press *Use the example*, then *Hide personal data*. The black bars are applied in your browser.
-2. Press *Encrypt and pay*. From here on the server holds only ciphertext.
+2. Press *Encrypt and pay*. Until the payment arrives, the server holds only ciphertext. Open *See what was sent to the server* to check that yourself.
 3. **No testnet wallet?** Press *Pay from our wallet*. A real testnet transaction with the key in its memo goes out, and the server treats it like any other payment. This works only with our unchanged example, because here the key passes through our server first.
    **With a wallet**, such as [Zingo PC](https://github.com/zingolabs/zingo-pc), choose *Wallet → Pay URI* and paste *Everything in one link*. Free coins: [fauzec.com](https://fauzec.com) or [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev).
 4. The review appears one to two minutes later. Copy the memo before you pay, or take it from your wallet afterwards, then open the site in another browser and paste it under *Already paid?*: the memo is the key.
+
+In a hurry? *See a finished review* shows what the AI said about our example earlier, with nothing sent or paid.
 
 [`npm run dev`](#quick-look-simulated) shows the same on your computer with a simulated payment. `/api/info` on the live site names the commit it runs.
 
@@ -46,10 +48,11 @@
 2. The browser makes a random key, encrypts the text and uploads only ciphertext. The server answers with a fresh shielded address and a price (500 ₸, converted to ZEC).
 3. You scan the QR code and pay. The memo of the payment holds the key.
 4. The server sees the payment, takes the key from the memo, opens the document in memory and asks an AI model through Overpay for the dangerous clauses.
-5. The answer is encrypted with your key. Your browser decrypts it and puts your hidden data back in place. The stored document is erased at once.
-6. Closed the tab? The memo is still in the history of your wallet. Paste it into the page, and the review opens again. The payment is also the receipt and the spare key.
+5. The answer is encrypted with your key. Your browser decrypts it and puts your hidden data back in place. The stored document is erased at once, the encrypted answer after a day or when you press *Delete*.
+6. Tick the clauses you want changed, and the page writes a polite letter to the other side, in Russian, Kazakh or English. It is made in the browser, without another request.
+7. Closed the tab? The memo is still in the history of your wallet. Paste it into the page, and the review opens again. The payment is also the receipt and the spare key.
 
-Each finding quotes the contract, says what it can cost you, and suggests a better wording. **A finding whose quote is not really in the contract is thrown away**, so the AI cannot scare you with a clause that does not exist.
+Each finding quotes the contract, says what it can cost you, and suggests a better wording. **A finding whose quote is not really in the contract is thrown away**, so the AI cannot point at a clause that does not exist. What it says about a real clause is still an opinion and can be wrong.
 
 ## 3. Zcash integration
 
@@ -57,8 +60,10 @@ Each finding quotes the contract, says what it can cost you, and suggests a bett
 
 A card payment would connect the question to a person, and the privacy of everything else would be pointless. Zcash does two jobs here that a transparent chain cannot do:
 
-- **Payment without identity.** No account, email or card. Amount, addresses and memo are encrypted on chain.
-- **Delivery of the key.** The memo is a private channel from the customer to the service. It carries the only copy of the decryption key outside the customer's browser, so "paid" and "allowed to read" are the same event. There is no login or session to steal.
+- **Payment without identity.** No account, email or card. Amount, addresses and memo are encrypted on chain when you pay from a shielded balance. From a transparent one, your address and the amount are public, so the page asks you to shield the coins first.
+- **Delivery of the key.** The memo is a private channel from the customer to the service. Before the payment the decryption key exists only in the customer's browser, and the payment itself delivers it, so "paid" and "allowed to read" are the same event. There is no login and no password database. The memo is a bearer key: whoever can read your wallet history can open the review for as long as it is kept.
+
+Encryption does not protect the text from our server after the payment, because the AI has to read it. That is the job of hiding personal data first. Encryption protects orders nobody paid for, the stored files, and the answer.
 
 ```
  browser                                server                        Zcash
@@ -88,18 +93,23 @@ A card payment would connect the question to a person, and the privacy of everyt
 
 **The server cannot spend the money it earns.** It runs on a copy of the merchant wallet made from the viewing key only: it can create addresses, see payments and read memos, and every attempt to send is refused by zecd. Whoever breaks into the server does not get the funds, and the seed phrase of the merchant can live on another computer. Only [automatic top-ups](#it-can-pay-for-its-own-ai) need a wallet that can spend, and the server refuses to start them without one.
 
-An order counts as paid only when **one** output lands on the address of that order, its memo key derives to that same order id, the amount is at least the price, and it has one confirmation. The code is in [`src/server/payments.js`](src/server/payments.js).
+An order counts as paid when outputs that land on the address of that order, with a memo key that derives to that same order id, reach the price together, each with one confirmation. Somebody who sent too little is shown a new code for the rest. Money with a foreign key or on another address never counts. The code is in [`src/server/payments.js`](src/server/payments.js).
+
+**The chain is our backup.** A cheap host may wipe its disk at any time. The wallet then rebuilds itself from the viewing key, and the customer's open tab brings back the encrypted order with a ticket the server signed earlier, which fixes the address and the price. The server finds the payment on the chain again and finishes the job. We tested it by deleting the server between two partial payments of one order, see [the live payments](#6-testing).
 
 ### Who can see what
 
 | Who | Sees | Does not see |
 | --- | --- | --- |
 | Your browser | Everything | |
-| Our server, before payment | Ciphertext, order id, IP address (not recorded) | The text, the key |
-| Our server, after payment | The text without hidden data, in memory | Hidden data, who paid |
+| Our server, before payment | Ciphertext, order id, IP address | The text, the key |
+| Our server, after payment | The text without hidden data, in memory; the memo; the IP address of the open page | Hidden data, the paying wallet |
 | Overpay and the AI model | The text without hidden data | Hidden data, who paid, the customer's IP address |
-| Zcash blockchain | That a shielded transaction happened | Amount, addresses, memo |
+| Zcash blockchain | That a shielded transaction happened | Amount, addresses, memo (if you pay from a shielded balance) |
+| The hosting company | IP addresses, and whatever is in the server's memory | Hidden data |
 | zec.rocks light server | Which transactions our wallet downloads | Keys, memos |
+
+**About the IP address.** Like any site, ours sees it and could connect it to the text and the payment. We keep it in memory for up to an hour, only to limit the number of new orders, and do not write it down. That is a promise and not cryptography: a VPN or Tor makes the promise unnecessary. We have not tested the site in Tor Browser.
 
 ### Who guarantees what
 
@@ -166,7 +176,7 @@ docker compose exec app npm run pay -- "zcash:utest1..."    # pays the link from
 
 ### A public demo on one server
 
-[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet. That wallet is started only for a payment, works through one payment at a time, and has a daily limit. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, finished reviews are lost, and the page warns about it. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. It needs about 80 MB of memory.
+[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet. That wallet is started only for a payment, works through one payment at a time, and has a daily limit. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
 
 ### The real thing, without Docker
 
@@ -184,7 +194,7 @@ npm run pay                                         # shows an address for the f
 npm run pay -- "zcash:utest1...?amount=...&memo=..."  # pays the link from the page
 ```
 
-Optional settings in `.env`: `PRICE_KZT` (default 500), `MIN_CONFIRMATIONS` (1), `PORT` (3000), `HOST` (127.0.0.1), `DATA_DIR` (data), and the `TOPUP` group described in `.env.example`.
+Optional settings in `.env`: `PRICE_KZT` (default 500), `MIN_CONFIRMATIONS` (1), `PORT` (3000), `HOST` (127.0.0.1), `DATA_DIR` (data), and the `TOPUP` group described in `.env.example`. Behind a proxy, `VISITOR_HEADER` names the header in which it reports the visitor's address; on a host without a lasting disk, `TICKET_SECRET` lets pages bring lost orders back. [`scripts/start-hosted.sh`](scripts/start-hosted.sh) sets both.
 
 ## 6. Testing
 
@@ -195,9 +205,12 @@ npm test
 Expected: all tests pass in a few seconds, without keys, coins or network. They cover, among other things:
 
 - wrong key, swapped purpose and changed bytes are rejected by the encryption;
-- underpaid orders, missing memos and the key of another order unlock nothing and cost nothing;
-- neither the key nor readable text is ever on the server's disk;
-- a crash after payment loses no order and buys no second AI call;
+- too little money, missing memos and the key of another order unlock nothing and cost nothing;
+- several payments for one order add up, each output counts once, also across a restart;
+- an order the server has lost comes back with its signed ticket, and a changed price or address is refused;
+- neither the key nor readable text is ever in the order files on the server. The memo itself, with the key in it, stays in the server's wallet database, as in any wallet;
+- a crash after payment loses no order, and an AI call that did not finish in time is asked for again, not bought again;
+- one visitor cannot flood the server, also not with a forged address;
 - a paid order outlives an outage of the AI service: it is retried for up to 7 days, and the customer is told not to pay again;
 - findings with an invented quote are dropped;
 - PDF files: normal, Kazakh, scanned, damaged and password-protected;
@@ -211,7 +224,7 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 | 8 used for development | 95 of 95 (100%) | 0% |
 | 4 set aside | 46 of 47 (97.8%) | 0% |
 
-The missed value is a name, «Андрееву Павлу». English contracts are covered by rules and tests too, but not measured in this way. These numbers describe our own small test set, not every contract, which is why the customer checks the text before sending it. `npm test` prints them again.
+The missed value is a name, «Андрееву Павлу». A later review of the project found 18 short phrases whose values stayed readable, in full or in part, such as a national ID with a hyphen or a rare name after "Арендатор:". The rules now cover them all, and [`test/redaction-phrases.test.js`](test/redaction-phrases.test.js) keeps it that way. English contracts are covered by rules and tests too, but not measured in this way. These numbers describe our own small test set, not every contract, which is why the customer checks the text before sending it. `npm test` prints them again.
 
 **How well the review works.** We wrote 8 more contracts: 6 with 33 planted traps (job, loan, freelance, rental and course; Russian, Kazakh and English) and 2 fair ones. The list of traps was fixed before the first complete run, and the prompt was not changed afterwards.
 
@@ -241,6 +254,7 @@ We did this on testnet on December 19, 2026:
 | [Zingo PC](https://github.com/zingolabs/zingo-pc) 3.1.1, an ordinary wallet, over its Nym mixnet route | `d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6` |
 | Our own zecd test wallet, to the public site on Render | `ad4c77e7b5b39b05d271a56973d3b00e624076b41552554fa317775655b00e4e` |
 | Our own zecd test wallet, to the server running in Docker | `a89f7f74868d581c6e801b7b4482e45a804259ecbcbdbc352bd4c266f82de821` |
+| Our own zecd test wallet, one order paid in two parts, with the server wiped in between | `604d2bdfb5be43b28a26ed483ac97431f9eed872342f56f85fde21495c279bb9` and `67ce79af3d7aac817a765e34bfd4cdcbddb581cb441a883099bc03a4c31a76fd` |
 | Our own zecd test wallet, received by the server with the wallet that cannot spend | `bf851dd94c461ca3889e28ef223248f6dc2b0adc621d30b3b3d61251d4643155` |
 
 In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one link* on the page. Address, amount and memo fill themselves in. With Zingo, the payment was confirmed 56 seconds after the server first saw it, and the review was ready 14 seconds later.
@@ -266,7 +280,7 @@ Code that spends money on its own should rather do too little than too much:
 **Incomplete**
 
 - Files: .pdf with a text layer, .docx and plain text. Scans and photos are recognised as such, but not read.
-- No automatic refunds. If three answers in a row cannot be used, the order fails and the money is not returned. Underpayments are not added up: the full price has to arrive in one payment.
+- No automatic refunds. If three answers in a row cannot be used, the order fails and the money is not returned. Money sent without the memo, or with a wrong one, cannot be matched to an order and is not returned either.
 - Checked in Chromium browsers only. The Kazakh texts were written by AI and not yet reviewed by a native speaker.
 - Docker was checked on x86-64 only. The wallet program also has an ARM64 build, which the image would use.
 - It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
@@ -275,7 +289,8 @@ Code that spends money on its own should rather do too little than too much:
 
 - Hiding personal data is pattern matching. A rare name can be missed, which is why the customer sees the text before it is sent.
 - Whoever runs the server could change the page code to leak keys. This is true of every web app that encrypts in the browser.
-- The memos stay in the wallet, so whoever has its viewing key keeps the keys of past orders. They open nothing once the document and the answer are erased, but a copy of the disk made earlier could be opened.
+- There is no forward secrecy. The memos stay in the wallet, so whoever has its viewing key has the keys of all past orders. They open nothing once the document and the answer are erased, but a copy of the disk made earlier could be opened.
+- The size of the ciphertext shows how long the contract is.
 - Overpay keeps the orders placed with it, and its documentation says that long answers may be stored behind a link that needs no sign-in.
 - The hidden data lives in one browser tab. After closing it, the review can still be opened for a day with the memo from the wallet history, but with labels in place of the hidden data.
 - One confirmation is accepted, which is reasonable for this price but not for large sums.

@@ -427,7 +427,8 @@ test('behind a proxy each visitor has an own limit, and a direct visitor cannot 
   for (let i = 0; i < 30; i += 1) assert.equal(await send(hosted, `2001:db8:1:2::${i}`), 201);
   assert.equal(await send(hosted, '2001:db8:1:2:ffff::1'), 429, 'one IPv6 network is one visitor');
   assert.equal(await send(hosted, '2001:db8:1:3::1'), 201);
-  assert.equal((await hosted.request('GET', '/api/info')).body.temporary, true);
+  const { temporary, visitorKnown } = (await hosted.request('GET', '/api/info')).body;
+  assert.deepEqual([temporary, visitorKnown], [true, false], 'the host should name its visitors');
 
   const direct = await start(t);
   for (let i = 0; i < 30; i += 1) await send(direct, `203.0.113.${i}`);

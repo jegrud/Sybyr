@@ -56,6 +56,8 @@ Order findings from most to least dangerous, at most ${LIMITS.findings}. In the 
 use «» for quotation marks so that the JSON stays valid.`;
 }
 
+const MIN_QUOTE = 12;
+
 // Models may change line breaks, quotation marks or dashes while copying.
 function normalize(text) {
   return text
@@ -99,7 +101,8 @@ export function readAnswer(raw, document) {
       isText(finding.suggestion, LIMITS.text),
   );
   const findings = complete
-    .filter((finding) => source.includes(normalize(finding.quote)))
+    // A single word is in every contract and proves nothing.
+    .filter(({ quote }) => normalize(quote).length >= MIN_QUOTE && source.includes(normalize(quote)))
     .slice(0, LIMITS.findings)
     .map(({ severity, quote, problem, suggestion }) => ({ severity, quote, problem, suggestion }))
     .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity));

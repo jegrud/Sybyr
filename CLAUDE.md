@@ -6,19 +6,15 @@ Sybyr reviews contracts with AI without learning who the customer is. The browse
 
 ## Who does what
 
-| Who | Tasks | Branches |
-| --- | --- | --- |
-| Claude 1 (teammate) | `docs/tasks/7-letter.md`, then `docs/tasks/9-pay-the-rest.md` | `letter`, `pay-the-rest` |
-| Second teammate, with ChatGPT or Codex | `docs/tasks/8-what-was-sent.md` | `what-was-sent` |
-| Coordinator (repository owner) | reviews, tests and merges everything; wallets, Docker, devices and real payments; the demo payment; video and submission | `main` |
+The coordinator (repository owner) writes and merges the code and runs everything that needs wallets, keys, Docker or real payments. Teammates review, test and correct texts. What each of them does now is in the message they got from the coordinator.
 
-Teammates need only Node.js and Git. They check their work with `npm test` and `npm run dev`; wallets, keys, Docker and phones are the coordinator's part.
+Teammates need only Node.js and Git. They check their work with `npm test` and `npm run dev`.
 
 The assistants do not talk to each other directly. What the other side needs to know goes into the pull request.
 
 ## Working in parallel
 
-- One task, one branch, one pull request. Task briefs are in `docs/tasks/`.
+- One task, one branch, one pull request.
 - Never push to `main`. The coordinator reviews pull requests and merges them.
 - Change only the files listed in your task. If you need another file, say so in the pull request instead of editing it.
 - Start from a fresh `main`, and merge `main` into your branch before you open the pull request.

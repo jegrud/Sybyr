@@ -127,7 +127,7 @@ export function createApp({
   const files = loadFiles(folders);
   const allowOrder = createLimiter(now);
 
-  async function info() {
+  async function info(request) {
     const { tenge, zatoshis, usdPerZec } = await price.quote();
     const { completed, earnedZatoshis, spentCents } = store.stats;
     const earnedCents = (Number(earnedZatoshis) / 1e8) * usdPerZec * 100;
@@ -135,6 +135,8 @@ export function createApp({
       network,
       temporary,
       version,
+      // False when the host does not name its visitors, and they share one limit.
+      visitorKnown: !visitorHeader || Boolean(request.headers[visitorHeader]),
       demoPayment: demoPayer?.available ?? false,
       tenge,
       zatoshis: String(zatoshis),
@@ -216,7 +218,7 @@ export function createApp({
   }
 
   async function route(request, path) {
-    if (path === '/api/info' && request.method === 'GET') return [200, await info()];
+    if (path === '/api/info' && request.method === 'GET') return [200, await info(request)];
     if (path === '/api/orders' && request.method === 'POST') return [201, await createOrder(request)];
     if (path === '/api/demo-payment' && request.method === 'POST') return [202, await payDemo(request)];
     const id = /^\/api\/orders\/([^/]+)$/.exec(path)?.[1];
