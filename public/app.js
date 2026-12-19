@@ -255,6 +255,7 @@ function renderPayment() {
     ...copyField('amount', amount, `${amount} ${network === 'test' ? 'TAZ' : 'ZEC'}`, 'large'),
     ...copyField('address', address),
     ...copyField('memo', memo),
+    ...copyField('paymentLink', uri),
   );
 }
 
