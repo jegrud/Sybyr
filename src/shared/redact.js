@@ -4,8 +4,8 @@
 //
 // This is pattern matching, not a guarantee. Names are found by a patronymic,
 // by initials, by a list of common first names next to a word shaped like a
-// surname, and by their place in the contract ("в лице", "деп аталатын",
-// before "ИИН"). A rare name with none of these is missed. The page must show
+// surname, and by their place in the contract ("Арендатор:", "в лице", "деп
+// аталатын", before "ИИН"). A rare name with none of these is missed. The page must show
 // the result and let the customer add words of their own (`extraTerms`).
 // test/redaction-quality.test.js measures how much is found.
 
@@ -41,13 +41,25 @@ const FIRST_NAMES = new Set(
   фёдор федор юрий ярослав анатолий аркадий эдуард
   александра алина алла анастасия анна валентина валерия виктория галина дарья диана евгения екатерина елена
   елизавета жанна зоя инна ирина карина кристина ксения лариса людмила маргарита марина мария наталья нина оксана
-  ольга полина светлана софья софия тамара татьяна ульяна юлия яна лидия алёна алена вероника эльвира регина`.split(/\s+/),
+  ольга полина светлана софья софия тамара татьяна ульяна юлия яна лидия алёна алена вероника эльвира регина
+  ақтоты актоты алуа арайлым әйгерім баян бақытгүл бахытгуль венера гүлсім гульсим гүлшат гульшат дана дария
+  ділназ еңлік енлик жазира зарема зере зухра кәмшат күләш куляш лаура ләйла лейла мәншүк маншук мейірім нұрсәуле
+  нурсауле нұрай нурай рабиға рабига раушан роза сара сәния сания толқын толкын фатима хадиша шұғыла шугыла эльмира
+  абдолла абдулла ақан аман амангелді амангельды асылбек байтас бауыр бейбіт бейбит бержан дидар досжан дулат еділ
+  едиль елдос еркебұлан еркебулан жақсыбек жанат жомарт заманбек исатай қабдолла қасым касым құаныш куаныш марлен
+  меирбек мәди мади нариман нұрлыбек нурлыбек оразбек орынбек рамазан рүстем саят серікбай серикбай сұлтан султан
+  талап темірхан темирхан төлеген толеген ғабит габит халел шалқар шалкар эльдар ярослава любовь надежда вера раиса
+  нина таисия богдан валентин виталина герман захар игнат лев марк матвей мирон назар платон родион тарас эмиль`.split(/\s+/),
 );
 // Russian and Kazakh case endings a first name or surname may carry.
 const ENDINGS = `ның нің дың дің тың тің ға ге қа ке ны ні ды ді ты ті мен бен пен да де та те дан ден тан тен
   нан нен ым ім ом ем ой ей а я у ю ы и е`.split(/\s+/);
 const SURNAME =
   /^\p{L}{2,}(?:ов|ев|ёв|ин|ын|ский|цкий|ская|цкая|енко|ук|юк|ян|ұлы|улы|қызы|кызы)(?:а|у|ым|ой|ом|е|ых|ы|ого|ому|ую)?(?:ның|нің|дың|дің|тың|тің|ға|ге|қа|ке|ны|ні|ды|ді|ты|ті|мен|бен|пен|да|де|та|те|дан|ден|тан|тен|нан|нен)?$/u;
+// Endings that only surnames have. Words in -ов and -ев alone prove nothing:
+// "РАСЧЁТОВ" and "случаев" end like that too.
+const SURNAME_ONLY =
+  /^\p{L}{2,}(?:баев|беков|бетов|галиев|ғалиев|диев|жанов|ханов|муратов|мұратов|гельдин|гелдин|кулов|құлов)(?:а|у|ым|ой|ом|е|ы)?(?:ның|нің|дың|дің|тың|тің|ға|ге|қа|ке|ны|ні|ды|ді|ты|ті|мен|бен|пен)?$/u;
 const SHORT_SURNAMES = new Set(['ким', 'пак', 'цой', 'тен', 'тян', 'шин', 'югай', 'хегай', 'ли']);
 
 const isCapital = (word) => /^\p{Lu}/u.test(word);
@@ -88,15 +100,52 @@ function findNamePairs(text) {
     const initial = /^ ?\p{Lu}\.(?! ?\p{Lu}\.)/u.exec(text.slice(end, end + 4));
     if (initial && isSurname(word[0]) && word[0].length > 2) {
       found.push({ index: word.index, 0: text.slice(word.index, end + initial[0].length) });
+      continue;
+    }
+    if (isCapital(word[0]) && SURNAME_ONLY.test(word[0].toLowerCase())) {
+      // Its neighbour is the first name, if it looks like one.
+      const name = [words[i - 1], next].find(
+        (other) =>
+          other &&
+          isCapital(other[0]) &&
+          other[0].length > 2 &&
+          /^ {1,2}$/.test(text.slice(...(other.index < word.index ? [other.index + other[0].length, word.index] : [end, other.index]))) &&
+          !CONTRACT_WORD.test(other[0].toLowerCase()) &&
+          !SENTENCE_START.has(other[0].toLowerCase()),
+      );
+      const from = Math.min(word.index, name?.index ?? word.index);
+      found.push({ index: from, 0: text.slice(from, Math.max(end, name ? name.index + name[0].length : end)) });
     }
   }
   return found;
 }
 
+const SENTENCE_START = new Set(
+  `при если когда также однако для после перед между или так как этот эта все стороны господин госпожа гражданин
+  гражданка гр егер бұл осы және мырза ханым азамат азаматша`.split(/\s+/),
+);
+
+// Values that are found by the words before them: `lead` matches in any case,
+// `value` is tried right where the lead ends.
+function after(lead, value, accept = (found) => found) {
+  const before = new RegExp(lead, 'giu');
+  const here = new RegExp(value, 'uy');
+  return (text) => {
+    const found = [];
+    for (const match of text.matchAll(before)) {
+      here.lastIndex = match.index + match[0].length;
+      const hit = here.exec(text);
+      const accepted = hit && accept(hit[0]);
+      if (accepted) found.push({ index: hit.index, 0: accepted });
+    }
+    return found;
+  };
+}
+
 // Two or three capitalised words in the place where a contract names a party.
 const PERSON = `${NAME}(?: +${NAME}){1,2}`;
 const BEFORE_NAME =
-  '(?:[Вв] лице(?: \\p{Ll}+){0,2}|[Гг]ражданин(?:ка)?|[Ии]ндивидуальный предприниматель|ИП|' +
+  '(?:[Вв] лице(?: \\p{Ll}+){0,2}|[Гг]раждан(?:ина?|ину|ином|ка|ки|ке|кой|ку)|[Ии]ндивидуальный предприниматель|ИП|' +
   '[Жж]еке кәсіпкер|ЖК|деп аталатын|атынан(?: \\p{Ll}+){0,4}) +';
 const AFTER_NAME = '(?=,? *(?:ИИН|ЖСН|именуем|бұдан әрі|далее))';
 
@@ -112,6 +161,7 @@ const CONTRACT_WORD = new RegExp(
   залогодат залогодерж лизингодат лизингополуч грузоотправ грузополуч перевозчик экспедитор хранител поклажедат поручител гарант
   принципал доверител поверенн комиссионер комитент цедент цессионари кредитор должник дарител одаряем участник
   учредител акционер партнёр партнер предпринимател председател правлени руководител нотариус нотариальн центр
+  обяз вправ имеет имеют долж принима переда оплачива внест вносит уплачива гарантиру подтвержда несёт несет міндет құқыл
   учебн медицинск клиник университет колледж институт департамент министерств акимат
   кепілгер кепіл мердігер жеткізуші тасымалдаушы сақтаушы басқарма төраға орталы мектеп медицина клиника бөлім
   министрлік әкімдік құрылтайшы қатысушы серіктес`
@@ -127,14 +177,99 @@ function findPersons(pattern) {
     );
 }
 
+// "Арендатор: Зарема Тлеубердиева", "Жалға беруші Нұрсәуле Есімхан", "Signed:
+// Peter Brown". The role says that a name follows, so the name may be a rare one.
+const ROLE =
+  '(?:аренд(?:атор|одател)|наймодател|нанимател|заказчик|исполнител|займодав|займодател|за[её]мщик|займщик|продав|' +
+  'покупател|работник|работодател|кредитор|должник|поручител|подрядчик|залогодател|залогодержател|доверител|' +
+  'страховател|клиент|собственник|представител|директор|подпись|ф\\.? ?и\\.? ?о|' +
+  'жалға беруш|жалға алуш|жұмыскер|жұмыс беруш|қызметкер|қарыз беруш|қарыз алуш|сатуш|сатып алуш|тапсырыс беруш|' +
+  'орындауш|мердігер|кепілгер|кепіл беруш|қолы|аты-жөн|' +
+  'tenant|landlord|lessor|lessee|borrower|lender|employer|employee|seller|buyer|customer|contractor|guarantor|' +
+  'sign(?:ed|ature)|(?:full )?name)\\p{L}{0,5}\\.?(?: by)?';
+const ROLE_NAME = `(?:${NAME}(?: +${NAME}){0,2}|\\p{Lu}\\. ?(?:\\p{Lu}\\. ?)?${NAME})(?: ?\\p{Lu}\\.(?: ?\\p{Lu}\\.)?)?`;
+
+// Keeps the words before the first one that belongs to the contract itself.
+// One word alone must look like a name.
+function nameOnly(candidate) {
+  const words = candidate.split(/ +/);
+  const stop = words.findIndex((word) => CONTRACT_WORD.test(word.toLowerCase()) || ENGLISH_CONTRACT_WORD.test(word));
+  const kept = stop === -1 ? words : words.slice(0, stop);
+  if (kept.length === 0) return null;
+  if (kept.length === 1 && !isSurname(kept[0]) && !isFirstName(kept[0])) return null;
+  return stop === -1 ? candidate : candidate.slice(0, candidate.indexOf(kept.at(-1)) + kept.at(-1).length);
+}
+
+// An address after "адрес:" or "мекенжайы:" runs as long as its parts look like
+// parts of an address. Parts at the end without a number or a word such as
+// "город" are left alone, they may already be the next thing in the sentence.
+const PLACE_WORD =
+  '(?:г|гор|город|обл|область|с|село|пос|посёлок|аул|р-н|район|ул|улица|пр|просп|пр-т|пр-кт|проспект|мкр|мкрн|микрорайон|' +
+  'пер|переулок|б-р|бульвар|шоссе|д|дом|корп|корпус|стр|кв|квартира|оф|офис|қ|қаласы|облысы|ауданы|шағын ауданы|' +
+  'ауылы|көш|көшесі|даңғылы|үй|пәтер)';
+const ADDRESS_PART = new RegExp(
+  `^ ?(?!(?:ИИН|ЖСН|БИН|БСН|ИИК|IIN|BIN|[Тт]ел)(?!\\p{L}))(?:${PLACE_WORD}\\.? ?)?[«"]?[\\p{Lu}\\d][\\p{L}\\d/-]*[»"]?` +
+    `(?: (?:[\\p{Lu}\\d][\\p{L}\\d/-]*|${PLACE_WORD}(?!\\p{L})\\.?))*`,
+  'u',
+);
+const PLACE_MARK = new RegExp(`\\d|(?<!\\p{L})${PLACE_WORD}(?!\\p{L})`, 'u');
+
+function findAddresses(text) {
+  const found = [];
+  const leads = /(?<!\p{L})(?:адрес\p{L}{0,3}(?: \p{Ll}+){0,3}|мекенжай\p{L}{0,4}|прописан\p{L}{0,2}|address|residing at)(?: ?[:—–-])? ?(?:по адресу:? ?)?/giu;
+  for (const lead of text.matchAll(leads)) {
+    const start = lead.index + lead[0].length;
+    let position = start;
+    let end = start;
+    for (;;) {
+      const part = ADDRESS_PART.exec(text.slice(position, position + 120));
+      if (!part) break;
+      position += part[0].length;
+      if (PLACE_MARK.test(part[0])) end = position;
+      if (text[position] !== ',') break;
+      position += 1;
+    }
+    // The name of a town alone tells little, and contracts are full of them.
+    const value = text.slice(start, end);
+    if (/\d/.test(value)) found.push({ index: start, 0: value });
+  }
+  return found;
+}
+
+// "Арендатор Зарема Тлеубердиева обязана". Without a colon the role must not be
+// in capitals: "АРЕНДАТОР ОБЯЗУЕТСЯ" is a heading.
+const roleThenName = after(`${START}${ROLE} `, `${PERSON}${END}`, nameOnly);
+function findAfterRole(text) {
+  return roleThenName(text).filter(({ 0: name }) => name.includes(' ') && name !== name.toUpperCase());
+}
+
+const MONTH = '\\p{Ll}{3,9}';
+const DATE =
+  `(?:\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|[«"]?\\d{1,2}[»"]? ${MONTH} \\d{4}|` +
+  `\\d{4} ?(?:ж\\.|жыл\\p{L}*)? ?\\d{1,2} ${MONTH}|\\d{1,2} [A-Z][a-z]+ \\d{4}|[A-Z][a-z]+ \\d{1,2},? \\d{4})`;
+
 // Order is priority: where two matches overlap, the earlier rule wins.
 const RULES = [
-  ['EMAIL', /[\p{L}\d._%+-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/gu],
+  ['EMAIL', /(?<![\p{L}\d._%+-])[\p{L}\d._%+-]{1,64}@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/gu],
   ['СЧЁТ', /(?<![\p{L}\d])KZ ?\d{2}(?: ?[A-Z\d]){16}(?![\p{L}\d])/gu],
+  // A Russian account has 20 digits.
+  ['СЧЁТ', /(?<!\d)(?:\d{20}|(?:\d{4} ){4}\d{4}|\d{5} \d{3} \d \d{4} \d{7})(?!\d)/gu],
+  ['ИИН', after('(?:ИИН|ЖСН|IIN)[^\\d\\n]{0,25}', '\\d(?:[ -]?\\d){11}(?!\\d)')],
   ['КАРТА', /(?<!\d)(?:\d{4}[ -]?){3}\d{4}(?!\d)/gu],
-  ['ИИН', /(?<!\d)\d{6} ?\d{6}(?!\d)/gu],
+  ['ИИН', /(?<!\d)\d{6}[ -]?\d{6}(?!\d)/gu],
   // +7 or 8 and ten digits, with a city code of three, four or five digits.
   ['ТЕЛЕФОН', /(?<![\d+])(?:\+7|8)(?:[ ()-]{0,2}\d){10}(?!\d)/gu],
+  // "7 701 …" without a plus, other countries, and a number without its code.
+  ['ТЕЛЕФОН', /(?<![\d+])7[ (-]{0,2}7\d{2}(?:[ ()-]{0,2}\d){7}(?!\d)/gu],
+  ['ТЕЛЕФОН', /(?<![\d+])\+(?!7(?!\d{11}))\d{1,3}(?:[ ()-]{0,2}\d){7,12}(?!\d)/gu],
+  ['ТЕЛЕФОН', after('(?:тел(?:ефон\\p{L}*)?|whatsapp|phone|mobile)\\.? ?(?:№|:)? ?', '\\(?\\d{3}(?:[ ()-]{0,2}\\d){7}(?!\\d)')],
+  ['НИК', /(?<![\p{L}\d.@/])@[A-Za-z][\w.]{2,30}\w/gu],
+  ['ДАТА', after('(?:дата рождения|родил(?:ся|ась)|туған (?:күні|жылы)|date of birth|birth date|born)[^\\d\\n]{0,12}?(?=[«"]?\\d|[A-Z][a-z]+ \\d)', DATE)],
+  ['ДАТА', new RegExp(`(?<![\\d.])${DATE}(?= ?(?:г\\.? ?р\\.|г(?:\\.|ода) рождения|года рождения|ж\\. ?т\\.|(?:жылы |ж\\. )?туған))`, 'gu')],
+  ['ДОКУМЕНТ', after('(?:удостоверени\\p{L}*|уд\\. ?л(?:ич)?\\.|куәлі\\p{L}*|паспорт\\p{L}*|identity card|ID card|passport)[^\\d\\n]{0,30}', '\\d{9}(?!\\d)')],
+  ['ДОКУМЕНТ', after('паспорт[^\\d\\n]{0,40}', '\\d{2} ?\\d{2}[^\\d\\n]{0,12}\\d{6}(?!\\d)')],
+  ['АВТО', after('(?:гос\\.? ?(?:рег\\.? ?)?(?:номер|знак)|госномер|государственн\\p{L}+ (?:регистрационн\\p{L}+ )?(?:номер\\p{L}*|знак\\p{L}*)|г/н|мемлекеттік нөмір\\p{L}*|plate(?: number)?)[^\\p{L}\\d\\n]{0,5}', '(?:\\d{3} ?[A-ZА-Я]{2,3} ?\\d{2}|[A-ZА-Я] ?\\d{3} ?[A-ZА-Я]{2,3}(?: ?\\d{2,3})?)(?![\\p{L}\\d])')],
+  ['АВТО', /(?<![\p{L}\d])(?=[A-Z\d]*[A-Z])(?=(?:[A-Z]*\d){5})[A-HJ-NPR-Z\d]{17}(?![\p{L}\d])/gu],
   ['ДОКУМЕНТ', /(?<=(?:№|[Уу]достоверени\p{L}*(?: личности)?|[Кк]уәлі\p{L}*|[Пп]аспорт\p{L}*) ?(?:№ ?)?)\d{9}(?!\d)/gu],
   ['ДОКУМЕНТ', /(?<![\p{L}\d])N\d{8}(?!\d)/gu],
   [
@@ -150,7 +285,7 @@ const RULES = [
   [
     'АДРЕС',
     new RegExp(
-      `${START}${NAME}(?: \\p{L}+)? (?:көшесі|даңғылы)(?:,? *\\d+[\\p{L}\\/]*(?: ?-? ?үй)?)?` +
+      `${START}${NAME}(?:-\\d+)?(?: \\p{L}+)? (?:көшесі|көш\\.|даңғылы|даң\\.|шағын ауданы|ықшамауданы)(?:,? *\\d+[\\p{L}\\/]*(?: ?-? ?үй)?)?` +
         `(?:,? *\\d+ ?-? ?пәтер)?${END}`,
       'gu',
     ),
@@ -160,9 +295,15 @@ const RULES = [
   ['ИМЯ', new RegExp(`${START}${NAME} +\\p{Lu}\\. ?\\p{Lu}\\.`, 'gu')],
   ['ИМЯ', new RegExp(`${START}\\p{Lu}\\. ?\\p{Lu}\\. ?${NAME}${END}`, 'gu')],
   ['ИМЯ', findNamePairs],
+  ['ИМЯ', after(`${START}${ROLE} ?(?:[:—–-]|_{2,})[ _/(«"\\t]*\\n?[ _/(«"\\t]*`, ROLE_NAME, nameOnly)],
+  ['ИМЯ', after('_{3,} ?[/(]? ?', ROLE_NAME, nameOnly)],
+  ['ИМЯ', findAfterRole],
   ['ИМЯ', findPersons(new RegExp(`(?<=${BEFORE_NAME})${PERSON}${END}`, 'gu'))],
   ['ИМЯ', findPersons(new RegExp(`${START}${PERSON}${AFTER_NAME}`, 'gu'))],
 ];
+
+// After the street rules, which know better where an address ends.
+RULES.push(['АДРЕС', findAddresses]);
 
 // ---- contracts in English ----
 // Names are transliterated in many ways (Sergey, Sergei, Serikbayev, Serikbaev),
@@ -175,6 +316,19 @@ const STREET = '(?:Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Lane|Boulevard|Blvd\
 const FLAT = '(?:,? *(?:apt\\.?|apartment|flat|room|No\\.?) *\\d+[A-Za-z]?)?';
 const ENGLISH_CONTRACT_WORD =
   /^(?:agreement|contract|annex|appendix|schedule|landlord|tenant|lessor|lessee|employer|employee|lender|borrower|seller|buyer|purchaser|customer|client|contractor|provider|supplier|agent|party|parties|company|limited|liability|llp|llc|ltd|inc|jsc|bank|republic|kazakhstan|civil|labou?r|code|law|court|service|services|rental|lease|loan|sale|work|the|this|and|of|in|general|director|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|iin|bin|iban|apartment|street|section|article|clause)$/i;
+
+// Common English first names, and Kazakh and Russian ones in Latin letters.
+const LATIN_FIRST_NAMES =
+  `John|James|Robert|Michael|William|David|Richard|Joseph|Thomas|Charles|Christopher|Daniel|Matthew|Anthony|Mark|Paul|
+  Steven|Andrew|Kenneth|Peter|George|Edward|Brian|Kevin|Jason|Simon|Martin|Alex|Adam|Henry|Jack|Oliver|Harry|Mary|
+  Patricia|Jennifer|Linda|Elizabeth|Barbara|Susan|Jessica|Sarah|Karen|Emily|Emma|Anna|Maria|Laura|Julia|Kate|Alice|
+  Lucy|Jane|Helen|Nancy|Lisa|Margaret|Sandra|Ashley|Olivia|Sophia|Askar|Erzhan|Yerzhan|Nurlan|Serik|Bauyrzhan|Talgat|
+  Daulet|Dauren|Marat|Yerlan|Erlan|Arman|Almas|Bolat|Bakhyt|Yerbolat|Ermek|Yermek|Zhandos|Aidos|Alibek|Azamat|Askhat|
+  Darkhan|Yerbol|Kairat|Murat|Nurzhan|Olzhas|Ruslan|Rustam|Samat|Sanzhar|Timur|Ulan|Adil|Aibek|Alisher|Berik|Daniyar|
+  Kanat|Nurbol|Rakhat|Ilyas|Asset|Alikhan|Amir|Maksat|Asem|Assem|Gulmira|Dinara|Aigerim|Aizhan|Gulnar|Aigul|Zhanar|
+  Zhansaya|Kamila|Madina|Meruert|Nazerke|Aruzhan|Akbota|Zarina|Zarema|Saule|Sholpan|Aliya|Anar|Assel|Asel|Ainur|
+  Aleksandr|Alexander|Alexey|Aleksei|Andrey|Dmitry|Dmitri|Evgeny|Igor|Ivan|Kirill|Maxim|Nikolay|Oleg|Pavel|Roman|
+  Sergey|Sergei|Vladimir|Yury|Ekaterina|Elena|Irina|Ksenia|Natalia|Olga|Svetlana|Tatiana|Yulia`.replace(/\s+/g, '');
 
 function findEnglishPersons(source) {
   const pattern = new RegExp(source, 'gu');
@@ -191,6 +345,7 @@ const ENGLISH_RULES = [
   ['ИМЯ', findEnglishPersons(`(?<=\\b(?:Mr|Mrs|Ms|Miss|Dr)\\.? )${LATIN_NAME}(?: ${LATIN_NAME}){0,2}`)],
   ['ИМЯ', findEnglishPersons(`(?<=(?:represented by|on behalf of|between|I,) )${LATIN_PERSON}${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_PERSON}(?=,? *\\(?(?:IIN|ID\\b|born|passport|hereinafter|the [“"]|[“"]))`)],
+  ['ИМЯ', findEnglishPersons(`${START}(?:${LATIN_FIRST_NAMES}) (?:[A-Z]\\. )?${LATIN_NAME}${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_NAME} ${LATIN_SURNAME}(?: ${LATIN_SURNAME})?${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} ${LATIN_NAME}${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}(?:[A-Z]\\. ?){1,2}[A-Z][a-z'’-]{2,}${END}`)],
