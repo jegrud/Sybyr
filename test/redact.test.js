@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { redact, restore } from '../src/shared/redact.js';
@@ -102,4 +103,83 @@ test('a value the customer wants to show is left in place', () => {
   const source = 'ИИН 900101300123, тел. +7 701 123 45 67';
   const { text } = redact(source, { keep: ['900101300123'] });
   assert.equal(text, 'ИИН 900101300123, тел. [ТЕЛЕФОН_1]');
+});
+
+// ---- names without a patronymic, capitals, Kazakh endings: all invented ----
+
+const hiddenIn = (source) => redact(source).entries.map((entry) => entry.value);
+
+test('a name without a patronymic is found next to a common first name', () => {
+  assert.deepEqual(hiddenIn('и Сериков Алмас, именуемый'), ['Сериков Алмас']);
+  assert.deepEqual(hiddenIn('подписала Елена Морозова лично'), ['Елена Морозова']);
+  assert.deepEqual(hiddenIn('Жалға алушы Нұрланова Әсем төлейді'), ['Нұрланова Әсем']);
+});
+
+test('names in capitals are found, also with a patronymic', () => {
+  assert.deepEqual(hiddenIn('ИВАНОВ СЕРГЕЙ, ИИН 900101300123'), ['ИВАНОВ СЕРГЕЙ', '900101300123']);
+  assert.deepEqual(hiddenIn('және ҚАСЫМОВА ДИНАРА ЕРЛАНҚЫЗЫ, бұдан әрі'), ['ҚАСЫМОВА ДИНАРА ЕРЛАНҚЫЗЫ']);
+  assert.deepEqual(hiddenIn('ПЕТРОВ ИГОРЬ ВАСИЛЬЕВИЧ'), ['ПЕТРОВ ИГОРЬ ВАСИЛЬЕВИЧ']);
+});
+
+test('Kazakh and Russian case endings do not hide a name', () => {
+  assert.deepEqual(hiddenIn('Жұмабеков Талғатқа хабарласу'), ['Жұмабеков Талғатқа']);
+  assert.deepEqual(hiddenIn('сообщает Исмаилову Рустаму письменно'), ['Исмаилову Рустаму']);
+  assert.deepEqual(hiddenIn('Ахметова Гүлмираның шотына'), ['Ахметова Гүлмираның']);
+});
+
+test('a surname with one initial is found', () => {
+  assert.deepEqual(hiddenIn('Арендатор: Морозова Е.'), ['Морозова Е.']);
+  assert.deepEqual(hiddenIn('Қызметкер: Серікбаев Б.'), ['Серікбаев Б.']);
+});
+
+test('a name found once is hidden wherever it appears again, in any case', () => {
+  const { text } = redact('Ахметова Гүлмира Серікқызы алады. Ахметоваға хабарласу. Гүлмираның шоты.');
+  assert.equal(text, '[ИМЯ_1] алады. [ИМЯ_2] хабарласу. [ИМЯ_3] шоты.');
+});
+
+test('a name is found by its place in the contract', () => {
+  assert.deepEqual(hiddenIn('в лице директора Жанабаева Кенжебека, действующего'), ['Жанабаева Кенжебека']);
+  assert.deepEqual(hiddenIn('деп аталатын Құдайбергенов Оңалбек, осы шартты'), ['Құдайбергенов Оңалбек']);
+  assert.deepEqual(hiddenIn('Тоқтарбай Ғазиз, ЖСН 900101300123'), ['Тоқтарбай Ғазиз', '900101300123']);
+});
+
+test('identity documents are found with and without the number sign', () => {
+  assert.deepEqual(hiddenIn('удостоверение личности 052345678 выдано'), ['052345678']);
+  assert.deepEqual(hiddenIn('жеке куәлік 049988776'), ['049988776']);
+  assert.deepEqual(hiddenIn('паспорт N12345678'), ['N12345678']);
+});
+
+test('phones with a city code and IBANs written in other ways are found', () => {
+  for (const phone of ['+7 (7212) 50-60-70', '87212 41-22-33', '8(718)2 61-23-45', '+77051234567', '8 777 123 4567']) {
+    assert.deepEqual(hiddenIn(`тел. ${phone}.`), [phone]);
+  }
+  assert.deepEqual(hiddenIn('шоты KZ 11 9470 3988 0012 3456'), ['KZ 11 9470 3988 0012 3456']);
+  assert.deepEqual(hiddenIn('счёт KZ12722S000012345678'), ['KZ12722S000012345678']);
+});
+
+test('roles, laws, companies, towns and amounts are not taken for names', () => {
+  const plain = [
+    'Гражданский кодекс Республики Казахстан применяется к отношениям Сторон.',
+    'Арендатор, Жалға алушы, Займодавец, Наймодатель, Қарыз беруші и Тапсырыс беруші.',
+    'ТОО «Нұр Логистик» и АО «Kaspi Bank» действуют на основании Устава.',
+    'Алматы, Астана, Шымкент, Қостанай, Ақтөбе. Вера в Закон. Роза ветров.',
+    'Срок 8 (восемь) месяцев. Сумма 8 000 000 тенге, 8 500 000 тенге до 8 числа.',
+    'Бұдан әрі Тараптар деп аталатын Жалға беруші мен Жалға алушы.',
+    'Закон от 16.04.1997 № 94-I, раздел I, пункт 2.1, приложение № 2.',
+  ].join('\n');
+  assert.deepEqual(redact(plain), { text: plain, entries: [] });
+});
+
+test('a value the customer shows stays visible, also as part of a longer name', () => {
+  const { text } = redact('Морозова Е. и Морозова Елена', { keep: ['Морозова Елена'] });
+  assert.equal(text, '[ИМЯ_1] и Морозова Елена');
+});
+
+test('a 60,000-character contract is processed in under a second and restores exactly', () => {
+  const contract = readFileSync(new URL('./fixtures/contracts/07-loan-kk.txt', import.meta.url), 'utf8');
+  const source = contract.repeat(Math.ceil(60_000 / contract.length)).slice(0, 60_000);
+  const started = performance.now();
+  const { text, entries } = redact(source);
+  assert.ok(performance.now() - started < 1_000);
+  assert.equal(restore(text, entries), source);
 });

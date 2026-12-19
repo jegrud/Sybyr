@@ -17,11 +17,12 @@ import { test } from 'node:test';
 import { redact, restore } from '../src/shared/redact.js';
 
 // The level reached. A change to the rules must not drop below it.
+// Before the rules were changed: train 72.6% (names 50%), holdout 70.2% (names 35%).
 const MIN_HIDDEN = {
-  train: { all: 0, name: 0, iin: 0, bin: 0, id_card: 0, iban: 0, phone: 0, address: 0, email: 0, card: 0 },
-  holdout: { all: 0 },
+  train: { all: 100, name: 100, iin: 100, bin: 100, id_card: 100, iban: 100, phone: 100, address: 100, email: 100 },
+  holdout: { all: 97.8, name: 95, iin: 100, bin: 100, id_card: 100, iban: 100, phone: 100, address: 100, email: 100, card: 100 },
 };
-const MAX_WRONGLY_HIDDEN = 1;
+const MAX_WRONGLY_HIDDEN = 0;
 
 const FOLDER = new URL('./fixtures/contracts/', import.meta.url);
 const CONTRACTS = readdirSync(FOLDER)
