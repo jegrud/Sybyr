@@ -370,7 +370,7 @@ const RULES = [
   ['ИМЯ', after('_{3,} ?[/(]? ?', ROLE_NAME, nameOnly)],
   ['ИМЯ', findAfterRole],
   // "ИП «Садыков»": a business that carries the name of its owner.
-  ['ИМЯ', after(`${START}(?:ИП|ЖК|жеке кәсіпкер|индивидуальный предприниматель) ?[«"“]`, `${NAME}(?: ${NAME})?`, nameOnly)],
+  ['ИМЯ', after(`${START}(?:ИП|жеке кәсіпкер|индивидуальный предприниматель) ?[«"“]`, `${NAME}(?=[»"”])`, (name) => isSurname(name) && name)],
   ['ИМЯ', findPersons(new RegExp(`(?<=${BEFORE_NAME})${PERSON}${END}`, 'gu'))],
   ['ИМЯ', findPersons(new RegExp(`${START}${PERSON}${AFTER_NAME}`, 'gu'))],
 ];

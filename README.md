@@ -95,7 +95,9 @@ Encryption does not protect the text from our server after the payment, because 
 
 An order counts as paid when outputs that land on the address of that order, with a memo key that derives to that same order id, reach the price together, each with one confirmation. Somebody who sent too little is shown a new code for the rest. Money with a foreign key or on another address never counts. The code is in [`src/server/payments.js`](src/server/payments.js).
 
-**Money can go back.** If too little arrived, if the memo was missing or wrong, or if the AI could not review the contract, the customer pastes a shielded address and gets back what arrived, less the network fee. The server does not know who paid, so a password made from the order key shows whose order it is. A refund is never repeated on its own: if the server cannot tell whether it went out, it says so. The code is in [`src/server/refunds.js`](src/server/refunds.js).
+**Money can go back.** If too little arrived, if the memo was missing or wrong, or if the AI could not review the contract, the customer pastes a shielded address and gets back what arrived, less the network fee. The server does not know who paid, so a password made from the order key shows whose order it is. A refund is never repeated on its own: if the server cannot tell whether it went out, it says so.
+
+A server that forgets everything could be asked for the same refund twice. So the transaction that returns the money carries a second, signed memo to the order's own address. The rebuilt wallet reads it from the chain, and the order stays closed. We tried the attack on testnet: refund, wipe the server, bring the order back, ask again. The server found its own mark and refused. The code is in [`src/server/refunds.js`](src/server/refunds.js).
 
 **The chain is our backup.** A cheap host may wipe its disk at any time. The wallet then rebuilds itself from the viewing key, and the customer's open tab brings back the encrypted order with a ticket the server signed earlier, which fixes the address, the price and the document. The server finds the payment on the chain again and finishes the job. We tested it by deleting the server between two partial payments of one order, see [the live payments](#6-testing).
 
@@ -212,7 +214,7 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 - an order the server has lost comes back with its signed ticket, and a changed price, address or document is refused;
 - neither the key nor readable text is ever in the order files on the server. The memo itself, with the key in it, stays in the server's wallet database, as in any wallet;
 - a crash after payment loses no order, and an AI call that did not finish in time is asked for again, not bought again;
-- a refund goes out once, only to a shielded address, only for the holder of the key, and never for an order we paid for ourselves, also after a crash or a double click;
+- a refund goes out once, only to a shielded address, only for the holder of the key, and never for an order we paid for ourselves, also after a crash, a double click or a wiped disk;
 - an order can be erased only with a password made from its key, the order id is not enough;
 - one visitor cannot flood the server, also not with a forged address;
 - a paid order outlives an outage of the AI service: it is retried for up to 7 days, and the customer is told not to pay again;
@@ -259,7 +261,7 @@ We did this on testnet on December 19, 2026:
 | Our own zecd test wallet, to the public site on Render | `ad4c77e7b5b39b05d271a56973d3b00e624076b41552554fa317775655b00e4e` |
 | Our own zecd test wallet, to the server running in Docker | `a89f7f74868d581c6e801b7b4482e45a804259ecbcbdbc352bd4c266f82de821` |
 | Our own zecd test wallet, one order paid in two parts, with the server wiped in between | `604d2bdfb5be43b28a26ed483ac97431f9eed872342f56f85fde21495c279bb9` and `67ce79af3d7aac817a765e34bfd4cdcbddb581cb441a883099bc03a4c31a76fd` |
-| A refund, sent back by the server in 25 seconds after 0.001 TAZ arrived for an order of 0.00162 TAZ | `baa7ba9fb1c860ceef273d7e7b8fc8fb3ffbaf34e9ca446c8d83116029196e96` |
+| A refund with its mark, sent by the server in 12 seconds after 0.001 TAZ arrived for an order of 0.00162 TAZ | `a0d1492a5bcfb3ba7fa51b1bbfbf55f91c14cfe693a72b0e1ade9ff71e416780` |
 | Our own zecd test wallet, received by the server with the wallet that cannot spend | `bf851dd94c461ca3889e28ef223248f6dc2b0adc621d30b3b3d61251d4643155` |
 
 In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one link* on the page. Address, amount and memo fill themselves in. With Zingo, the payment was confirmed 56 seconds after the server first saw it, and the review was ready 14 seconds later.
@@ -285,7 +287,7 @@ Code that spends money on its own should rather do too little than too much:
 **Incomplete**
 
 - Files: .pdf with a text layer, .docx and plain text. Scans and photos are recognised as such, but not read.
-- Refunds have to be asked for, less the network fee, and they need a wallet that can spend: the public demo sends them from its small test wallet, and with Docker's default setup, whose wallet only watches, they are off. Money that arrives after a refund was asked for, or on an address whose order is gone, is not returned.
+- Refunds have to be asked for, less the network fee, and they need a wallet that can spend: the public demo sends them from its small test wallet, up to 0.005 TAZ each, and with Docker's default setup, whose wallet only watches, they are off. Money that arrives after a refund was asked for, or on an address whose order is gone, is not returned.
 - Checked in Chromium browsers only. The Kazakh texts were written by one AI and corrected by another, and not yet reviewed by a native speaker.
 - Docker was checked on x86-64 only. The wallet program also has an ARM64 build, which the image would use.
 - It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
@@ -308,7 +310,7 @@ Code that spends money on its own should rather do too little than too much:
 ## 9. Existing work and AI assistance
 
 - **Before the event:** nothing. The first commit is from December 19, 2026.
-- **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. Gemini Neon in Google Antigravity reviewed the code and proved 12 faults with scripts, which were then fixed and turned into tests, and corrected the Kazakh texts. The team chose the direction and the category, made the decisions, and owns the accounts and the repository.
+- **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. Gemini Neon in Google Antigravity reviewed the code and proved about 20 faults with scripts in three rounds, which were then fixed, most of them with tests, and corrected the Kazakh texts. The team chose the direction and the category, made the decisions, and owns the accounts and the repository.
 - **Third-party code:** `qrcode-generator` (MIT) and `pdfjs-dist` (Apache-2.0). zecd (Apache-2.0 or MIT) is a separate program and is not part of this repository.
 - **Service:** ZEC exchange rate from CoinGecko, or from Kraken and [ExchangeRate-API](https://www.exchangerate-api.com) if it refuses. No customer data is sent there.
 
