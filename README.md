@@ -243,16 +243,16 @@ The contracts are in [`eval/contracts.js`](eval/contracts.js), the full table is
 
 **The core demonstration.** Run the real version, press *Use the example*, hide, encrypt and pay. Expected: the page notices the payment within seconds, the network confirms it in about a minute, the review appears well under a minute later, and if the review mentions a hidden value, the browser puts it back although the server never had it.
 
-We did this on testnet on December 19, 2026:
+We did this on testnet on December 19, 2026. The links lead to a public block explorer, which is not ours: it knows that the payments took place, and shows no amount, address or memo.
 
 | Paid from | Transaction |
 | --- | --- |
-| [Zingo PC](https://github.com/zingolabs/zingo-pc) 3.1.1, an ordinary wallet, over its Nym mixnet route | `d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6` |
-| Our own zecd test wallet, to the public site on Render | `ad4c77e7b5b39b05d271a56973d3b00e624076b41552554fa317775655b00e4e` |
-| Our own zecd test wallet, to the server running in Docker | `a89f7f74868d581c6e801b7b4482e45a804259ecbcbdbc352bd4c266f82de821` |
-| Our own zecd test wallet, one order paid in two parts, with the server wiped in between | `604d2bdfb5be43b28a26ed483ac97431f9eed872342f56f85fde21495c279bb9` and `67ce79af3d7aac817a765e34bfd4cdcbddb581cb441a883099bc03a4c31a76fd` |
-| A refund with its mark, sent by the server in 12 seconds after 0.001 TAZ arrived for an order of 0.00162 TAZ | `a0d1492a5bcfb3ba7fa51b1bbfbf55f91c14cfe693a72b0e1ade9ff71e416780` |
-| Our own zecd test wallet, received by the server with the wallet that cannot spend | `bf851dd94c461ca3889e28ef223248f6dc2b0adc621d30b3b3d61251d4643155` |
+| [Zingo PC](https://github.com/zingolabs/zingo-pc) 3.1.1, an ordinary wallet, over its Nym mixnet route | [`d016f66521ca280d…`](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6) |
+| Our own zecd test wallet, to the public site on Render | [`ad4c77e7b5b39b05…`](https://testnet.zcashexplorer.app/transactions/ad4c77e7b5b39b05d271a56973d3b00e624076b41552554fa317775655b00e4e) |
+| Our own zecd test wallet, to the server running in Docker | [`a89f7f74868d581c…`](https://testnet.zcashexplorer.app/transactions/a89f7f74868d581c6e801b7b4482e45a804259ecbcbdbc352bd4c266f82de821) |
+| Our own zecd test wallet, one order paid in two parts, with the server wiped in between | [`604d2bdfb5be43b2…`](https://testnet.zcashexplorer.app/transactions/604d2bdfb5be43b28a26ed483ac97431f9eed872342f56f85fde21495c279bb9) and [`67ce79af3d7aac81…`](https://testnet.zcashexplorer.app/transactions/67ce79af3d7aac817a765e34bfd4cdcbddb581cb441a883099bc03a4c31a76fd) |
+| A refund with its mark, sent by the server in 12 seconds after 0.001 TAZ arrived for an order of 0.00162 TAZ | [`a0d1492a5bcfb3ba…`](https://testnet.zcashexplorer.app/transactions/a0d1492a5bcfb3ba7fa51b1bbfbf55f91c14cfe693a72b0e1ade9ff71e416780) |
+| Our own zecd test wallet, received by the server with the wallet that cannot spend | [`bf851dd94c461ca3…`](https://testnet.zcashexplorer.app/transactions/bf851dd94c461ca3889e28ef223248f6dc2b0adc621d30b3b3d61251d4643155) |
 
 In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one link* on the page. Address, amount and memo fill themselves in. With Zingo, the payment was confirmed 56 seconds after the server first saw it, and the review was ready 14 seconds later.
 

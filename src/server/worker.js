@@ -93,7 +93,7 @@ export class Worker {
     while (this.#active.size > 0) await Promise.all(this.#active.values());
   }
 
-  #onPayment({ order: { id }, state, received, arrived, orderKey, txid }) {
+  #onPayment({ order: { id }, state, received, arrived, orderKey, txid, txids }) {
     const order = this.#store.get(id);
     if (order && state === 'refunded') {
       const refund = { zatoshis: order.refund?.zatoshis ?? null, status: 'sent', txid };
@@ -108,7 +108,7 @@ export class Worker {
       return;
     }
     if (this.#active.has(id)) return;
-    this.#store.update(id, { state: 'paid', ...money });
+    this.#store.update(id, { state: 'paid', ...money, txids });
     const work = this.#work(id, orderKey).finally(() => this.#active.delete(id));
     this.#active.set(id, work);
   }

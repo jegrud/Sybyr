@@ -25,6 +25,8 @@ import { buildPaymentUri, formatZec } from './shared/zip321.js';
 const POLL_MS = 2_000;
 // Blocks come every 25 seconds on average, but now and then not for minutes.
 const SLOW_MS = 90_000;
+// Not ours: anybody can look up there how little of a payment is public.
+const EXPLORER = 'https://testnet.zcashexplorer.app/transactions/';
 const MIN_CHARS = 80;
 const SAVED_ORDER = 'sybyr-order';
 const STEPS = ['write', 'review', 'pay', 'result'];
@@ -120,6 +122,7 @@ async function loadInfo() {
   renderInfo();
   // Some parts of an open order depend on what the server offers.
   if (order && status) renderStatus();
+  if (order && review) renderReview();
 }
 
 function renderInfo() {
@@ -417,6 +420,7 @@ async function poll() {
     const answer = await api('GET', `/orders/${id}`);
     if (order?.id !== id) return; // Cancelled while we were asking.
     if (answer.state === 'done') {
+      order.txids = answer.txids;
       review = JSON.parse(await unseal(fromBase64Url(key), 'answer', fromBase64Url(answer.answer)));
       status = null;
       renderReview();
@@ -486,6 +490,15 @@ function renderReview() {
   // no wallet history to take it from.
   $('backup').hidden = !order.address;
   if (order.address) $('backup-key').replaceChildren(...copyField('memo', buildMemo(fromBase64Url(order.key))));
+  const txids = (order.txids ?? []).filter((txid) => /^[0-9a-f]{64}$/.test(txid));
+  $('proof').hidden = info?.network !== 'test' || txids.length === 0;
+  $('proof').replaceChildren(
+    t('proof'),
+    ...txids.flatMap((txid) => [
+      ' ',
+      element('a', { href: EXPLORER + txid, target: '_blank', rel: 'noreferrer', textContent: txid.slice(0, 12) }),
+    ]),
+  );
   $('cost').hidden = !review.costCents;
   $('cost').textContent = t('cost', {
     cost: ((review.costCents ?? 0) / 100).toFixed(2),

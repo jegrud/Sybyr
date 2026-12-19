@@ -212,7 +212,7 @@ footer { padding-top: 1.5rem; padding-bottom: 3rem; color: var(--muted); font-si
 
 @media print {
   body { background: #fff; }
-  .top .languages, .testnet, #intro, .who, .letter, .backup, #cost, footer, .actions { display: none; }
+  .top .languages, .testnet, #intro, .who, .letter, .backup, #proof, #cost, footer, .actions { display: none; }
   .findings { border: 0; }
   .finding { break-inside: avoid; padding-inline: 0; }
   .finding mark, .tally li, .finding .level { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

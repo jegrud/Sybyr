@@ -231,7 +231,7 @@ export function createApp({
   function readOrder(id) {
     const order = store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
-    const { state, answer = null, reason = null, receivedZatoshis = '0', zatoshis, refund = null } = order;
+    const { state, answer = null, reason = null, receivedZatoshis = '0', zatoshis, refund = null, txids = [] } = order;
     return {
       state,
       answer,
@@ -240,6 +240,7 @@ export function createApp({
       receivedZatoshis,
       refundableZatoshis: String(refunder?.quote(order) ?? 0),
       refund,
+      txids,
       demo: demoPayer?.progress(id) ?? null,
     };
   }

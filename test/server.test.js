@@ -125,6 +125,7 @@ test('an order goes from upload to an answer only its customer can read', async 
   await s.worker.idle();
   const done = await state();
   assert.equal(done.state, 'done');
+  assert.deepEqual(done.txids, ['tx'], 'the customer can look the payment up');
   const review = JSON.parse(await unseal(order.orderKey, 'answer', fromBase64Url(done.answer)));
   assert.equal(review.findings[0].quote, 'не возвращается');
   assert.equal(review.costCents, 3, 'the customer sees what the AI cost');
