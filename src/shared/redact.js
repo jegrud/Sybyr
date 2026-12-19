@@ -100,6 +100,27 @@ const BEFORE_NAME =
   '[Жж]еке кәсіпкер|ЖК|деп аталатын|атынан(?: \\p{Ll}+){0,4}) +';
 const AFTER_NAME = '(?=,? *(?:ИИН|ЖСН|именуем|бұдан әрі|далее))';
 
+// Contracts also write roles and titles with capitals in the same places:
+// "Договор Займа, далее Договор", "Жалға Беруші, бұдан әрі". Taken for a name,
+// such a word would be hidden in the whole text.
+const CONTRACT_WORD = new RegExp(
+  `^(?:${`договор контракт соглашени акт приложени услуг работ аренд наймодател нанимател наём найм займ заём
+  заем кредит ссуд подряд поставк покупател продавец продавц продаж купл заказчик исполнител страх агент клиент
+  сторон общество обществ товариществ компани предприяти организаци учреждени банк филиал фонд тоо ао ип чп
+  республик казахстан закон кодекс устав директор шарт келісім қосымша қызмет жұмыс жалға жалда беруші алушы
+  тапсырыс орындаушы қарыз несие сатушы сатып тарап қоғам серіктестік мекеме ұйым жшс ақ жк қазақстан заң жарғы`
+    .split(/\s+/)
+    .join('|')})\\p{L}{0,6}$`,
+  'u',
+);
+
+function findPersons(pattern) {
+  return (text) =>
+    [...text.matchAll(pattern)].filter(
+      ([person]) => !person.split(/ +/).some((word) => CONTRACT_WORD.test(word.toLowerCase())),
+    );
+}
+
 // Order is priority: where two matches overlap, the earlier rule wins.
 const RULES = [
   ['EMAIL', /[\p{L}\d._%+-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/gu],
@@ -133,8 +154,8 @@ const RULES = [
   ['ИМЯ', new RegExp(`${START}${NAME} +\\p{Lu}\\. ?\\p{Lu}\\.`, 'gu')],
   ['ИМЯ', new RegExp(`${START}\\p{Lu}\\. ?\\p{Lu}\\. ?${NAME}${END}`, 'gu')],
   ['ИМЯ', findNamePairs],
-  ['ИМЯ', new RegExp(`(?<=${BEFORE_NAME})${PERSON}${END}`, 'gu')],
-  ['ИМЯ', new RegExp(`${START}${PERSON}${AFTER_NAME}`, 'gu')],
+  ['ИМЯ', findPersons(new RegExp(`(?<=${BEFORE_NAME})${PERSON}${END}`, 'gu'))],
+  ['ИМЯ', findPersons(new RegExp(`${START}${PERSON}${AFTER_NAME}`, 'gu'))],
 ];
 
 function escapeRegExp(text) {

@@ -44,9 +44,10 @@ function loadLibrary() {
 // same, but searching for names and the AI see a different word. "ə" is
 // changed everywhere in a Cyrillic document, as in the initial "Г.Ə.": Russian
 // and Kazakh never use the Latin one. i, I, h and H are changed only inside a
-// word with Cyrillic letters, because "раздел I" is a Latin numeral.
-const LOOKALIKES = { ə: 'ә', Ə: 'Ә', i: 'і', I: 'І', h: 'һ', H: 'Һ' };
-function fixKazakhLetters(text) {
+// word with Cyrillic letters, because "раздел I" is a Latin numeral. A capital
+// H is the Cyrillic Н: the capital Һ has another shape.
+const LOOKALIKES = { ə: 'ә', Ə: 'Ә', i: 'і', I: 'І', h: 'һ', H: 'Н' };
+export function fixKazakhLetters(text) {
   const cyrillic = text.match(/\p{Script=Cyrillic}/gu)?.length ?? 0;
   const latin = text.match(/\p{Script=Latin}/gu)?.length ?? 0;
   if (cyrillic <= latin) return text;

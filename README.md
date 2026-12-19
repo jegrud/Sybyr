@@ -29,7 +29,7 @@
 
 **How it works.**
 
-1. You paste the contract or open a .docx file. The browser covers names, ID numbers, phones, bank accounts and addresses with black bars. You can cover more words or uncover some.
+1. You paste the contract or open a .pdf, .docx or .txt file. It is read in the browser and never uploaded as it is. The browser covers names, ID numbers, phones, bank accounts and addresses with black bars. You can cover more words or uncover some.
 2. The browser makes a random key, encrypts the text and uploads only ciphertext. The server answers with a fresh shielded address and a price (500 ₸, converted to ZEC).
 3. You scan the QR code and pay. The memo of the payment holds the key.
 4. The server sees the payment, takes the key from the memo, opens the document in memory and asks an AI model through Overpay for the dangerous clauses.
@@ -112,7 +112,7 @@ scripts/wallet.sh install          # downloads zecd and verifies its checksum
 scripts/wallet.sh init merchant    # the wallet that receives payments
 ```
 
-The only npm dependency is [`qrcode-generator`](https://github.com/kazuhikoarase/qrcode-generator).
+There are two npm dependencies, both served by our own server: [`qrcode-generator`](https://github.com/kazuhikoarase/qrcode-generator), and [`pdfjs-dist`](https://github.com/mozilla/pdf.js), which is loaded only when someone opens a PDF. npm may also install `@napi-rs/canvas`, an optional part of pdf.js that we do not use.
 
 ## 5. Running the project
 
@@ -155,7 +155,17 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 - neither the key nor readable text is ever on the server's disk;
 - a crash after payment loses no order and buys no second AI call;
 - findings with an invented quote are dropped;
+- PDF files: normal, Kazakh, scanned, damaged and password-protected;
 - automatic top-ups respect every limit and are never sent twice, whatever fails.
+
+**How well personal data is hidden.** We wrote 12 invented contracts, 6 in Russian and 6 in Kazakh, and listed every personal value in them. The rules were developed on 8 of them; the other 4 were set aside first and not used for tuning.
+
+| Contracts | Values hidden | Ordinary text hidden by mistake |
+| --- | --- | --- |
+| 8 used for development | 95 of 95 (100%) | 0% |
+| 4 set aside | 46 of 47 (97.8%) | 0% |
+
+The missed value is a name, «Андрееву Павлу». These numbers describe our own small test set, not every contract, which is why the customer checks the text before sending it. `npm test` prints them again.
 
 **Live checks**, which use the real network:
 
@@ -196,13 +206,14 @@ Code that spends money on its own should rather do too little than too much:
 
 **Incomplete**
 
-- Files: .docx and plain text. Scans and photos are not read.
+- Files: .pdf with a text layer, .docx and plain text. Scans and photos are recognised as such, but not read.
 - No automatic refunds. Underpayments are not added up: the full price has to arrive in one payment.
+- Checked in Chromium browsers only. The Kazakh texts were written by AI and not yet reviewed by a native speaker.
 - It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
 
 **Known risks**
 
-- Hiding personal data is pattern matching. A name without a patronymic can be missed, which is why the customer sees the text before it is sent.
+- Hiding personal data is pattern matching. A rare name can be missed, which is why the customer sees the text before it is sent.
 - Whoever runs the server could change the page code to leak keys. This is true of every web app that encrypts in the browser.
 - The memos stay in the merchant wallet, so its owner keeps the keys of past orders. They open nothing once the document and the answer are erased, but a copy of the disk made earlier could be opened.
 - Overpay keeps the orders placed with it, and its documentation says that long answers may be stored behind a link that needs no sign-in.
@@ -218,7 +229,7 @@ Code that spends money on its own should rather do too little than too much:
 
 - **Before the event:** nothing. The first commit is from December 19, 2026.
 - **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. The team chose the direction and the category, made the decisions, and owns the accounts and the repository.
-- **Third-party code:** `qrcode-generator` (MIT). zecd (Apache-2.0 or MIT) is a separate program and is not part of this repository.
+- **Third-party code:** `qrcode-generator` (MIT) and `pdfjs-dist` (Apache-2.0). zecd (Apache-2.0 or MIT) is a separate program and is not part of this repository.
 - **Service:** ZEC exchange rate from the CoinGecko API. No customer data is sent there.
 
 ## 10. Repository map

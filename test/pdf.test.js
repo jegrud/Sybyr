@@ -5,7 +5,14 @@ import { test } from 'node:test';
 // The same pdf.js version the page uses; its legacy build is the one for Node.
 import * as library from 'pdfjs-dist/legacy/build/pdf.mjs';
 
-import { MAX_PDF_BYTES, MAX_PDF_PAGES, PdfError, pageText, readPdf } from '../public/pdf.js';
+import {
+  fixKazakhLetters,
+  MAX_PDF_BYTES,
+  MAX_PDF_PAGES,
+  PdfError,
+  pageText,
+  readPdf,
+} from '../public/pdf.js';
 import { TEXTS } from '../public/i18n.js';
 import { createApp } from '../src/server/app.js';
 import { folders } from '../src/server/folders.js';
@@ -179,4 +186,9 @@ test('the server sends pdf.js and its worker, and the policy allows only our own
     assert.doesNotMatch(policy, /unsafe|wasm|blob:|data: .*script/);
     await response.arrayBuffer();
   }
+});
+
+test('look-alike Latin letters are corrected only inside Cyrillic words', () => {
+  assert.equal(fixKazakhLetters('ИВАHОВ Иван, жиһаз, гаyhар'), 'ИВАНОВ Иван, жиһаз, гаyһар');
+  assert.equal(fixKazakhLetters('Глава II, раздел I, HSBC, hotel'), 'Глава II, раздел I, HSBC, hotel');
 });

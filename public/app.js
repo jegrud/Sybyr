@@ -160,7 +160,8 @@ function hideSelection() {
   const before = redacted.text;
   if (term) {
     extraTerms.push(term);
-    keep = keep.filter((value) => value.toLowerCase() !== term.toLowerCase());
+    // Also what was shown as part of a longer value, or the word would stay visible.
+    keep = keep.filter((value) => !value.toLowerCase().includes(term.toLowerCase()));
     renderPreview();
   }
   // Part of a word is not matched, so nothing would have been hidden.

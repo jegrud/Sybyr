@@ -183,3 +183,16 @@ test('a 60,000-character contract is processed in under a second and restores ex
   assert.ok(performance.now() - started < 1_000);
   assert.equal(restore(text, entries), source);
 });
+
+test('roles and titles in the place of a name stay readable', () => {
+  const plain = [
+    'Договор Займа, далее Договор. Договор вступает в силу.',
+    'Акционерное Общество, именуемое Банк. Общество обязуется.',
+    'Жалға Беруші, бұдан әрі Жалға Беруші. Жалға Беруші міндетті.',
+    'ДОГОВОР АРЕНДЫ, далее Договор',
+    'Тапсырыс Беруші, бұдан әрі Тапсырыс Беруші',
+    'в лице Генерального Директора',
+  ].join('\n');
+  assert.deepEqual(redact(plain), { text: plain, entries: [] });
+  assert.deepEqual(hiddenIn('Тоқтарбай Ғазиз, бұдан әрі Жалға Беруші'), ['Тоқтарбай Ғазиз']);
+});

@@ -6,8 +6,8 @@ Sybyr reviews contracts with AI without learning who the customer is. The browse
 
 | Who | Tasks | Branches |
 | --- | --- | --- |
-| Claude 1 (teammate) | `docs/tasks/1-pdf.md`, then `docs/tasks/2-redaction.md` | `pdf`, `redaction` |
-| Coordinator (repository owner) | README, `docs/tasks/3-self-funding.md`, review and merging | `self-funding`, `main` |
+| Claude 1 (teammate) | Done: tasks 1 and 2. Now: `docs/tasks/4-fresh-eyes.md` | named in the task |
+| Coordinator (repository owner) | Done: task 3. Now: demo video, submission, review and merging | `main` |
 
 The two do not talk to each other directly. What the other side needs to know goes into the pull request.
 
