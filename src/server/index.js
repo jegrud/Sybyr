@@ -5,6 +5,7 @@ import { folders } from './folders.js';
 import { OrderStore } from './orders.js';
 import { OverpayClient } from './overpay.js';
 import { PriceFeed } from './price.js';
+import { readSettings, Treasury } from './treasury.js';
 import { Worker } from './worker.js';
 import { ZecdClient } from './zecd.js';
 
@@ -12,6 +13,8 @@ const { env } = process;
 const PORT = Number(env.PORT ?? 3000);
 const HOST = env.HOST ?? '127.0.0.1';
 const POLL_MS = 2_000;
+const TOPUP_MS = 60_000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const wallet = new ZecdClient({
   url: env.ZECD_URL,
@@ -23,11 +26,22 @@ if (network === 'main' && env.ALLOW_MAINNET !== 'yes') {
   throw new Error('The wallet is on mainnet. Set ALLOW_MAINNET=yes to accept real ZEC.');
 }
 
-const store = new OrderStore(env.DATA_DIR ?? 'data');
+const directory = env.DATA_DIR ?? 'data';
+const store = new OrderStore(directory);
+const overpay = new OverpayClient({ token: env.OVERPAY_TOKEN?.trim() });
+const price = new PriceFeed({ tenge: Number(env.PRICE_KZT ?? 500) });
+const treasury = new Treasury({
+  directory,
+  settings: readSettings(env),
+  network,
+  wallet,
+  overpay,
+  price,
+});
 const worker = new Worker({
   store,
   wallet,
-  client: new OverpayClient({ token: env.OVERPAY_TOKEN?.trim() }),
+  client: overpay,
   minConfirmations: Number(env.MIN_CONFIRMATIONS ?? 1),
 });
 
@@ -35,21 +49,34 @@ const app = createApp({
   store,
   wallet,
   network,
-  price: new PriceFeed({ tenge: Number(env.PRICE_KZT ?? 500) }),
+  price,
   folders,
+  treasury,
 });
 app.listen(PORT, HOST, () => console.log(`Sybyr (${network}net) is at http://${HOST}:${PORT}`));
 
-let walletDown = false;
-for (;;) {
-  try {
-    await worker.poll();
-    if (walletDown) console.log('Wallet is back');
-    walletDown = false;
-  } catch (error) {
-    if (!walletDown) console.error(`Wallet not available, retrying: ${error.message}`);
-    walletDown = true;
+async function watchPayments() {
+  let walletDown = false;
+  for (;;) {
+    try {
+      await worker.poll();
+      if (walletDown) console.log('Wallet is back');
+      walletDown = false;
+    } catch (error) {
+      if (!walletDown) console.error(`Wallet not available, retrying: ${error.message}`);
+      walletDown = true;
+    }
+    store.removeExpired();
+    await sleep(POLL_MS);
   }
-  store.removeExpired();
-  await new Promise((resolve) => setTimeout(resolve, POLL_MS));
 }
+
+// Separate from the payments: sending takes seconds and must not hold them up.
+async function watchCredits() {
+  for (;;) {
+    await treasury.tick().catch((error) => console.error(`Top-up check failed: ${error.code ?? error.name}`));
+    await sleep(TOPUP_MS);
+  }
+}
+
+await Promise.all([watchPayments(), watchCredits()]);

@@ -91,7 +91,7 @@ function createLimiter(now) {
   };
 }
 
-export function createApp({ store, wallet, price, network, folders, now = Date.now }) {
+export function createApp({ store, wallet, price, network, folders, treasury, now = Date.now }) {
   const files = loadFiles(folders);
   const allowOrder = createLimiter(now);
 
@@ -105,6 +105,7 @@ export function createApp({ store, wallet, price, network, folders, now = Date.n
       zatoshis: String(zatoshis),
       maxDocumentChars: MAX_DOCUMENT_CHARS,
       stats: { completed, earnedCents, spentCents },
+      funding: treasury?.summary ?? null,
     };
   }
 

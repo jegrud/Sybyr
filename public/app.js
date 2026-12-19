@@ -110,6 +110,14 @@ function renderInfo() {
     earned: (earnedCents / 100).toFixed(2),
     spent: (spentCents / 100).toFixed(2),
   });
+  const funding = info?.funding;
+  // Before the first check of the balance there is nothing to show.
+  $('funding').hidden = !funding?.enabled || funding.creditCents === null;
+  $('funding').textContent = t(funding?.simulated ? 'fundingTest' : 'funding', {
+    credit: ((funding?.creditCents ?? 0) / 100).toFixed(2),
+    n: funding?.topUps,
+    sum: ((funding?.toppedUpCents ?? 0) / 100).toFixed(2),
+  });
 }
 
 // ---- step 1 and 2: the contract ----
