@@ -1,6 +1,7 @@
 // Starts Sybyr: `npm start`. Settings come from .env, see .env.example.
 
 import { createApp } from './app.js';
+import { folders } from './folders.js';
 import { OrderStore } from './orders.js';
 import { OverpayClient } from './overpay.js';
 import { PriceFeed } from './price.js';
@@ -35,12 +36,7 @@ const app = createApp({
   wallet,
   network,
   price: new PriceFeed({ tenge: Number(env.PRICE_KZT ?? 500) }),
-  folders: {
-    '/': new URL('../../public/', import.meta.url),
-    '/shared/': new URL('../shared/', import.meta.url),
-    '/samples/': new URL('../../samples/', import.meta.url),
-    '/vendor/': new URL('../../node_modules/qrcode-generator/dist/', import.meta.url),
-  },
+  folders,
 });
 app.listen(PORT, HOST, () => console.log(`Sybyr (${network}net) is at http://${HOST}:${PORT}`));
 

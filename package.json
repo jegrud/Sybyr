@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node --env-file=.env src/server/index.js",
+    "dev": "node scripts/dev-server.js",
     "test": "node --test \"test/**/*.test.js\"",
     "check:overpay": "node --env-file=.env scripts/check-overpay.js",
     "pay": "node --env-file=.env scripts/pay-as-customer.js",

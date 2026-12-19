@@ -1,0 +1,80 @@
+// The site for interface work, without keys, coins or a wallet: `npm run dev`.
+//
+// SIMULATED: the wallet, the payment and the AI answer. Everything else is the
+// real code. Not for demos: the submission shows `npm start`.
+//
+// To "pay", copy the link from "Open in wallet", paste it into this terminal
+// and press Enter. The server cannot do that by itself: only the link holds the
+// order key, exactly as with a real payment.
+
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+
+import { createApp } from '../src/server/app.js';
+import { folders } from '../src/server/folders.js';
+import { OrderStore } from '../src/server/orders.js';
+import { Worker } from '../src/server/worker.js';
+import { parsePaymentUri } from '../src/shared/zip321.js';
+
+const PORT = Number(process.env.PORT ?? 3100);
+const ADDRESS_LETTERS = '023456789acdefghjklmnpqrstuvwxyz';
+
+const payments = [];
+const wallet = {
+  async newAddress() {
+    const random = crypto.getRandomValues(new Uint8Array(100));
+    return `utest1${Array.from(random, (byte) => ADDRESS_LETTERS[byte % 32]).join('')}`;
+  },
+  async receivedSince() {
+    return { payments, cursor: null };
+  },
+};
+
+const client = {
+  async complete({ messages }) {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    const lines = messages[1].content.split('\n').filter((line) => line.length > 30);
+    const finding = (severity, quote) => ({
+      severity,
+      quote: quote.slice(0, 200),
+      problem: 'SIMULATED: no AI was asked. This text only fills the page.',
+      suggestion: 'SIMULATED: a suggested change would be here.',
+    });
+    return {
+      model: 'simulated',
+      chargedCents: 0,
+      text: JSON.stringify({
+        is_contract: true,
+        document_type: 'SIMULATED',
+        summary: 'SIMULATED: run `npm start` for a real review.',
+        findings: ['high', 'medium', 'low'].map((level, i) => finding(level, lines[i % lines.length])),
+        missing: ['SIMULATED: a missing protection would be here.'],
+      }),
+    };
+  },
+};
+
+const store = new OrderStore(mkdtempSync(join(tmpdir(), 'sybyr-dev-')));
+const worker = new Worker({ store, wallet, client, minConfirmations: 1 });
+const price = {
+  quote: async () => ({ tenge: 500, zatoshis: 157_000n, tengePerZec: 319_000, usdPerZec: 686 }),
+};
+
+createApp({ store, wallet, price, network: 'test', folders }).listen(PORT, '127.0.0.1', () => {
+  console.log(`SIMULATED wallet and AI. The page is at http://localhost:${PORT}`);
+  console.log('To pay, paste a payment link here and press Enter.');
+});
+
+createInterface({ input: process.stdin }).on('line', (line) => {
+  try {
+    const id = `simulated-${payments.length}`;
+    payments.push({ id, txid: id, confirmations: 1, ...parsePaymentUri(line.trim(), 'test') });
+    console.log('Simulated payment received');
+  } catch (error) {
+    console.log(`Not accepted: ${error.message}`);
+  }
+});
+
+setInterval(() => worker.poll(), 1_000);
