@@ -35,5 +35,5 @@ COPY --from=zecd /opt/zecd/zecd /usr/local/bin/zecd
 RUN mkdir -p /sybyr/wallets/shop /sybyr/wallets/customer /data /run/sybyr \
   && chown -R node:node /sybyr /data /run/sybyr \
   && ln -s /run/sybyr/env /app/.env
-ENV SYBYR_HOME=/sybyr ZECD=/usr/local/bin/zecd
+ENV SYBYR_HOME=/sybyr ZECD=/usr/local/bin/zecd DATA_DIR=/data
 USER node
