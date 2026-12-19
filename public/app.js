@@ -31,6 +31,7 @@ const WAKING_MS = 3 * 60_000;
 // Not ours: anybody can look up there how little of a payment is public.
 const EXPLORER = 'https://testnet.zcashexplorer.app/transactions/';
 const MIN_CHARS = 80;
+const MAX_TEXT_BYTES = 2_000_000;
 const SAVED_ORDER = 'sybyr-order';
 const STEPS = ['write', 'review', 'pay', 'result'];
 const EXAMPLES = { ru: 'rental-ru', kk: 'rental-kk', en: 'rental-en' };
@@ -134,7 +135,7 @@ async function loadInfo() {
   renderInfo();
   // Some parts of an open order depend on what the server offers.
   if (order && status) renderStatus();
-  if (order && review) renderReview();
+  if (order && review) renderReviewInfo();
 }
 
 function renderInfo() {
@@ -221,14 +222,23 @@ function hideSelection() {
 }
 
 async function readFile(file) {
+  $('open-file').disabled = true;
   try {
     const name = file.name.toLowerCase();
     if (name.endsWith('.pdf')) $('source').value = await readPdf(file);
     else if (name.endsWith('.docx')) $('source').value = await readDocx(file);
-    else $('source').value = await file.text();
+    else {
+      if (file.size > MAX_TEXT_BYTES) throw new Error('The file is too large');
+      const text = await file.text();
+      // Reject binary files (such as legacy .doc or photos) instead of pasting garbage.
+      if (text.includes('\0')) throw new Error('Binary file');
+      $('source').value = text;
+    }
     showAlert(null);
   } catch (error) {
     showAlert(error.code === 'scan' ? 'errorScan' : 'errorFile');
+  } finally {
+    $('open-file').disabled = false;
   }
 }
 
@@ -568,6 +578,13 @@ function renderReview() {
   // no wallet history to take it from.
   $('backup').hidden = !order.address;
   if (order.address) $('backup-key').replaceChildren(...copyField('memo', buildMemo(fromBase64Url(order.key))));
+  renderReviewInfo();
+  renderLetter($('letter'), { findings: review.findings, show, t, element });
+}
+
+// Updates only the pieces that depend on /api/info, so a slow refresh never
+// discards what the customer edited in the letter or selected in the report.
+function renderReviewInfo() {
   const txids = (order.txids ?? []).filter((txid) => /^[0-9a-f]{64}$/.test(txid));
   $('proof').hidden = info?.network !== 'test' || txids.length === 0;
   $('proof').replaceChildren(
@@ -583,7 +600,6 @@ function renderReview() {
     model: review.model,
     tenge: info?.tenge ?? 500,
   });
-  renderLetter($('letter'), { findings: review.findings, show, t, element });
 }
 
 // A review of our example that the AI wrote earlier, for a look without paying.

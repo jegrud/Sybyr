@@ -494,6 +494,70 @@ test('if /api/info failed until the order wakes the server, demo payment still a
   await page.$('cancel').click();
 });
 
+test('a slow /api/info refresh after a finished review keeps edits made to the letter', async (t) => {
+  const key = createOrderKey();
+  const id = await deriveOrderId(key);
+  const review = {
+    isContract: true,
+    documentType: 'Аренда',
+    summary: 'Невыгодно.',
+    findings: [{ severity: 'high', quote: 'Депозит не возвращается', problem: 'Риск.', suggestion: 'Вернуть.' }],
+    missing: [],
+    costCents: 2,
+    model: 'm',
+  };
+  const answer = toBase64Url(await seal(key, 'answer', JSON.stringify(review)));
+  let infoCalls = 0;
+  let releaseSecondInfo;
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') {
+        infoCalls += 1;
+        if (infoCalls === 1) return json(200, INFO);
+        return new Promise((resolve) => {
+          releaseSecondInfo = () => resolve(json(200, { ...INFO, tenge: 600 }));
+        });
+      }
+      if (url === `/api/orders/${id}`) return json(200, { state: 'done', answer, txids: ['d'.repeat(64)] });
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  page.$('recover-memo').value = buildMemo(key);
+  await page.$('recover-open').click();
+  await page.waitUntil(() => typeof releaseSecondInfo === 'function', 'post-done /api/info');
+
+  const letterBox = page.$('letter').children.find((node) => node?.tagName === 'TEXTAREA');
+  assert.ok(letterBox);
+  letterBox.value = 'Мой отредактированный текст письма';
+
+  releaseSecondInfo();
+  await page.waitUntil(() => page.$('cost').textContent.includes('600'), 'updated cost line');
+  const afterBox = page.$('letter').children.find((node) => node?.tagName === 'TEXTAREA');
+  assert.equal(afterBox.value, 'Мой отредактированный текст письма', 'edits in the letter must survive /api/info');
+});
+
+test('opening a binary or oversized text file shows an error instead of pasting garbage', async (t) => {
+  const page = await openPage(t, {
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+
+  page.$('source').value = 'Исходный текст';
+  page.$('file').files = [new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0x00, 0x00])], 'old.doc')];
+  await page.$('file').dispatch('change');
+  await page.waitUntil(() => !page.$('alert').hidden, 'binary file alert');
+  assert.equal(page.$('source').value, 'Исходный текст');
+  assert.equal(page.$('alert').textContent, TEXTS.ru.errorFile);
+  assert.equal(page.$('open-file').disabled, false);
+
+  const huge = { name: 'huge.txt', size: 3_000_000, text: async () => 'x' };
+  page.$('file').files = [huge];
+  await page.$('file').dispatch('change');
+  await page.tick();
+  assert.equal(page.$('source').value, 'Исходный текст');
+  assert.equal(page.$('alert').textContent, TEXTS.ru.errorFile);
+});
+
 test('opening a missing order by memo shows its real status on the payment step', async (t) => {
   const key = createOrderKey();
   const id = await deriveOrderId(key);
