@@ -56,6 +56,11 @@ export class ZecdClient {
     return blocks > 0 && blocks >= headers;
   }
 
+  // False for a wallet that holds only a viewing key.
+  async canSpend() {
+    return (await this.call('getwalletinfo')).private_keys_enabled === true;
+  }
+
   // What the wallet can send right now.
   async balance() {
     return toZatoshis(await this.call('getbalance'));

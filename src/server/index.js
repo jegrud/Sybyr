@@ -26,13 +26,19 @@ if (network === 'main' && env.ALLOW_MAINNET !== 'yes') {
   throw new Error('The wallet is on mainnet. Set ALLOW_MAINNET=yes to accept real ZEC.');
 }
 
+const canSpend = await wallet.canSpend();
+const settings = readSettings(env);
+if (settings.enabled && !canSpend) {
+  throw new Error('TOPUP=on needs a wallet that can spend, and this one can only watch.');
+}
+
 const directory = env.DATA_DIR ?? 'data';
 const store = new OrderStore(directory);
 const overpay = new OverpayClient({ token: env.OVERPAY_TOKEN?.trim() });
 const price = new PriceFeed({ tenge: Number(env.PRICE_KZT ?? 500) });
 const treasury = new Treasury({
   directory,
-  settings: readSettings(env),
+  settings,
   network,
   wallet,
   overpay,
@@ -53,7 +59,10 @@ const app = createApp({
   folders,
   treasury,
 });
-app.listen(PORT, HOST, () => console.log(`Sybyr (${network}net) is at http://${HOST}:${PORT}`));
+app.listen(PORT, HOST, () => {
+  console.log(`Sybyr (${network}net) is at http://${HOST}:${PORT}`);
+  console.log(canSpend ? 'This server can spend from its wallet.' : 'This server sees payments but cannot spend.');
+});
 
 async function watchPayments() {
   let walletDown = false;

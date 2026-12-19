@@ -227,6 +227,7 @@ test('the wallet client sends exact amounts and reads its own payments', async (
   const requests = [];
   const answers = {
     getbalance: 1.5,
+    getwalletinfo: { private_keys_enabled: false },
     sendtoaddress: 'tx',
     listtransactions: [
       { category: 'send', address: ADDRESS, amount: -0.004, txid: 'a', confirmations: 2, abandoned: false, time: 5 },
@@ -242,9 +243,10 @@ test('the wallet client sends exact amounts and reads its own payments', async (
       return new Response(JSON.stringify({ result: answers[request.method], error: null }));
     },
   });
+  assert.equal(await client.canSpend(), false);
   assert.equal(await client.balance(), 150_000_000n);
   assert.equal(await client.send(ADDRESS, 400_001n), 'tx');
-  assert.deepEqual(requests[1].params, [ADDRESS, '0.00400001']);
+  assert.deepEqual(requests[2].params, [ADDRESS, '0.00400001']);
   assert.deepEqual(await client.sentTo(ADDRESS), [
     { txid: 'a', zatoshis: 400_000n, confirmations: 2, abandoned: false, time: 5_000 },
   ]);

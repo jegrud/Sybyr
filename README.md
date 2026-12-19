@@ -67,11 +67,13 @@ A card payment would connect the question to a person, and the privacy of everyt
 
 | Tool | For |
 | --- | --- |
-| [zecd](https://zecd.org) 0.11.0-rc1 | Wallet server: one address per order (`z_getaddressforaccount`), incoming payments with memos (`listsinceblock`) |
+| [zecd](https://zecd.org) 0.11.0-rc1 | Wallet server, watch-only through a unified full viewing key: one address per order (`z_getaddressforaccount`), incoming payments with memos (`listsinceblock`) |
 | [ZIP 321](https://zips.z.cash/zip-0321) | Payment link and QR code with amount and memo |
 | [ZIP 302](https://zips.z.cash/zip-0302) | Text memo, one line of 50 ASCII characters. Wallets pass such memos on unchanged, according to the [Applied Zcash survey](https://appliedzcash.com/patterns/wallet-native-orders/) |
 | zec.rocks light server | Chain data for zecd, so no full node is needed |
 | [Overpay](https://overpay.com/docs/services/inference) inference API | The AI model, paid per call from prepaid credits |
+
+**The server cannot spend the money it earns.** It runs on a copy of the merchant wallet made from the viewing key only: it can create addresses, see payments and read memos, and every attempt to send is refused by zecd. Whoever breaks into the server does not get the funds, and the seed phrase of the merchant can live on another computer. Only [automatic top-ups](#it-can-pay-for-its-own-ai) need a wallet that can spend, and the server refuses to start them without one.
 
 An order counts as paid only when **one** output lands on the address of that order, its memo key derives to that same order id, the amount is at least the price, and it has one confirmation. The code is in [`src/server/payments.js`](src/server/payments.js).
 
@@ -111,6 +113,7 @@ npm install
 ```bash
 scripts/wallet.sh install          # downloads zecd and verifies its checksum
 scripts/wallet.sh init merchant    # the wallet that receives payments
+scripts/wallet.sh init shop        # a copy that sees payments but cannot spend
 ```
 
 There are two npm dependencies, both served by our own server: [`qrcode-generator`](https://github.com/kazuhikoarase/qrcode-generator), and [`pdfjs-dist`](https://github.com/mozilla/pdf.js), which is loaded only when someone opens a PDF. npm may also install `@napi-rs/canvas`, an optional part of pdf.js that we do not use.
@@ -127,7 +130,7 @@ Open http://localhost:3100. The wallet and the AI are **simulated** and say so; 
 
 ### The real thing, on testnet
 
-1. Start the wallet and leave it running: `scripts/wallet.sh run merchant`
+1. Start the wallet and leave it running: `scripts/wallet.sh run shop`
 2. Copy `.env.example` to `.env`. Put in your Overpay key, and as `ZECD_PASSWORD` the content of `~/sybyr/wallets/rpc-password`, which the first start of the wallet creates.
 3. Run `npm start` and open http://localhost:3000.
 4. Pay with any testnet wallet that supports memos. Free coins: [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev) or [fauzec.com](https://fauzec.com).
@@ -166,14 +169,14 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 | 8 used for development | 95 of 95 (100%) | 0% |
 | 4 set aside | 46 of 47 (97.8%) | 0% |
 
-The missed value is a name, «Андрееву Павлу». These numbers describe our own small test set, not every contract, which is why the customer checks the text before sending it. `npm test` prints them again.
+The missed value is a name, «Андрееву Павлу». English contracts are covered by rules and tests too, but not measured in this way. These numbers describe our own small test set, not every contract, which is why the customer checks the text before sending it. `npm test` prints them again.
 
 **Live checks**, which use the real network:
 
 | Command | What it proves | Cost |
 | --- | --- | --- |
 | `npm run check:overpay` | The Overpay key works | free |
-| `npm run try:analysis` | The real model reviews [an invented rental contract](samples/rental-ru.txt) with 7 planted traps. In our two recorded runs in Russian it found all 7; the first took 14 seconds | about 3 cents |
+| `npm run try:analysis -- samples/rental-en.txt en` | The real model reviews an invented rental contract with 7 planted traps ([English](samples/rental-en.txt), [Russian](samples/rental-ru.txt)). It found all 7 in every run we recorded, twice in English and three times in Russian, in 10 to 15 seconds | about 3 cents |
 | `npm run try:payment` | Encrypts a text, forgets the key, and waits for a testnet payment whose memo brings it back | 0.001 TAZ |
 
 **The core demonstration.** Run the real version, press *Use the example*, hide, encrypt and pay. Expected: the page notices the payment within seconds, the network confirms it in about a minute, the review appears well under a minute later, and the address in the review is readable again although the server never had it.
@@ -183,7 +186,7 @@ We did this on testnet on December 19, 2026:
 | Paid from | Transaction |
 | --- | --- |
 | [Zingo PC](https://github.com/zingolabs/zingo-pc) 3.1.1, an ordinary wallet, over its Nym mixnet route | `d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6` |
-| Our own zecd test wallet | `fb4bbb06ddf2d675ca91aca271f65e688b108376825c6c47cd828211665910a2` |
+| Our own zecd test wallet, received by the server with the wallet that cannot spend | `bf851dd94c461ca3889e28ef223248f6dc2b0adc621d30b3b3d61251d4643155` |
 
 In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one link* on the page. Address, amount and memo fill themselves in. With Zingo, the payment was confirmed 56 seconds after the server first saw it, and the review was ready 14 seconds later.
 
@@ -193,7 +196,7 @@ One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us 
 
 ### It can pay for its own AI
 
-With `TOPUP=on`, the server watches its Overpay credits. When they run low, it sends part of the ZEC it earned to the [allowance address](https://overpay.com/docs/guides/self-funding-agent) of the account, with nobody pressing anything. The code is in [`src/server/treasury.js`](src/server/treasury.js).
+With `TOPUP=on` and the `merchant` wallet, the server watches its Overpay credits. When they run low, it sends part of the ZEC it earned to the [allowance address](https://overpay.com/docs/guides/self-funding-agent) of the account, with nobody pressing anything. The code is in [`src/server/treasury.js`](src/server/treasury.js).
 
 Code that spends money on its own should rather do too little than too much:
 
@@ -216,7 +219,7 @@ Code that spends money on its own should rather do too little than too much:
 
 - Hiding personal data is pattern matching. A rare name can be missed, which is why the customer sees the text before it is sent.
 - Whoever runs the server could change the page code to leak keys. This is true of every web app that encrypts in the browser.
-- The memos stay in the merchant wallet, so its owner keeps the keys of past orders. They open nothing once the document and the answer are erased, but a copy of the disk made earlier could be opened.
+- The memos stay in the wallet, so whoever has its viewing key keeps the keys of past orders. They open nothing once the document and the answer are erased, but a copy of the disk made earlier could be opened.
 - Overpay keeps the orders placed with it, and its documentation says that long answers may be stored behind a link that needs no sign-in.
 - The hidden data lives in one browser tab. After closing it, the review can still be opened for a day with the memo from the wallet history, but with labels in place of the hidden data.
 - One confirmation is accepted, which is reasonable for this price but not for large sums.

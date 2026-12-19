@@ -4,11 +4,18 @@
 #   scripts/wallet.sh install         download zecd and verify its checksum
 #   scripts/wallet.sh init merchant   create the wallet that receives payments
 #   scripts/wallet.sh run  merchant   start it, RPC on 127.0.0.1:18232
+#   scripts/wallet.sh init shop       a copy of the merchant wallet that can see
+#                                     payments and read memos, but not spend
+#   scripts/wallet.sh run  shop       start it, RPC on 127.0.0.1:18234
 #   scripts/wallet.sh init customer   optional second wallet, to pay in tests
 #   scripts/wallet.sh run  customer   start it, RPC on 127.0.0.1:18233
 #
 # zecd has to be 0.11.0-rc1 or later: since NU8, payments sent by older versions
 # are rejected by the network. https://github.com/zecrocks/zecd/releases
+#
+# The server is safest with `shop`: it holds only a viewing key, so breaking into
+# the server does not give access to the money, and the merchant's seed phrase
+# can live on another computer. Only automatic top-ups need `merchant`.
 #
 # Everything is kept in $SYBYR_HOME (default ~/sybyr), outside the repository.
 set -euo pipefail
@@ -19,7 +26,7 @@ ZECD=${ZECD:-$SYBYR_HOME/bin/zecd}
 ACTION=${1:-}
 WALLET=${2:-}
 
-usage() { echo "usage: $0 install | init|run merchant|customer" >&2; exit 2; }
+usage() { echo "usage: $0 install | init|run merchant|shop|customer" >&2; exit 2; }
 
 install_zecd() {
   local version=0.11.0-rc1 arch sum name work
@@ -48,6 +55,7 @@ if [ "$ACTION" = install ]; then install_zecd; exit; fi
 case "$WALLET" in
   merchant) PORT=18232 ;;
   customer) PORT=18233 ;;
+  shop) PORT=18234 ;;
   *) usage ;;
 esac
 
@@ -56,6 +64,21 @@ SEED=$SYBYR_HOME/wallets/$WALLET.seed.txt
 PASSWORD_FILE=$SYBYR_HOME/wallets/rpc-password
 COMMON=(--datadir "$DATA" --testnet --server zecrocks)
 mkdir -p "$DATA"
+
+# The viewing key comes from the merchant wallet on this computer, or from
+# SYBYR_UFVK when that wallet lives elsewhere. It shows all payments, so it is
+# not printed.
+init_shop() {
+  local ready=$DATA/ready key
+  if [ -e "$ready" ]; then echo "shop already exists, left unchanged"; return; fi
+  key=${SYBYR_UFVK:-$("$ZECD" --datadir "$SYBYR_HOME/wallets/merchant" --testnet --server zecrocks \
+    export-ufvk --wallet default)}
+  "$ZECD" "${COMMON[@]}" init --wallet default --ufvk "$key" ${BIRTHDAY:+--birthday "$BIRTHDAY"} > /dev/null
+  touch "$ready"
+  echo "shop created. It can see payments to the merchant wallet, but not spend them"
+}
+
+if [ "$ACTION $WALLET" = "init shop" ]; then init_shop; exit; fi
 
 case "$ACTION" in
   init)
