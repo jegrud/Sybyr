@@ -83,6 +83,9 @@ test('spaces and invisible characters from Word and PDF files do not protect a v
 
 // Ordinary sentences that look a little like the rules.
 const NOT_PERSONAL = [
+  'Номер договора 202612190001 указывается в платёжном поручении',
+  'Счёт-фактура № 00000000000000012345 выставляется ежемесячно',
+  'Получатель, Плательщик и Банк договорились о нижеследующем',
   'Компания Samsung Electronics поставляет телевизоры на условиях DAP Incoterms 2020',
   'Оплатить услуги банка Kaspi Bank в течение 3 дней',
   'Стороны доверяют друг другу, Вера и Надежда здесь не имена',

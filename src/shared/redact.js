@@ -73,7 +73,11 @@ const ALSO_WORDS = new Set(
 
 const isCapital = (word) => /^\p{Lu}/u.test(word);
 
+// Double names, "Анна-Мария Иванова-Петрова": every part has to fit.
+const everyPart = (word, test) => word.split('-').every(test);
+
 function isFirstName(word) {
+  if (word.includes('-')) return everyPart(word, isFirstName);
   if (!isCapital(word)) return false;
   const lower = word.toLowerCase();
   if (FIRST_NAMES.has(lower)) return true;
@@ -86,6 +90,7 @@ function isFirstName(word) {
 }
 
 function isSurname(word) {
+  if (word.includes('-')) return everyPart(word, isSurname);
   if (!isCapital(word)) return false;
   const lower = word.toLowerCase();
   return SURNAME.test(lower) || SHORT_SURNAMES.has(lower.replace(/(?:а|у|ом|е|ға|ке|тің|нің)$/u, '')) || SHORT_SURNAMES.has(lower);
@@ -209,7 +214,8 @@ const ROLE =
   'страховател|клиент|собственник|представител|директор|подпись|ф\\.? ?и\\.? ?о|' +
   'жалға беруш|жалға алуш|жұмыскер|жұмыс беруш|қызметкер|қарыз беруш|қарыз алуш|сатуш|сатып алуш|тапсырыс беруш|' +
   'орындауш|мердігер|кепілгер|кепіл беруш|қолы|аты-жөн|' +
-  'tenant|landlord|lessor|lessee|borrower|lender|employer|employee|seller|buyer|customer|contractor|guarantor|' +
+  'контактное лицо|получател|плательщик|созаёмщик|созаемщик|супруг|байланыс тұлға|төлем алуш|' +
+  'tenant|landlord|lessor|lessee|(?:emergency )?contact(?: person)?|beneficiary|payee|borrower|lender|employer|employee|seller|buyer|customer|contractor|guarantor|' +
   'sign(?:ed|ature)|(?:full )?name)\\p{L}{0,5}\\.?(?: by)?';
 const ROLE_NAME = `(?:${NAME}(?: +${NAME}){0,2}|\\p{Lu}\\. ?(?:\\p{Lu}\\. ?)?${NAME})(?: ?\\p{Lu}\\.(?: ?\\p{Lu}\\.)?)?`;
 
@@ -233,14 +239,14 @@ const PLACE_WORD =
   'ауылы|көш|көшесі|даңғылы|үй|пәтер)';
 const ADDRESS_PART = new RegExp(
   `^ ?(?!(?:ИИН|ЖСН|БИН|БСН|ИИК|IIN|BIN|[Тт]ел)(?!\\p{L}))(?:${PLACE_WORD}\\.? ?)?[«"]?[\\p{Lu}\\d][\\p{L}\\d/-]*[»"]?` +
-    `(?: (?:[\\p{Lu}\\d][\\p{L}\\d/-]*|${PLACE_WORD}(?!\\p{L})\\.?))*`,
+    `(?: (?:[\\p{Lu}\\d][\\p{L}\\d/-]*|${PLACE_WORD}(?!\\p{L})\\.?|(?:батыра?|би|хана?|ана)(?!\\p{L})))*`,
   'u',
 );
 const PLACE_MARK = new RegExp(`\\d|(?<!\\p{L})${PLACE_WORD}(?!\\p{L})`, 'u');
 
 function findAddresses(text) {
   const found = [];
-  const leads = /(?<!\p{L})(?:адрес\p{L}{0,3}(?: \p{Ll}+){0,3}|мекенжай\p{L}{0,4}|прописан\p{L}{0,2}|address|residing at)(?: ?[:—–-])? ?(?:по адресу:? ?)?/giu;
+  const leads = /(?<!\p{L})(?:адрес\p{L}{0,3}(?: \p{Ll}+){0,3}|мекенжай\p{L}{0,4}|прописан\p{L}{0,2}|проживающ\p{L}{0,3}|мест[оа] (?:жительства|проживания)|тұратын жері|тіркелген жері|address|residing at)(?: ?[:—–-])? ?(?:по адресу:? ?)?/giu;
   for (const lead of text.matchAll(leads)) {
     const start = lead.index + lead[0].length;
     let position = start;
@@ -255,34 +261,45 @@ function findAddresses(text) {
     }
     // The name of a town alone tells little, and contracts are full of them.
     const value = text.slice(start, end);
-    if (/\d/.test(value)) found.push({ index: start, 0: value });
+    if (!/\d/.test(value)) continue;
+    found.push({ index: start, 0: value });
+    // If a street rule has taken the end already, the village is still there.
+    for (const village of value.matchAll(/(?<!\p{L})(?:с|село|пос|посёлок|аул)\.? ?\p{Lu}[\p{L}-]+/gu)) {
+      found.push({ index: start + village.index, 0: village[0] });
+    }
   }
   return found;
 }
 
 // "Арендатор Зарема Тлеубердиева обязана". Without a colon the role must not be
 // in capitals: "АРЕНДАТОР ОБЯЗУЕТСЯ" is a heading.
-const roleThenName = after(`${START}${ROLE} `, `${PERSON}${END}`, nameOnly);
+const roleThenName = after(`(?:${START}${ROLE},? |${START}(?:на имя|атына) )`, `${PERSON}${END}`, nameOnly);
+// "на имя Сауле М."
+const inFavourOf = after(`${START}(?:на имя|атына|in the name of) `, `${NAME} \\p{Lu}\\.`, nameOnly);
 function findAfterRole(text) {
-  return roleThenName(text).filter(({ 0: name }) => name.includes(' ') && name !== name.toUpperCase());
+  return [...roleThenName(text), ...inFavourOf(text)].filter(
+    ({ 0: name }) => name.includes(' ') && name !== name.toUpperCase(),
+  );
 }
 
 const MONTH = '\\p{Ll}{3,9}';
 const DATE =
   `(?:\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|[«"]?\\d{1,2}[»"]? ${MONTH} \\d{4}|` +
-  `\\d{4} ?(?:ж\\.|жыл\\p{L}*)? ?\\d{1,2} ${MONTH}|\\d{1,2} [A-Z][a-z]+ \\d{4}|[A-Z][a-z]+ \\d{1,2},? \\d{4})`;
+  `\\d{4} ?(?:ж\\.|жыл\\p{L}*)? ?\\d{1,2} ${MONTH}|\\d{1,2}(?:st|nd|rd|th)?(?: of)? [A-Z][a-z]+,? \\d{4}|[A-Z][a-z]+ \\d{1,2}(?:st|nd|rd|th)?,? \\d{4})`;
 
 // Order is priority: where two matches overlap, the earlier rule wins.
 const RULES = [
   ['EMAIL', /(?<![\p{L}\d._%+-])[\p{L}\d._%+-]{1,64}@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/gu],
   ['СЧЁТ', /(?<![\p{L}\d])KZ[ -]?\d{2}(?:[ -]?[A-Z\d]){16}(?![\p{L}\d])/giu],
   // Other countries: two letters, then mostly digits in groups of four.
-  ['СЧЁТ', /(?<![\p{L}\d])(?=(?:[ -]?[A-Z\d]){2}(?:[ -]?[A-Z]*\d){10})[A-Z]{2}\d{2}(?:[ -]?[A-Z\d]{4}){2,7}(?:[ -]?[A-Z\d]{1,3})?(?![\p{L}\d])/gu],
+  ['СЧЁТ', /(?<![\p{L}\d])(?=(?:[ -]?[A-Z\d]){2}(?:[ -]?[A-Z]*[ -]?\d){10})[A-Z]{2}\d{2}(?:[ -]?[A-Z\d]{4}){2,7}(?:[ -]?[A-Z\d]{1,3})?(?![\p{L}\d])/gu],
   // A Russian account has 20 digits.
-  ['СЧЁТ', /(?<!\d)(?:\d{20}|(?:\d{4} ){4}\d{4}|\d{5} \d{3} \d \d{4} \d{7})(?!\d)/gu],
+  ['СЧЁТ', /(?<!\d)(?:[1-9]\d{19}|(?:\d{4} ){4}\d{4}|\d{5} \d{3} \d \d{4} \d{7})(?!\d)/gu],
   ['ИИН', after('(?:ИИН|ЖСН|IIN)[^\\d\\n]{0,25}', '\\d(?:[ -]?\\d){11}(?!\\d)')],
   ['КАРТА', /(?<!\d)(?:\d{4}[ -]?){3}\d{4}(?!\d)/gu],
-  ['ИИН', /(?<!\d)\d{6}[ -]?\d{6}(?!\d)/gu],
+  // Starts with a date: year, month, day for a person, year, month and 4 to 6 for
+  // a company. Other numbers of 12 digits are contracts and invoices.
+  ['ИИН', /(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]|[4-6]\d)[ -]?\d{6}(?!\d)/gu],
   // +7 or 8 and ten digits, with a city code of three, four or five digits.
   ['ТЕЛЕФОН', /(?<![\d+])(?:\+7|8)(?:[ ()-]{0,2}\d){10}(?!\d)/gu],
   // "7 701 …" without a plus, other countries, and a number without its code.
@@ -293,18 +310,20 @@ const RULES = [
   ['ДАТА', after('(?:дата рождения|родил(?:ся|ась)|туған (?:күні|жылы)|date of birth|birth date|born)[^\\d\\n]{0,12}?(?=[«"]?\\d|[A-Z][a-z]+ \\d)', DATE)],
   ['ДАТА', new RegExp(`(?<![\\d.])${DATE}(?= ?(?:г\\.? ?р\\.|г(?:\\.|ода) рождения|года рождения|ж\\. ?т\\.|(?:жылы |ж\\. )?туған))`, 'gu')],
   ['ДОКУМЕНТ', after('(?:удостоверени\\p{L}*|уд\\. ?л(?:ич)?\\.|куәлі\\p{L}*|паспорт\\p{L}*|identity card|ID card|passport)[^\\d\\n]{0,30}', '\\d{9}(?!\\d)')],
+  ['ДОКУМЕНТ', after('(?:свидетельств\\p{L}* о (?:рождении|браке|смерти)|туу туралы куәлі\\p{L}*)[^\\d\\n]{0,40}', '\\d{6,7}(?!\\d)')],
+  ['ДОКУМЕНТ', after('driver.?s licen[cs]e[^\\d\\n]{0,15}?(?=[A-Z]{0,3}\\d)', '[A-Z]{0,3}\\d{6,9}(?!\\d)')],
   ['ДОКУМЕНТ', after('паспорт[^\\d\\n]{0,40}', '\\d{2} ?\\d{2}[^\\d\\n]{0,12}\\d{6}(?!\\d)')],
   ['АВТО', after('(?:гос\\.? ?(?:рег\\.? ?)?(?:номер|знак)|госномер|государственн\\p{L}+ (?:регистрационн\\p{L}+ )?(?:номер\\p{L}*|знак\\p{L}*)|г/н|мемлекеттік нөмір\\p{L}*|plate(?: number)?)[^\\p{L}\\d\\n]{0,5}', '(?:\\d{3} ?[A-ZА-Я]{2,3} ?\\d{2}|[A-ZА-Я] ?\\d{3} ?[A-ZА-Я]{2,3}(?: ?\\d{2,3})?)(?![\\p{L}\\d])')],
   ['АВТО', /(?<![\p{L}\d])(?=[A-Z\d]*[A-Z])(?=(?:[A-Z]*\d){5})[A-HJ-NPR-Z\d]{17}(?![\p{L}\d])/gu],
-  ['ДОКУМЕНТ', /(?<=(?:№|[Уу]достоверени\p{L}*(?: личности)?|[Кк]уәлі\p{L}*|[Пп]аспорт\p{L}*) ?(?:№ ?)?)\d{9}(?!\d)/gu],
+  ['ДОКУМЕНТ', /(?<=№ ?)\d{9}(?!\d)/gu],
   ['ДОКУМЕНТ', /(?<![\p{L}\d])N\d{8}(?!\d)/gu],
   [
     'АДРЕС',
     new RegExp(
       `${START}(?:[Уу]л\\.|[Уу]лиц[аеы]|[Пп]р(?:осп)?\\.|[Пп]роспекте?|[Мм]кр\\.?|[Мм]икрорайоне?) *` +
         `(?:\\p{Lu}\\. ?)?[«"]?[\\p{Lu}\\d][\\p{L}\\d\\/-]*[»"]?(?: ${STREET_WORD})*` +
-        `(?:,? *(?:д\\.|дом) *\\d[\\p{L}\\d\\/-]*|, *\\d[\\p{L}\\d\\/-]*)?` +
-        `(?:,? *(?:кв\\.|квартира) *\\d+)?${END}`,
+        `(?:,? *(?:д\\.?|дом) *\\d[\\p{L}\\d\\/-]*|, *\\d[\\p{L}\\d\\/-]*)?` +
+        `(?:,? *(?:кв\\.?|квартира) *\\d+)?${END}`,
       'gu',
     ),
   ],
