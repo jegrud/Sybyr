@@ -3,6 +3,7 @@
 
 import qrcode from './vendor/qrcode.mjs';
 import { readDocx } from './docx.js';
+import { readPdf } from './pdf.js';
 import { TEXTS } from './i18n.js';
 import {
   buildMemo,
@@ -173,11 +174,13 @@ function hideSelection() {
 
 async function readFile(file) {
   try {
-    const isDocx = file.name.toLowerCase().endsWith('.docx');
-    $('source').value = isDocx ? await readDocx(file) : await file.text();
+    const name = file.name.toLowerCase();
+    if (name.endsWith('.pdf')) $('source').value = await readPdf(file);
+    else if (name.endsWith('.docx')) $('source').value = await readDocx(file);
+    else $('source').value = await file.text();
     showAlert(null);
-  } catch {
-    showAlert('errorFile');
+  } catch (error) {
+    showAlert(error.code === 'scan' ? 'errorScan' : 'errorFile');
   }
 }
 
