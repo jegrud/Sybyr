@@ -32,7 +32,7 @@ const REVIEW = JSON.stringify({
 
 // A real HTTP server and real files. The wallet, the model and the exchange
 // rate are simulated; live versions are in scripts/.
-async function start(t, { replies = [], retryMs = 0 } = {}) {
+async function start(t, { replies = [], retryMs = 0, options = {} } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'sybyr-'));
   let payments = [];
   let addresses = 0;
@@ -60,6 +60,7 @@ async function start(t, { replies = [], retryMs = 0 } = {}) {
     store: running.store,
     wallet,
     network: 'test',
+    ...options,
     price: { quote: async () => ({ tenge: 500, zatoshis: 157_000n, tengePerZec: 319_649, usdPerZec: 686 }) },
     folders: {
       '/': new URL('./fixtures/', import.meta.url),
@@ -285,6 +286,26 @@ test('one visitor cannot flood the server with orders', async (t) => {
   const statuses = [];
   for (let i = 0; i < 32; i += 1) statuses.push((await s.order()).created.status);
   assert.deepEqual(statuses.slice(-3), [201, 429, 429]);
+});
+
+test('behind a proxy each visitor has an own limit, and a direct visitor cannot fake one', async (t) => {
+  const send = async (s, address) => {
+    const key = createOrderKey();
+    const body = JSON.stringify({
+      id: await deriveOrderId(key), language: 'ru', document: toBase64Url(await seal(key, 'document', DOCUMENT)),
+    });
+    const headers = { 'X-Forwarded-For': address };
+    return (await fetch(`${s.base}/api/orders`, { method: 'POST', body, headers })).status;
+  };
+  const hosted = await start(t, { options: { trustProxy: true, temporary: true } });
+  for (let i = 0; i < 30; i += 1) assert.equal(await send(hosted, '203.0.113.1, 10.0.0.1'), 201);
+  assert.equal(await send(hosted, '203.0.113.1'), 429);
+  assert.equal(await send(hosted, '203.0.113.2'), 201);
+  assert.equal((await hosted.request('GET', '/api/info')).body.temporary, true);
+
+  const direct = await start(t);
+  for (let i = 0; i < 30; i += 1) await send(direct, `203.0.113.${i}`);
+  assert.equal(await send(direct, '203.0.113.99'), 429);
 });
 
 test('pages are served with a strict policy and nothing else is reachable', async (t) => {

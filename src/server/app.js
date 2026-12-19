@@ -91,7 +91,19 @@ function createLimiter(now) {
   };
 }
 
-export function createApp({ store, wallet, price, network, folders, treasury, now = Date.now }) {
+// `trustProxy`: the site is behind a host's proxy that names the visitor.
+// `temporary`: the host may wipe orders at any time, and the page says so.
+export function createApp({
+  store,
+  wallet,
+  price,
+  network,
+  folders,
+  treasury,
+  trustProxy = false,
+  temporary = false,
+  now = Date.now,
+}) {
   const files = loadFiles(folders);
   const allowOrder = createLimiter(now);
 
@@ -101,6 +113,7 @@ export function createApp({ store, wallet, price, network, folders, treasury, no
     const earnedCents = (Number(earnedZatoshis) / 1e8) * usdPerZec * 100;
     return {
       network,
+      temporary,
       tenge,
       zatoshis: String(zatoshis),
       maxDocumentChars: MAX_DOCUMENT_CHARS,
@@ -109,8 +122,13 @@ export function createApp({ store, wallet, price, network, folders, treasury, no
     };
   }
 
+  function visitor(request) {
+    const forwarded = trustProxy && request.headers['x-forwarded-for'];
+    return forwarded ? forwarded.split(',')[0].trim() : request.socket.remoteAddress;
+  }
+
   async function createOrder(request) {
-    if (!allowOrder(request.socket.remoteAddress)) throw new HttpError(429, 'too_many_orders');
+    if (!allowOrder(visitor(request))) throw new HttpError(429, 'too_many_orders');
     const body = await readJson(request);
     const { id, document, language } = body ?? {};
     if (

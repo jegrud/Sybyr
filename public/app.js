@@ -114,6 +114,7 @@ async function loadInfo() {
 function renderInfo() {
   $('to-payment').textContent = t('toPayment', { tenge: info?.tenge ?? '' });
   $('testnet').hidden = info?.network !== 'test';
+  $('temporary').hidden = !info?.temporary;
   const { completed = 0, earnedCents = 0, spentCents = 0 } = info?.stats ?? {};
   $('totals').hidden = completed === 0;
   $('totals').textContent = t(info?.network === 'test' ? 'totalsTest' : 'totals', {
