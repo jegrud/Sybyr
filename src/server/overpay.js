@@ -1,0 +1,142 @@
+// Minimal client for Overpay's metered AI inference.
+// Docs: https://overpay.com/docs/services/inference
+// Every call is an order: an amount is held, the real cost is kept, and the
+// rest of the hold returns to the balance.
+
+const INFERENCE_LISTING_ID = '7d695e95-6c9c-5a26-a685-57fec7f8bfad';
+const FAILED_STATUSES = new Set(['failed', 'cancelled', 'rejected']);
+
+export class OverpayError extends Error {
+  constructor(message, { code = 'unknown', status = null, orderId = null } = {}) {
+    super(message);
+    this.name = 'OverpayError';
+    this.code = code;
+    this.status = status;
+    this.orderId = orderId;
+  }
+}
+
+export class OverpayClient {
+  #token;
+  #baseUrl;
+  #fetch;
+  #sleep;
+
+  constructor({
+    token,
+    baseUrl = 'https://overpay.com',
+    fetch = globalThis.fetch,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  }) {
+    if (!token) throw new OverpayError('OVERPAY_TOKEN is not set', { code: 'token_missing' });
+    this.#token = token;
+    this.#baseUrl = baseUrl;
+    this.#fetch = fetch;
+    this.#sleep = sleep;
+  }
+
+  async #request(method, path, { body, headers } = {}) {
+    const response = await this.#fetch(`${this.#baseUrl}/api/v1${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.#token}`,
+        Accept: 'application/json',
+        ...(body && { 'Content-Type': 'application/json' }),
+        ...headers,
+      },
+      body: body && JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const payload = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new OverpayError(payload?.error ?? `Overpay answered HTTP ${response.status}`, {
+        code: payload?.code,
+        status: response.status,
+      });
+    }
+    return payload?.data;
+  }
+
+  // Long answers are offloaded to a download link. The link needs no sign-in,
+  // so our key must not be sent to it.
+  async #deliveredContent(order) {
+    if (order.delivered_content) return order.delivered_content;
+    const response = await this.#fetch(order.delivered_content_url, {
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) {
+      throw new OverpayError('Could not download the answer', {
+        code: 'download_failed',
+        status: response.status,
+        orderId: order.id,
+      });
+    }
+    return response.text();
+  }
+
+  // Credits that can pay for inference, in US cents.
+  async balanceCents() {
+    const credits = await this.#request('GET', '/merchant_credits');
+    return Number(credits.find((credit) => credit.core)?.balance_cents ?? 0);
+  }
+
+  // `idempotencyKey` must be stable for one customer order: a retry after a
+  // crash or timeout then returns the same paid order instead of buying twice.
+  async complete({
+    model,
+    messages,
+    maxTokens,
+    authorizationCents,
+    idempotencyKey,
+    timeoutMs = 180_000,
+    pollMs = 1_500,
+  }) {
+    const placed = await this.#request('POST', '/orders', {
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: {
+        listing_id: INFERENCE_LISTING_ID,
+        buyer_note: JSON.stringify({ model, messages, max_tokens: maxTokens }),
+        authorization_cents: authorizationCents,
+        pay: 'merchant_credits',
+      },
+    });
+
+    const orderId = placed.id;
+    if (placed.payment_status !== 'paid') {
+      throw new OverpayError('Overpay did not accept the payment for this call', {
+        code: placed.payment?.code ?? 'not_paid',
+        orderId,
+      });
+    }
+
+    const deadline = Date.now() + timeoutMs;
+    let order = placed;
+    while (order.fulfillment_status !== 'delivered') {
+      if (FAILED_STATUSES.has(order.fulfillment_status)) {
+        throw new OverpayError(order.fulfillment_error ?? 'Inference failed', {
+          code: order.rejection?.reason_code ?? order.fulfillment_status,
+          orderId,
+        });
+      }
+      if (Date.now() >= deadline) {
+        throw new OverpayError('Inference took too long', { code: 'timeout', orderId });
+      }
+      await this.#sleep(pollMs);
+      order = await this.#request('GET', `/orders/${encodeURIComponent(orderId)}`);
+    }
+
+    const result = JSON.parse(await this.#deliveredContent(order));
+    if (result.error || !result.description) {
+      throw new OverpayError('Inference returned no answer', {
+        code: result.reason_code ?? 'empty_answer',
+        orderId,
+      });
+    }
+    return {
+      orderId,
+      text: result.description,
+      model: result.model,
+      chargedCents: Number(order.captured_cents ?? result.charged_cents ?? 0),
+    };
+  }
+}

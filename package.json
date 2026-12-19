@@ -1,0 +1,15 @@
+{
+  "name": "sybyr",
+  "version": "0.1.0",
+  "description": "Anonymous AI contract review, paid with shielded Zcash. The payment memo carries the decryption key.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check:overpay": "node --env-file=.env scripts/check-overpay.js"
+  },
+  "license": "MIT"
+}
