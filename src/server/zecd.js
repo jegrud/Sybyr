@@ -94,7 +94,12 @@ export class ZecdClient {
 
   // Received outputs since `cursor`, mempool included. Entries repeat until
   // they are `depth` blocks deep, so callers must handle each output once.
+  //
+  // After a start the wallet lists old payments before it has fetched their
+  // memos. The cursor stays where it was until the wallet has caught up, or such
+  // a payment would be passed over and never reported again.
   async receivedSince(cursor, depth) {
+    const caughtUp = (await this.call('getwalletinfo')).scanning === false;
     const { transactions, lastblock } = await this.call('listsinceblock', cursor ?? '', depth);
     const payments = transactions
       .filter((entry) => entry.category === 'receive')
@@ -106,6 +111,6 @@ export class ZecdClient {
         confirmations: entry.confirmations,
         memo: entry.memoStr ?? null,
       }));
-    return { payments, cursor: lastblock };
+    return { payments, cursor: caughtUp ? lastblock : cursor };
   }
 }

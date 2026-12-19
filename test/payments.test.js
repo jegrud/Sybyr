@@ -160,7 +160,8 @@ function zecd(status, body) {
     password: 'p',
     fetch: async (url, options) => {
       requests.push({ url, ...options, body: JSON.parse(options.body) });
-      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+      const answer = typeof body === 'function' ? body(JSON.parse(options.body).method) : body;
+      return new Response(typeof answer === 'string' ? answer : JSON.stringify(answer), { status });
     },
   });
   return { client, requests };
@@ -170,26 +171,32 @@ test('received payments are read from the wallet history', async () => {
   const entry = {
     txid: 'ab', vout: 1, address: 'utest1x', amount: 0.00156, confirmations: 0, memoStr: 'hi',
   };
-  const { client, requests } = zecd(200, {
-    result: {
-      transactions: [
-        { ...entry, category: 'receive' },
-        { ...entry, category: 'send', amount: -1 },
-        { ...entry, category: 'receive', vout: 2, memoStr: undefined },
-      ],
-      lastblock: 'ff',
-    },
-    error: null,
-  });
-  assert.deepEqual(await client.receivedSince(null, 10), {
-    payments: [
-      { id: 'ab:1', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: 'hi' },
-      { id: 'ab:2', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: null },
+  const history = {
+    transactions: [
+      { ...entry, category: 'receive' },
+      { ...entry, category: 'send', amount: -1 },
+      { ...entry, category: 'receive', vout: 2, memoStr: undefined },
     ],
-    cursor: 'ff',
-  });
-  assert.deepEqual(requests[0].body.params, ['', 10]);
-  assert.equal(requests[0].headers.Authorization, `Basic ${btoa('u:p')}`);
+    lastblock: 'ff',
+  };
+  let scanning = false;
+  const { client, requests } = zecd(200, (method) => ({
+    result: method === 'getwalletinfo' ? { scanning } : history,
+    error: null,
+  }));
+  const payments = [
+    { id: 'ab:1', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: 'hi' },
+    { id: 'ab:2', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: null },
+  ];
+  assert.deepEqual(await client.receivedSince(null, 10), { payments, cursor: 'ff' });
+  const list = requests.find(({ body }) => body.method === 'listsinceblock');
+  assert.deepEqual(list.body.params, ['', 10]);
+  assert.equal(list.headers.Authorization, `Basic ${btoa('u:p')}`);
+
+  // A wallet that is still reading old blocks may not have the memos yet.
+  scanning = { progress: 1, pending_enhancements: 4 };
+  assert.deepEqual(await client.receivedSince(null, 10), { payments, cursor: null });
+  assert.deepEqual(await client.receivedSince('ee', 10), { payments, cursor: 'ee' });
 });
 
 test('wallet errors keep their code, and a bad page is an error too', async () => {
