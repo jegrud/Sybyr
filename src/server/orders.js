@@ -8,6 +8,8 @@ import { join } from 'node:path';
 
 const ORDER_ID = /^[A-Za-z0-9_-]{22}$/;
 export const KEEP_MS = 24 * 60 * 60 * 1000;
+// Someone paid and has no answer yet, so the order must outlive an outage.
+export const KEEP_PAID_MS = 7 * KEEP_MS;
 
 export const isOrderId = (value) => typeof value === 'string' && ORDER_ID.test(value);
 
@@ -74,9 +76,12 @@ export class OrderStore {
     return this.#orders.delete(id);
   }
 
+  // An unpaid order is kept for a day, an answer for a day after it was ready.
   removeExpired(now = Date.now()) {
     for (const order of [...this.#orders.values()]) {
-      if (now - order.createdAt > KEEP_MS) this.remove(order.id);
+      const unanswered = ['paid', 'delayed'].includes(order.state);
+      const age = now - (order.answeredAt ?? order.createdAt);
+      if (age > (unanswered ? KEEP_PAID_MS : KEEP_MS)) this.remove(order.id);
     }
   }
 
