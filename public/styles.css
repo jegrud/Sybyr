@@ -122,6 +122,8 @@ button:disabled { opacity: .55; cursor: progress; }
 .demo h3 { margin: 0 0 .5rem; }
 .demo p { margin: 0 0 1rem; }
 .demo p:last-child { margin: 0; }
+#refund-status { overflow-wrap: anywhere; }
+#refund-form:not([hidden]) + #refund-status { margin-top: 1rem; }
 
 details { margin: 1.5rem 0 0; }
 a { color: var(--accent); }

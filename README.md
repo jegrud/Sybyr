@@ -246,7 +246,7 @@ The contracts are in [`eval/contracts.js`](eval/contracts.js), the full table is
 | `npm run try:analysis -- samples/rental-en.txt en` | The real model reviews an invented rental contract with 7 planted traps ([English](samples/rental-en.txt), [Russian](samples/rental-ru.txt), [Kazakh](samples/rental-kk.txt)). It found all 7 in every run we recorded: three in Russian, two in English, one in Kazakh. A run took 10 to 25 seconds | about 3 cents |
 | `npm run try:payment` | Encrypts a text, forgets the key, and waits for a testnet payment whose memo brings it back | 0.001 TAZ |
 
-**The core demonstration.** Run the real version, press *Use the example*, hide, encrypt and pay. Expected: the page notices the payment within seconds, the network confirms it in about a minute, the review appears well under a minute later, and the address in the review is readable again although the server never had it.
+**The core demonstration.** Run the real version, press *Use the example*, hide, encrypt and pay. Expected: the page notices the payment within seconds, the network confirms it in about a minute, the review appears well under a minute later, and if the review mentions a hidden value, the browser puts it back although the server never had it.
 
 We did this on testnet on December 19, 2026:
 

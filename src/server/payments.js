@@ -34,7 +34,9 @@ export class PaymentWatcher {
 
   // findOrder(address, paidId) -> { id, zatoshis } | null, where paidId is the
   // order the memo belongs to, or null.
-  // onUpdate({ order, state, received, orderKey }) runs once per change.
+  // onUpdate({ order, state, received, arrived, orderKey }) runs once per change.
+  // `received` counts towards the price, `arrived` is all confirmed money on the
+  // address, also with a wrong memo: what could be given back.
   constructor({ wallet, findOrder, onUpdate, minConfirmations = 1, now = Date.now }) {
     this.#wallet = wallet;
     this.#findOrder = findOrder;
@@ -97,10 +99,11 @@ export class PaymentWatcher {
     for (const order of touched.values()) {
       const entry = this.#orders.get(order.id);
       const { state, received } = this.#summarise(entry, order);
-      const report = `${state}:${received}`;
+      const arrived = sum([...entry.outputs.values()].filter((output) => this.#isConfirmed(output)));
+      const report = `${state}:${received}:${arrived}`;
       if (entry.reported === report) continue;
       const orderKey = state === 'paid' ? entry.orderKey : undefined;
-      await this.#onUpdate({ order, state, received, orderKey });
+      await this.#onUpdate({ order, state, received, arrived, orderKey });
       // The key and the rest are not needed any more, so they do not stay here.
       if (state === 'paid') this.#orders.set(order.id, { outputs: new Map(), reported: 'paid' });
       else entry.reported = report;
@@ -121,10 +124,14 @@ export class PaymentWatcher {
     }
   }
 
+  #isConfirmed({ confirmations }) {
+    return confirmations >= this.#minConfirmations;
+  }
+
   #summarise({ outputs }, order) {
     const all = [...outputs.values()];
     const ours = all.filter(({ problem }) => !problem);
-    const confirmed = ours.filter(({ confirmations }) => confirmations >= this.#minConfirmations);
+    const confirmed = ours.filter((output) => this.#isConfirmed(output));
     const received = sum(ours);
     if (all.length === 0) return { state: 'waiting', received };
     if (ours.length === 0) {

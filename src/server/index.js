@@ -9,6 +9,7 @@ import { OrderStore } from './orders.js';
 import { OverpayClient } from './overpay.js';
 import { PayerWallet } from './payer-wallet.js';
 import { PriceFeed } from './price.js';
+import { Refunder } from './refunds.js';
 import { readSettings, Treasury } from './treasury.js';
 import { Worker } from './worker.js';
 import { ZecdClient } from './zecd.js';
@@ -56,9 +57,10 @@ const worker = new Worker({
 });
 
 // Only on testnet, and only for our own example contracts.
-function createDemoPayer() {
-  const perDay = Number(env.DEMO_PAYMENTS_PER_DAY ?? 0);
-  if (!(perDay > 0) || network !== 'test') return null;
+const demoPerDay = network === 'test' ? Number(env.DEMO_PAYMENTS_PER_DAY ?? 0) : 0;
+const demoWallet = demoPerDay > 0 ? createDemoWallet() : null;
+
+function createDemoWallet() {
   const payerWallet = new PayerWallet({
     command: env.DEMO_WALLET_COMMAND?.split(' '),
     url: env.DEMO_ZECD_URL ?? 'http://127.0.0.1:18233',
@@ -66,12 +68,26 @@ function createDemoPayer() {
     password: env.ZECD_PASSWORD,
   });
   payerWallet.warmUp();
+  return payerWallet;
+}
+
+function createDemoPayer() {
+  if (!demoWallet) return null;
   const example = (name) => readFileSync(new URL(`../../samples/${name}.txt`, import.meta.url), 'utf8');
   return new DemoPayer({
-    perDay,
-    pay: (payment) => payerWallet.pay(payment),
+    perDay: demoPerDay,
+    pay: (payment) => demoWallet.pay(payment),
     examples: ['rental-ru', 'rental-kk', 'rental-en'].map(example),
   });
+}
+
+// Refunds need a wallet that can spend: the demo wallet, or our own if it can.
+function createRefunder() {
+  const perDay = Number(env.REFUNDS_PER_DAY ?? 20);
+  if (!(perDay > 0) || (!demoWallet && !canSpend)) return null;
+  const { ZECD_URL: url, ZECD_USER: user, ZECD_PASSWORD: password } = env;
+  const sender = demoWallet ?? new PayerWallet({ url, user, password, network });
+  return new Refunder({ store, network, perDay, pay: (payment) => sender.pay(payment) });
 }
 
 // A wallet rebuilt from its viewing key hands out the same first address every
@@ -89,6 +105,7 @@ const app = createApp({
   temporary: env.TEMPORARY === 'yes',
   version: env.RENDER_GIT_COMMIT ?? null,
   demoPayer: createDemoPayer(),
+  refunder: createRefunder(),
   ticketSecret: env.TICKET_SECRET || null,
   onRestore: (id) => worker.rescan(id),
   ordersOnChain: () => worker.ordersOnChain,

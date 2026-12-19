@@ -5,6 +5,7 @@
 //   waiting -> no_memo | wrong_memo | underpaid   (another payment can fix it)
 //   paid -> delayed -> paid ...                   (the AI failed, we retry)
 //   paid -> failed                                (retrying cannot help)
+//   underpaid | no_memo | wrong_memo | failed -> refund   (see refunds.js)
 //
 // While the AI service is down, a paid order is retried for as long as the
 // order is kept. Only answers we had to pay for and could not use are limited.
@@ -31,7 +32,7 @@ const OUTAGES = new Set([
 // Any other refusal is tried again for a few hours and then given up.
 const MAX_REFUSALS = 20;
 const MAX_PAUSE_MS = 10 * 60 * 1000;
-const FINAL = new Set(['done', 'failed']);
+const FINAL = new Set(['done', 'failed', 'refund']);
 const PAID = new Set(['paid', 'delayed', ...FINAL]);
 // Trying again with the same document would fail the same way.
 const PERMANENT = new Set(['bad_language', 'empty_document', 'document_too_long', 'unreadable']);
@@ -90,16 +91,17 @@ export class Worker {
     while (this.#active.size > 0) await Promise.all(this.#active.values());
   }
 
-  #onPayment({ order: { id }, state, received, orderKey }) {
+  #onPayment({ order: { id }, state, received, arrived, orderKey }) {
     const order = this.#store.get(id);
     if (!order || FINAL.has(order.state)) return;
+    const money = { receivedZatoshis: String(received), arrivedZatoshis: String(arrived) };
     if (state !== 'paid') {
       // A stray second payment must not push a paid order back.
-      if (!PAID.has(order.state)) this.#store.update(id, { state, receivedZatoshis: String(received) });
+      if (!PAID.has(order.state)) this.#store.update(id, { state, ...money });
       return;
     }
     if (this.#active.has(id)) return;
-    this.#store.update(id, { state: 'paid', receivedZatoshis: String(received) });
+    this.#store.update(id, { state: 'paid', ...money });
     const work = this.#work(id, orderKey).finally(() => this.#active.delete(id));
     this.#active.set(id, work);
   }

@@ -328,19 +328,54 @@ async function payDemo() {
   renderStatus();
 }
 
+// Amounts with their unit. An order opened with a memo does not know its network.
+const inCoins = (zatoshis) =>
+  `${formatZec(BigInt(zatoshis ?? 0))} ${(order.network ?? info?.network) === 'main' ? 'ZEC' : 'TAZ'}`;
+
+// Money that arrived and did not buy a review can go back.
+function renderRefund() {
+  const { refund, refundableZatoshis = '0' } = status;
+  const possible = Boolean(info?.refunds) && BigInt(refundableZatoshis) > 0n;
+  $('refund').hidden = !possible && !refund;
+  $('refund-form').hidden = !possible;
+  $('refund-help').textContent = t('refundHelp', { back: inCoins(refundableZatoshis) });
+  $('refund-address').placeholder = (order.network ?? info?.network) === 'main' ? 'u1…' : 'utest1…';
+  $('refund-status').hidden = !refund;
+  $('refund-status').textContent = refund
+    ? t(`refund_${refund.status}`, { back: inCoins(refund.zatoshis), txid: refund.txid ?? '' })
+    : '';
+}
+
+async function askRefund() {
+  $('refund-send').disabled = true;
+  try {
+    const password = await deriveErasePassword(fromBase64Url(order.key));
+    const address = $('refund-address').value.trim();
+    status = await api('POST', `/orders/${order.id}/refund`, { password, address });
+    $('refund-address').value = '';
+    showAlert(null);
+    poll();
+  } catch (error) {
+    showAlert({ bad_address: 'refundBadAddress', limit_reached: 'refundLimit' }[error.message] ?? 'errorServer');
+  } finally {
+    $('refund-send').disabled = false;
+  }
+  renderStatus();
+}
+
 function renderStatus() {
   const { state, reason } = status;
-  const amount = (zatoshis) => `${formatZec(BigInt(zatoshis ?? 0))} ${(order.network ?? info?.network) === 'main' ? 'ZEC' : 'TAZ'}`;
   $('status').textContent = t(state === 'offline' ? 'offline' : `state_${state}`, {
     reason,
-    received: amount(status.receivedZatoshis),
-    total: amount(status.zatoshis),
+    received: inCoins(status.receivedZatoshis),
+    total: inCoins(status.zatoshis),
   });
   $('status').dataset.tone = PROBLEMS.has(state) ? 'problem' : state === 'waiting' ? '' : 'good';
   $('payment').hidden = !PAYABLE.has(state) || !order.address;
   // Once the money is on its way, one click must not throw the answer away.
-  $('cancel').hidden = ['seen', 'paid', 'delayed'].includes(state);
+  $('cancel').hidden = ['seen', 'paid', 'delayed'].includes(state) || status.refund?.status === 'sending';
   renderDemo();
+  renderRefund();
 }
 
 // The memo stays in the customer's wallet after the payment, so it opens the
@@ -391,7 +426,8 @@ async function poll() {
     status = { state: restored ? 'waiting' : error.status === 404 ? 'lost' : 'offline' };
   }
   renderStatus();
-  if (!['failed', 'lost'].includes(status.state)) pollTimer = setTimeout(poll, POLL_MS);
+  const over = ['failed', 'lost'].includes(status.state) || (status.state === 'refund' && status.refund.status !== 'sending');
+  if (!over) pollTimer = setTimeout(poll, POLL_MS);
 }
 
 // ---- step 4: the answer ----
@@ -511,6 +547,7 @@ $('to-payment').addEventListener('click', createOrder);
 $('cancel').addEventListener('click', discard);
 $('recover-open').addEventListener('click', recoverOrder);
 $('demo-pay').addEventListener('click', payDemo);
+$('refund-send').addEventListener('click', askRefund);
 $('new-order').addEventListener('click', discard);
 $('print').addEventListener('click', () => print());
 

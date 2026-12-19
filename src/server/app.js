@@ -5,6 +5,7 @@
 //                            with { restore }: an order this server has lost
 //   GET    /api/orders/:id   state, and the encrypted answer when it is done
 //   DELETE /api/orders/:id   { password } -> erase the order now, not after 24 hours
+//   POST   /api/orders/:id/refund { password, address } -> money back, see refunds.js
 //   POST   /api/demo-payment { id, memo } -> we pay for our own example contract
 //
 // The browser never sends the order key here. It sends the order id, which is
@@ -20,6 +21,7 @@ import { LANGUAGES, MAX_DOCUMENT_CHARS } from './analyze.js';
 import { fingerprint } from '../shared/envelope.js';
 import { DemoPayError } from './demo-payer.js';
 import { isOrderId, KEEP_MS } from './orders.js';
+import { RefundError } from './refunds.js';
 
 // The longest contract, at most 3 bytes a character, with 28 bytes of nonce and
 // tag, in base64url.
@@ -136,6 +138,7 @@ export function createApp({
   simulated = false,
   version = null,
   demoPayer = null,
+  refunder = null,
   ordersOnChain = () => 0,
   now = Date.now,
 }) {
@@ -154,6 +157,7 @@ export function createApp({
       // False when the host does not name its visitors, and they share one limit.
       visitorKnown: !visitorHeader || Boolean(request.headers[visitorHeader]),
       demoPayment: demoPayer?.available ?? false,
+      refunds: refunder?.available ?? false,
       tenge,
       zatoshis: String(zatoshis),
       maxDocumentChars: MAX_DOCUMENT_CHARS,
@@ -227,18 +231,45 @@ export function createApp({
   function readOrder(id) {
     const order = store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
-    const { state, answer = null, reason = null, receivedZatoshis = '0', zatoshis } = order;
-    return { state, answer, reason, zatoshis, receivedZatoshis, demo: demoPayer?.progress(id) ?? null };
+    const { state, answer = null, reason = null, receivedZatoshis = '0', zatoshis, refund = null } = order;
+    return {
+      state,
+      answer,
+      reason,
+      zatoshis,
+      receivedZatoshis,
+      refundableZatoshis: String(refunder?.quote(order) ?? 0),
+      refund,
+      demo: demoPayer?.progress(id) ?? null,
+    };
   }
 
   // The id alone is not enough: it is part of addresses that a host may log.
-  async function eraseOrder(request, id) {
-    const { password } = (await readJson(request)) ?? {};
+  async function readOwned(request, id) {
+    const body = (await readJson(request)) ?? {};
+    const { password } = body;
+    const proof = typeof password === 'string' && (await fingerprint(password));
     const order = store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
-    if (typeof password !== 'string' || (await fingerprint(password)) !== order.eraseHash) {
-      throw new HttpError(403, 'wrong_password');
+    if (!proof || proof !== order.eraseHash) throw new HttpError(403, 'wrong_password');
+    return { order, body };
+  }
+
+  async function refundOrder(request, id) {
+    if (!refunder) throw new HttpError(404, 'not_found');
+    const { body } = await readOwned(request, id);
+    try {
+      refunder.start(id, typeof body.address === 'string' ? body.address.trim() : null);
+    } catch (error) {
+      throw error instanceof RefundError ? new HttpError(422, error.code) : error;
     }
+    return readOrder(id);
+  }
+
+  async function eraseOrder(request, id) {
+    const { order } = await readOwned(request, id);
+    // Its record is the only sign that the money is on its way already.
+    if (order.refund?.status === 'sending') throw new HttpError(409, 'refund_in_progress');
     store.remove(id);
     deleted.add(id);
     return { state: 'deleted' };
@@ -254,6 +285,7 @@ export function createApp({
     } catch (error) {
       throw error instanceof DemoPayError ? new HttpError(422, error.code) : error;
     }
+    store.update(id, { demo: true });
     return { demo: 'sending' };
   }
 
@@ -261,6 +293,8 @@ export function createApp({
     if (path === '/api/info' && request.method === 'GET') return [200, await info(request)];
     if (path === '/api/orders' && request.method === 'POST') return [201, await createOrder(request)];
     if (path === '/api/demo-payment' && request.method === 'POST') return [202, await payDemo(request)];
+    const refundId = /^\/api\/orders\/([^/]+)\/refund$/.exec(path)?.[1];
+    if (refundId && request.method === 'POST') return [202, await refundOrder(request, refundId)];
     const id = /^\/api\/orders\/([^/]+)$/.exec(path)?.[1];
     if (id && request.method === 'GET') return [200, readOrder(id)];
     if (id && request.method === 'DELETE') return [200, await eraseOrder(request, id)];

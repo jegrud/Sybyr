@@ -15,6 +15,7 @@ import { createInterface } from 'node:readline';
 import { createApp } from '../src/server/app.js';
 import { folders } from '../src/server/folders.js';
 import { OrderStore } from '../src/server/orders.js';
+import { Refunder } from '../src/server/refunds.js';
 import { Worker } from '../src/server/worker.js';
 import { parsePaymentUri } from '../src/shared/zip321.js';
 
@@ -63,7 +64,17 @@ const price = {
   quote: async () => ({ tenge: 500, zatoshis: 157_000n, tengePerZec: 319_000, usdPerZec: 686 }),
 };
 
-createApp({ store, wallet, price, network: 'test', simulated: true, folders }).listen(PORT, '127.0.0.1', () => {
+const refunder = new Refunder({
+  store,
+  network: 'test',
+  perDay: 100,
+  pay: async () => {
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    return 'SIMULATED';
+  },
+});
+
+createApp({ store, refunder, wallet, price, network: 'test', simulated: true, folders }).listen(PORT, '127.0.0.1', () => {
   console.log(`SIMULATED wallet and AI. The page is at http://localhost:${PORT}`);
   console.log('To pay, paste a payment link here and press Enter.');
 });

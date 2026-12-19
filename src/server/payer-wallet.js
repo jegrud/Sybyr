@@ -1,4 +1,5 @@
-// The small testnet wallet behind the demo payment.
+// The wallet that sends: demo payments for our example, and refunds. On the
+// public demo it is a small testnet wallet, apart from the one that earns.
 //
 // A wallet that can spend needs about 370 MB once it has made a proof, more
 // than half of a free host. So it runs only while it is needed: started for a
@@ -15,13 +16,16 @@ const START_MS = 90_000;
 const SEND_MS = 180_000;
 // Stays up for this long after a payment, in case another one follows.
 const REST_MS = 60_000;
+// Not enough money, or refused by the network. After any other failure the
+// payment may still have gone out, for example if the answer got lost.
+const NOT_SENT = new Set([-6, -26]);
 
 async function until(check, limitMs, what) {
   for (const end = Date.now() + limitMs; Date.now() < end; await sleep(500)) {
     const value = await check().catch(() => null);
     if (value) return value;
   }
-  throw Object.assign(new Error(`The demo wallet took too long: ${what}`), { code: 'demo_wallet_slow' });
+  throw Object.assign(new Error(`The wallet took too long: ${what}`), { code: 'demo_wallet_slow' });
 }
 
 export class PayerWallet {
@@ -31,11 +35,14 @@ export class PayerWallet {
   #users = 0;
   #restTimer = null;
   #restMs;
+  #network;
+  #queue = Promise.resolve();
 
   // `command` starts the wallet in the foreground, e.g. ['scripts/wallet.sh', 'run', 'customer'].
   // Without a command the wallet is expected to run already.
-  constructor({ command = null, url, user, password, restMs = REST_MS }) {
+  constructor({ command = null, url, user, password, network = 'test', restMs = REST_MS }) {
     this.#command = command;
+    this.#network = network;
     this.#restMs = restMs;
     this.#client = new ZecdClient({ url, user, password });
   }
@@ -62,7 +69,9 @@ export class PayerWallet {
     this.#users += 1;
     try {
       await this.#start();
-      await until(() => this.#client.isSynced(), START_MS, 'start');
+      await until(() => this.#client.isSynced(), START_MS, 'start').catch((error) => {
+        throw Object.assign(error, { notSent: true });
+      });
       return await work();
     } finally {
       this.#users -= 1;
@@ -78,26 +87,36 @@ export class PayerWallet {
     await this.#use(() => {}).catch(() => {});
   }
 
-  // Resolves to the transaction id.
-  async pay({ address, zatoshis, memo }) {
-    return this.#use(async () => {
-      if ((await this.#client.status()).network !== 'test') throw new Error('The demo wallet must be on testnet');
-      const recipient = {
-        address,
-        amount: Number(formatZec(zatoshis)),
-        memo: Buffer.from(memo).toString('hex'),
-      };
-      const operation = await this.#client.call('z_sendmany', 'ANY_ORCHARD', [recipient], 1, null, 'FullPrivacy');
-      const finished = async () => {
-        const [status] = await this.#client.call('z_getoperationstatus', [operation]);
-        return ['success', 'failed'].includes(status?.status) && status;
-      };
-      const { status, error, result } = await until(finished, SEND_MS, 'sending');
-      if (status === 'failed') {
-        const code = error?.code === -6 ? 'demo_wallet_empty' : 'demo_failed';
-        throw Object.assign(new Error('The demo payment failed'), { code });
-      }
-      return result.txid;
+  // Resolves to the transaction id. One payment at a time, because all of them
+  // spend the same coins. `notSent` on an error: nothing left the wallet.
+  pay(payment) {
+    const sent = this.#queue.then(() => this.#use(() => this.#send(payment)));
+    this.#queue = sent.catch(() => {});
+    return sent;
+  }
+
+  async #send({ address, zatoshis, memo }) {
+    if ((await this.#client.status()).network !== this.#network) {
+      throw Object.assign(new Error('The wallet is on another network'), { code: 'wrong_network', notSent: true });
+    }
+    const recipient = {
+      address,
+      amount: Number(formatZec(zatoshis)),
+      memo: Buffer.from(memo).toString('hex'),
+    };
+    const operation = await this.#client.call('z_sendmany', 'ANY_ORCHARD', [recipient], 1, null, 'FullPrivacy').catch((failure) => {
+      // The wallet answered with a refusal, so it did not even start.
+      throw Object.assign(failure, { notSent: failure.code !== null && failure.name === 'ZecdError' });
     });
+    const finished = async () => {
+      const [status] = await this.#client.call('z_getoperationstatus', [operation]);
+      return ['success', 'failed'].includes(status?.status) && status;
+    };
+    const { status, error, result } = await until(finished, SEND_MS, 'sending');
+    if (status === 'failed') {
+      const code = error?.code === -6 ? 'demo_wallet_empty' : 'demo_failed';
+      throw Object.assign(new Error('The payment failed'), { code, notSent: NOT_SENT.has(error?.code) });
+    }
+    return result.txid;
   }
 }

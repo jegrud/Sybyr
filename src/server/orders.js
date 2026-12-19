@@ -16,7 +16,7 @@ export const KEEP_MS = 24 * HOUR_MS;
 // Someone sent money and has no answer yet, so the order must outlive an outage
 // and a payment that takes long to confirm.
 export const KEEP_PAID_MS = 7 * KEEP_MS;
-const WITH_MONEY = new Set(['seen', 'underpaid', 'paid', 'delayed']);
+const WITH_MONEY = new Set(['seen', 'underpaid', 'no_memo', 'wrong_memo', 'paid', 'delayed', 'failed', 'refund']);
 
 export const isOrderId = (value) => typeof value === 'string' && ORDER_ID.test(value);
 
@@ -62,6 +62,10 @@ export class OrderStore {
 
   get size() {
     return this.#orders.size;
+  }
+
+  orders() {
+    return [...this.#orders.values()];
   }
 
   get(id) {
