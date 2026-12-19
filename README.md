@@ -95,6 +95,8 @@ Encryption does not protect the text from our server after the payment, because 
 
 An order counts as paid when outputs that land on the address of that order, with a memo key that derives to that same order id, reach the price together, each with one confirmation. Somebody who sent too little is shown a new code for the rest. Money with a foreign key or on another address never counts. The code is in [`src/server/payments.js`](src/server/payments.js).
 
+**Money can go back.** If too little arrived, if the memo was missing or wrong, or if the AI could not review the contract, the customer pastes a shielded address and gets back what arrived, less the network fee. The server does not know who paid, so a password made from the order key shows whose order it is. A refund is never repeated on its own: if the server cannot tell whether it went out, it says so. The code is in [`src/server/refunds.js`](src/server/refunds.js).
+
 **The chain is our backup.** A cheap host may wipe its disk at any time. The wallet then rebuilds itself from the viewing key, and the customer's open tab brings back the encrypted order with a ticket the server signed earlier, which fixes the address, the price and the document. The server finds the payment on the chain again and finishes the job. We tested it by deleting the server between two partial payments of one order, see [the live payments](#6-testing).
 
 ### Who can see what
@@ -176,7 +178,7 @@ docker compose exec app npm run pay -- "zcash:utest1..."    # pays the link from
 
 ### A public demo on one server
 
-[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet. That wallet runs for a minute when the server starts and during a payment, works through one payment at a time, and has a daily limit, which starts over when the server restarts. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
+[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet and sends refunds. That wallet runs for a minute when the server starts and during a payment, works through one payment at a time, and has a daily limit, which starts over when the server restarts. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
 
 ### The real thing, without Docker
 
@@ -194,7 +196,7 @@ npm run pay                                         # shows an address for the f
 npm run pay -- "zcash:utest1...?amount=...&memo=..."  # pays the link from the page
 ```
 
-Optional settings in `.env`: `PRICE_KZT` (default 500), `MIN_CONFIRMATIONS` (1), `PORT` (3000), `HOST` (127.0.0.1), `DATA_DIR` (data), and the `TOPUP` group described in `.env.example`. Behind a proxy, `VISITOR_HEADER` names the header in which it reports the visitor's address; on a host without a lasting disk, `TICKET_SECRET` lets pages bring lost orders back. [`scripts/start-hosted.sh`](scripts/start-hosted.sh) sets both.
+Optional settings in `.env`: `PRICE_KZT` (default 500), `REFUNDS_PER_DAY` (20), `MIN_CONFIRMATIONS` (1), `PORT` (3000), `HOST` (127.0.0.1), `DATA_DIR` (data), and the `TOPUP` group described in `.env.example`. Behind a proxy, `VISITOR_HEADER` names the header in which it reports the visitor's address; on a host without a lasting disk, `TICKET_SECRET` lets pages bring lost orders back. [`scripts/start-hosted.sh`](scripts/start-hosted.sh) sets both.
 
 ## 6. Testing
 
@@ -210,6 +212,7 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 - an order the server has lost comes back with its signed ticket, and a changed price, address or document is refused;
 - neither the key nor readable text is ever in the order files on the server. The memo itself, with the key in it, stays in the server's wallet database, as in any wallet;
 - a crash after payment loses no order, and an AI call that did not finish in time is asked for again, not bought again;
+- a refund goes out once, only to a shielded address, only for the holder of the key, and never for an order we paid for ourselves, also after a crash or a double click;
 - an order can be erased only with a password made from its key, the order id is not enough;
 - one visitor cannot flood the server, also not with a forged address;
 - a paid order outlives an outage of the AI service: it is retried for up to 7 days, and the customer is told not to pay again;
@@ -256,6 +259,7 @@ We did this on testnet on December 19, 2026:
 | Our own zecd test wallet, to the public site on Render | `ad4c77e7b5b39b05d271a56973d3b00e624076b41552554fa317775655b00e4e` |
 | Our own zecd test wallet, to the server running in Docker | `a89f7f74868d581c6e801b7b4482e45a804259ecbcbdbc352bd4c266f82de821` |
 | Our own zecd test wallet, one order paid in two parts, with the server wiped in between | `604d2bdfb5be43b28a26ed483ac97431f9eed872342f56f85fde21495c279bb9` and `67ce79af3d7aac817a765e34bfd4cdcbddb581cb441a883099bc03a4c31a76fd` |
+| A refund, sent back by the server in 25 seconds after 0.001 TAZ arrived for an order of 0.00162 TAZ | `baa7ba9fb1c860ceef273d7e7b8fc8fb3ffbaf34e9ca446c8d83116029196e96` |
 | Our own zecd test wallet, received by the server with the wallet that cannot spend | `bf851dd94c461ca3889e28ef223248f6dc2b0adc621d30b3b3d61251d4643155` |
 
 In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one link* on the page. Address, amount and memo fill themselves in. With Zingo, the payment was confirmed 56 seconds after the server first saw it, and the review was ready 14 seconds later.
@@ -281,7 +285,7 @@ Code that spends money on its own should rather do too little than too much:
 **Incomplete**
 
 - Files: .pdf with a text layer, .docx and plain text. Scans and photos are recognised as such, but not read.
-- No automatic refunds. If three runs of two answers each cannot be used, the order fails and the money is not returned. Money sent without the memo, or with a wrong one, cannot be matched to an order and is not returned either.
+- Refunds have to be asked for, less the network fee, and they need a wallet that can spend: the public demo sends them from its small test wallet, and with Docker's default setup, whose wallet only watches, they are off. Money that arrives after a refund was asked for, or on an address whose order is gone, is not returned.
 - Checked in Chromium browsers only. The Kazakh texts were written by one AI and corrected by another, and not yet reviewed by a native speaker.
 - Docker was checked on x86-64 only. The wallet program also has an ARM64 build, which the image would use.
 - It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
