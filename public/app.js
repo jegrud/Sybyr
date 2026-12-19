@@ -25,6 +25,9 @@ import { buildPaymentUri, formatZec } from './shared/zip321.js';
 const POLL_MS = 2_000;
 // Blocks come every 25 seconds on average, but now and then not for minutes.
 const SLOW_MS = 90_000;
+// A server that was asleep reads the chain first and cannot take an order yet.
+const SILENT_MS = 4_000;
+const WAKING_MS = 3 * 60_000;
 // Not ours: anybody can look up there how little of a payment is public.
 const EXPLORER = 'https://testnet.zcashexplorer.app/transactions/';
 const MIN_CHARS = 80;
@@ -68,6 +71,7 @@ function element(tag, properties = {}, ...children) {
 
 function showAlert(key, values) {
   $('alert').hidden = !key;
+  $('alert').classList.toggle('calm', key === 'waking');
   $('alert').textContent = key ? t(key, values) : '';
   if (key) $('alert').scrollIntoView({ block: 'center' });
 }
@@ -216,6 +220,25 @@ async function readFile(file) {
 
 // ---- step 3: the payment ----
 
+// Places the order, however long the server needs to wake up, and says so.
+async function placeOrder(sent) {
+  const explain = setTimeout(() => showAlert('waking'), SILENT_MS);
+  try {
+    for (const end = Date.now() + WAKING_MS; ; await new Promise((resolve) => setTimeout(resolve, 3_000))) {
+      try {
+        return await api('POST', '/orders', sent);
+      } catch (error) {
+        // No status: no connection, or the host's own page instead of our answer.
+        const waking = error.status === undefined || error.message === 'unavailable';
+        if (!waking || Date.now() > end) throw error;
+        showAlert('waking');
+      }
+    }
+  } finally {
+    clearTimeout(explain);
+  }
+}
+
 async function createOrder() {
   $('to-payment').disabled = true;
   try {
@@ -227,7 +250,7 @@ async function createOrder() {
       language,
       eraseHash: await fingerprint(await deriveErasePassword(key)),
     };
-    const created = await api('POST', '/orders', sent);
+    const created = await placeOrder(sent);
     // Our own example with the automatic hiding, so nothing in it is the visitor's.
     const isExample = redacted.text === exampleText;
     order = { id, key: toBase64Url(key), entries: redacted.entries, sent, isExample, ...created };
