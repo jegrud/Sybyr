@@ -7,4 +7,5 @@ export const folders = {
   '/shared/': folder('src/shared'),
   '/samples/': folder('samples'),
   '/vendor/': folder('node_modules/qrcode-generator/dist'),
+  '/vendor/pdfjs/': folder('node_modules/pdfjs-dist/build'),
 };
