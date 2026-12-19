@@ -22,8 +22,8 @@ No branch, only a report in the pull request of part A.
 
 **Branch:** `kazakh-example`
 
-- "Use the example" always loads a Russian contract. Add `samples/rental-kk.txt`, an invented rental contract in Kazakh with the same 7 traps as `samples/rental-ru.txt`, and load it when the page is in Kazakh.
-- You may change `samples/`, `test/`, and in `public/app.js` only the handler of `use-example`.
+- Add `samples/rental-kk.txt`, an invented rental contract in Kazakh with the same 7 traps as `samples/rental-ru.txt`. The coordinator connects it to "Use the example", so do not change `public/app.js`.
+- You may change `samples/`, `test/` and the `kk` texts in `public/i18n.js`.
 - A person who speaks Kazakh well reads the new contract and all `kk` texts in `public/i18n.js` and corrects them. Say in the pull request who checked what, and what nobody checked.
 
 ## Part D: two leftovers in hiding

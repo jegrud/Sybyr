@@ -34,6 +34,7 @@
 3. You scan the QR code and pay. The memo of the payment holds the key.
 4. The server sees the payment, takes the key from the memo, opens the document in memory and asks an AI model through Overpay for the dangerous clauses.
 5. The answer is encrypted with your key. Your browser decrypts it and puts your hidden data back in place. The stored document is erased at once.
+6. Closed the tab? The memo is still in the history of your wallet. Paste it into the page, and the review opens again. The payment is also the receipt and the spare key.
 
 Each finding quotes the contract, says what it can cost you, and suggests a better wording. **A finding whose quote is not really in the contract is thrown away**, so the AI cannot scare you with a clause that does not exist.
 
@@ -217,7 +218,7 @@ Code that spends money on its own should rather do too little than too much:
 - Whoever runs the server could change the page code to leak keys. This is true of every web app that encrypts in the browser.
 - The memos stay in the merchant wallet, so its owner keeps the keys of past orders. They open nothing once the document and the answer are erased, but a copy of the disk made earlier could be opened.
 - Overpay keeps the orders placed with it, and its documentation says that long answers may be stored behind a link that needs no sign-in.
-- The key lives in one browser tab. Closing it after paying loses the answer.
+- The hidden data lives in one browser tab. After closing it, the review can still be opened for a day with the memo from the wallet history, but with labels in place of the hidden data.
 - One confirmation is accepted, which is reasonable for this price but not for large sums.
 - Timing can be correlated: a light server operator sees when our wallet fetches a transaction.
 - zecd 0.11.0-rc1 is a release candidate. It is the first version that can send since network upgrade NU8.

@@ -41,6 +41,15 @@
           <button type="button" id="use-example" data-i18n="useExample"></button>
           <input type="file" id="file" accept=".pdf,.docx,.txt" hidden>
         </div>
+        <details id="recover">
+          <summary data-i18n="recover"></summary>
+          <p data-i18n="recoverHelp"></p>
+          <div class="recover-row">
+            <input type="text" id="recover-memo" placeholder="SYBYR1 …" spellcheck="false"
+              autocomplete="off" data-i18n-label="memo">
+            <button type="button" id="recover-open" data-i18n="recoverOpen"></button>
+          </div>
+        </details>
       </section>
 
       <section id="step-review" hidden>
@@ -78,6 +87,7 @@
       <section id="step-result" hidden>
         <h2 data-i18n="step4" tabindex="-1"></h2>
         <div id="report"></div>
+        <p class="note" id="recovered-note" data-i18n="recoveredNote" hidden></p>
         <p class="note" data-i18n="disclaimer"></p>
         <div class="actions">
           <button type="button" class="primary" id="print" data-i18n="print"></button>

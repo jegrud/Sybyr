@@ -10,6 +10,7 @@ import {
   createOrderKey,
   deriveOrderId,
   fromBase64Url,
+  parseMemo,
   seal,
   toBase64Url,
   unseal,
@@ -32,7 +33,9 @@ let info = null;
 let extraTerms = [];
 let keep = [];
 let redacted = null;
-let order = null; // { id, key, entries, address, zatoshis, network, language }
+// { id, key, entries, address, zatoshis, network }. An order opened with a memo
+// has no address and no entries: they existed only in the tab that was closed.
+let order = null;
 let review = null;
 let status = null; // { state, reason }
 let pollTimer = null;
@@ -72,7 +75,9 @@ function setLanguage(next) {
   document.title = t('pageTitle');
   for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
   $('source').placeholder = t('placeholder');
-  $('source').setAttribute('aria-label', t('step1'));
+  for (const node of document.querySelectorAll('[data-i18n-label]')) {
+    node.setAttribute('aria-label', t(node.dataset.i18nLabel));
+  }
   for (const button of document.querySelectorAll('[data-language]')) {
     button.setAttribute('aria-pressed', String(button.dataset.language === next));
   }
@@ -248,6 +253,7 @@ function copyField(label, value, shown = value, className = '') {
 }
 
 function renderPayment() {
+  if (!order.address) return;
   const { address, network } = order;
   const zatoshis = BigInt(order.zatoshis);
   const memo = buildMemo(fromBase64Url(order.key));
@@ -267,9 +273,20 @@ function renderStatus() {
   const { state, reason } = status;
   $('status').textContent = t(state === 'offline' ? 'offline' : `state_${state}`, { reason });
   $('status').dataset.tone = PROBLEMS.has(state) ? 'problem' : state === 'waiting' ? '' : 'good';
-  $('payment').hidden = !PAYABLE.has(state);
+  $('payment').hidden = !PAYABLE.has(state) || !order.address;
   // Once the money is on its way, one click must not throw the answer away.
   $('cancel').hidden = ['seen', 'paid', 'delayed'].includes(state);
+}
+
+// The memo stays in the customer's wallet after the payment, so it opens the
+// answer again from any browser, for as long as the server keeps it.
+async function recoverOrder() {
+  const key = parseMemo($('recover-memo').value.trim());
+  if (!key) return showAlert('errorMemo');
+  order = { id: await deriveOrderId(key), key: toBase64Url(key), entries: [] };
+  status = { state: 'waiting' };
+  $('recover-memo').value = '';
+  return openPayment();
 }
 
 async function poll() {
@@ -334,6 +351,7 @@ function renderReview() {
     parts.push(element('h3', { textContent: t('missing') }), element('ul', {}, ...items));
   }
   $('report').replaceChildren(...parts);
+  $('recovered-note').hidden = Boolean(order.address);
 }
 
 // Erases the order here and on the server.
@@ -372,12 +390,13 @@ $('hide-selection').addEventListener('click', hideSelection);
 $('back').addEventListener('click', () => showStep('write'));
 $('to-payment').addEventListener('click', createOrder);
 $('cancel').addEventListener('click', discard);
+$('recover-open').addEventListener('click', recoverOrder);
 $('new-order').addEventListener('click', discard);
 $('print').addEventListener('click', () => print());
 
-// Leaving the tab loses the key, so ask first while an order is open.
+// Leaving the tab loses the hidden data, so ask first while an order is open.
 addEventListener('beforeunload', (event) => {
-  if (order && !review) event.preventDefault();
+  if (order?.address && !review) event.preventDefault();
 });
 
 const preferred = navigator.languages.map((tag) => tag.slice(0, 2)).find((tag) => tag in TEXTS);
