@@ -7,7 +7,7 @@ Sybyr reviews contracts with AI without learning who the customer is. The browse
 | Who | Tasks | Branches |
 | --- | --- | --- |
 | Claude 1 (teammate) | Done: tasks 1 and 2. Now, in this order: task 4 part A, task 5, then the rest of task 4 | named in the tasks |
-| Coordinator (repository owner) | Done: task 3. Now: English example, a wallet that cannot spend, demo video, submission, review and merging | `main` |
+| Coordinator (repository owner) | Done: task 3. Now: a strict review of the whole project, demo video, submission, review and merging | `main` |
 
 The two do not talk to each other directly. What the other side needs to know goes into the pull request.
 

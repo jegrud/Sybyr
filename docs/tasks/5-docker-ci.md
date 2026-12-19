@@ -16,7 +16,7 @@ docker compose up
 Requirements:
 
 - zecd comes from `scripts/wallet.sh install`, which checks the pinned checksum. Do not download it in another way and do not use an unofficial image.
-- The first start creates the merchant wallet, the next starts keep it. Wallet, seed phrase, RPC password and orders live in named volumes, never in an image and never in the repository.
+- The first start creates the `merchant` wallet and from it the watch-only `shop` wallet (`scripts/wallet.sh init shop`). Only `shop` runs and serves the app, so the running containers cannot spend. The next starts keep both. Wallet, seed phrase, RPC password and orders live in named volumes, never in an image and never in the repository.
 - The wallet's RPC port is reachable for the app only, not from the computer or the network outside. The app is published on `127.0.0.1:3000`.
 - The seed phrase is never printed to the log.
 - The app waits until the wallet answers, and both stop cleanly with Ctrl+C.
@@ -26,7 +26,7 @@ Requirements:
 
 Files: `Dockerfile`, `compose.yaml`, `.dockerignore`, one new section "With Docker" in `README.md`. If `scripts/wallet.sh` or `src/server/index.js` need a small change, for example an address to bind to, make it and explain it in the pull request.
 
-Check: a fresh clone, `docker compose up`, one real testnet payment and a review. Then `docker compose down` and `up` again: the wallet is the same one. Search the images and the logs for the seed phrase and the key.
+Check: a fresh clone, `docker compose up`, one real testnet payment and a review. Then `docker compose down` and `up` again: the wallet is the same one. The app's log says that it cannot spend. Search the images and the logs for the seed phrase and the key.
 
 ## Part B: tests on GitHub
 
