@@ -8,10 +8,22 @@
 | --- | --- | --- |
 | ![Personal data covered by black bars](docs/images/hide.jpg) | ![QR code with the key in the memo](docs/images/pay.jpg) | ![Dangerous clauses with suggested changes](docs/images/review.jpg) |
 
+## Try it in two minutes, nothing to install
+
+**Live on Zcash testnet: https://sybyr.onrender.com.** The wallet, the payment and the AI are real, the coins are free. The free host falls asleep when nobody visits, so the first page may take a minute.
+
+1. Press *Use the example*, then *Hide personal data*. The black bars are applied in your browser.
+2. Press *Encrypt and pay*. From here on the server holds only ciphertext.
+3. Pay with a testnet wallet that supports memos, such as [Zingo PC](https://github.com/zingolabs/zingo-pc): *Wallet → Pay URI*, and paste *Everything in one link*. Free coins: [fauzec.com](https://fauzec.com) or [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev).
+4. The review appears about a minute later. Close the tab, open the site in another browser, and paste the memo from your wallet under *Already paid?*: the wallet is the key.
+
+No testnet wallet at hand? Steps 1 and 2 work without one, the pictures above show the rest, and [`npm run dev`](#quick-look-simulated) simulates the payment on your computer. `/api/info` on the live site names the commit it runs.
+
 - **Category:** Payments, Finance & Commerce
 - **Challenge:** Overpay, "Open for Business"
 - **Network:** Zcash testnet, with real testnet payments
 - **License:** [MIT](LICENSE)
+- **Live site:** https://sybyr.onrender.com
 - **Demo video:** _link will be added before submission_
 
 ## 1. Team
@@ -153,7 +165,7 @@ docker compose exec app npm run pay -- "zcash:utest1..."    # pays the link from
 
 ### A public demo on one server
 
-[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never a seed phrase. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, finished reviews are lost, and the page warns about it. In our test with 512 MB of memory and a fifth of a processor core it used 80 MB, and a real order took 67 seconds from start to review.
+[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never a seed phrase. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, finished reviews are lost, and the page warns about it. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. It needs about 80 MB of memory.
 
 ### The real thing, without Docker
 
@@ -225,6 +237,7 @@ We did this on testnet on December 19, 2026:
 | Paid from | Transaction |
 | --- | --- |
 | [Zingo PC](https://github.com/zingolabs/zingo-pc) 3.1.1, an ordinary wallet, over its Nym mixnet route | `d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6` |
+| Our own zecd test wallet, to the public site on Render | `ad4c77e7b5b39b05d271a56973d3b00e624076b41552554fa317775655b00e4e` |
 | Our own zecd test wallet, to the server running in Docker | `a89f7f74868d581c6e801b7b4482e45a804259ecbcbdbc352bd4c266f82de821` |
 | Our own zecd test wallet, received by the server with the wallet that cannot spend | `bf851dd94c461ca3889e28ef223248f6dc2b0adc621d30b3b3d61251d4643155` |
 
