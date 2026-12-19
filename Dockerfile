@@ -14,6 +14,11 @@ COPY scripts/wallet.sh /tmp/wallet.sh
 RUN ZECD=/opt/zecd/zecd bash /tmp/wallet.sh install
 
 FROM base
+# zecd checks the certificate of the light server against the system's list,
+# which the slim image does not have.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Optional packages are only for rendering PDFs in Node, which the server never does.
