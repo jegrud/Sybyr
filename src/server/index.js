@@ -60,6 +60,7 @@ const app = createApp({
   treasury,
   trustProxy: env.TRUST_PROXY === 'yes',
   temporary: env.TEMPORARY === 'yes',
+  version: env.RENDER_GIT_COMMIT ?? null,
 });
 app.listen(PORT, HOST, () => {
   const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;

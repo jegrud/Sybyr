@@ -93,6 +93,7 @@ function createLimiter(now) {
 
 // `trustProxy`: the site is behind a host's proxy that names the visitor.
 // `temporary`: the host may wipe orders at any time, and the page says so.
+// `version`: the commit that is running, where the host tells it.
 export function createApp({
   store,
   wallet,
@@ -102,6 +103,7 @@ export function createApp({
   treasury,
   trustProxy = false,
   temporary = false,
+  version = null,
   now = Date.now,
 }) {
   const files = loadFiles(folders);
@@ -114,6 +116,7 @@ export function createApp({
     return {
       network,
       temporary,
+      version,
       tenge,
       zatoshis: String(zatoshis),
       maxDocumentChars: MAX_DOCUMENT_CHARS,
