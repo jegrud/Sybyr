@@ -1,0 +1,111 @@
+# The real Sybyr on Zcash testnet with one command. See "With Docker" in README.md.
+#
+#   cp .env.example .env     put in OVERPAY_TOKEN, nothing else
+#   docker compose up        the site is at http://127.0.0.1:3000
+#
+# Only the watch-only `shop` wallet runs: the merchant's seed phrase stays in the
+# `merchant` volume, which no running container mounts. The app shares the
+# network of the wallet container and reaches its RPC on 127.0.0.1, so the RPC
+# port is open to nobody else, neither the computer nor the network.
+
+name: sybyr
+
+x-sybyr: &sybyr
+  build: .
+  image: sybyr:local
+  # A small init process passes Ctrl+C on and reaps children.
+  init: true
+
+services:
+  # Runs once on every start and leaves existing wallets unchanged.
+  setup:
+    <<: *sybyr
+    command: ["sh", "-c", "scripts/wallet.sh init merchant && scripts/wallet.sh init shop"]
+    volumes:
+      - merchant:/sybyr/wallets
+      - shop:/sybyr/wallets/shop
+
+  wallet:
+    <<: *sybyr
+    command: ["scripts/wallet.sh", "run", "shop"]
+    restart: unless-stopped
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    volumes:
+      - rpc:/sybyr/wallets
+      - shop:/sybyr/wallets/shop
+    # The app's port: the app runs in this container's network.
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - --input-type=module
+        - -e
+        - |
+          import { readFileSync } from 'node:fs';
+          import { ZecdClient } from '/app/src/server/zecd.js';
+          const password = readFileSync('/sybyr/wallets/rpc-password', 'utf8').trim();
+          await new ZecdClient({ url: 'http://127.0.0.1:18234', user: 'sybyr', password }).status();
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 10s
+
+  app:
+    <<: *sybyr
+    network_mode: service:wallet
+    restart: unless-stopped
+    depends_on:
+      wallet:
+        condition: service_healthy
+    environment:
+      # Only these come from .env. TOPUP stays off: shop cannot spend.
+      OVERPAY_TOKEN: ${OVERPAY_TOKEN:-}
+      PRICE_KZT: ${PRICE_KZT:-500}
+      MIN_CONFIRMATIONS: ${MIN_CONFIRMATIONS:-1}
+      ZECD_URL: http://127.0.0.1:18234
+      ZECD_USER: sybyr
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATA_DIR: /data
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$OVERPAY_TOKEN" ]; then
+          echo "OVERPAY_TOKEN is empty. Copy .env.example to .env, put your Overpay key after OVERPAY_TOKEN= and run docker compose up again." >&2
+          exit 78
+        fi
+        printf 'ZECD_PASSWORD=%s\n' "$$(cat /sybyr/wallets/rpc-password)" > /run/sybyr/env
+        exec node --env-file=.env src/server/index.js
+    volumes:
+      - rpc:/sybyr/wallets:ro
+      - orders:/data
+    # The RPC password is written here, in memory only.
+    tmpfs:
+      - /run/sybyr:uid=1000,gid=1000,mode=0700
+
+  # Test customer wallet for `docker compose exec app npm run pay`, started
+  # only with `docker compose --profile customer up`.
+  customer:
+    <<: *sybyr
+    profiles: [customer]
+    network_mode: service:wallet
+    restart: unless-stopped
+    depends_on:
+      wallet:
+        condition: service_healthy
+    command: ["sh", "-c", "scripts/wallet.sh init customer && exec scripts/wallet.sh run customer"]
+    volumes:
+      - rpc:/sybyr/wallets
+      - customer:/sybyr/wallets/customer
+
+volumes:
+  merchant:
+  shop:
+  rpc:
+  orders:
+  customer:
