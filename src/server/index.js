@@ -2,6 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 
+import { AddressBook } from './addresses.js';
 import { createApp } from './app.js';
 import { DemoPayer } from './demo-payer.js';
 import { folders } from './folders.js';
@@ -118,21 +119,15 @@ function createRefunder() {
   });
 }
 
-// A wallet rebuilt from its viewing key hands out the same first address every
-// time. Nobody gets it, or two customers would share one.
-let firstAddress = null;
-async function newAddress() {
-  firstAddress ??= wallet.newAddress();
-  await firstAddress.catch((error) => {
-    firstAddress = null;
-    throw error;
-  });
-  return wallet.newAddress();
-}
+const addresses = new AddressBook({
+  wallet,
+  network,
+  prepared: env.ADDRESS_FILE ? readFileSync(env.ADDRESS_FILE, 'utf8').split('\n') : [],
+});
 
 const app = createApp({
   store,
-  wallet: { newAddress },
+  wallet: addresses,
   network,
   price,
   folders,

@@ -18,6 +18,10 @@ done
 cd "$(dirname "$0")/.."
 scripts/wallet.sh init shop
 unset SYBYR_UFVK
+# A wallet that has just started reads the chain and gives out no addresses for a
+# minute. Customers get these meanwhile, so nobody waits for it.
+export ADDRESS_FILE=$SYBYR_HOME/addresses.txt
+scripts/wallet.sh addresses shop > "$ADDRESS_FILE" || echo "No addresses in advance, the wallet will make them" >&2
 if [ -n "${DEMO_SEED:-}" ]; then
   SYBYR_SEED=$DEMO_SEED scripts/wallet.sh init customer
   export DEMO_PAYMENTS_PER_DAY=${DEMO_PAYMENTS_PER_DAY:-40}

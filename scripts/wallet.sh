@@ -7,6 +7,7 @@
 #   scripts/wallet.sh init shop       a copy of the merchant wallet that can see
 #                                     payments and read memos, but not spend
 #   scripts/wallet.sh run  shop       start it, RPC on 127.0.0.1:18234
+#   scripts/wallet.sh addresses shop  1000 fresh addresses, without a running wallet
 #   scripts/wallet.sh init customer   optional second wallet, to pay in tests
 #   scripts/wallet.sh run  customer   start it, RPC on 127.0.0.1:18233
 #
@@ -26,7 +27,7 @@ ZECD=${ZECD:-$SYBYR_HOME/bin/zecd}
 ACTION=${1:-}
 WALLET=${2:-}
 
-usage() { echo "usage: $0 install | init|run merchant|shop|customer" >&2; exit 2; }
+usage() { echo "usage: $0 install | init|run|addresses merchant|shop|customer" >&2; exit 2; }
 
 install_zecd() {
   local version=0.11.0-rc1 arch sum name work
@@ -110,6 +111,11 @@ case "$ACTION" in
     ZECD_RPC_PASSWORD=$(cat "$PASSWORD_FILE")
     export ZECD_RPC_PASSWORD
     exec "$ZECD" "${COMMON[@]}" --rpcuser sybyr --rpcbind 127.0.0.1 --rpcport "$PORT"
+    ;;
+  addresses)
+    # Numbered from the time of day on, far above the numbers the running wallet
+    # gives out, so no address is ever made twice.
+    "$ZECD" "${COMMON[@]}" derive-address --index "$(date +%s)000" --count 1000 2>/dev/null | grep -E '^utest1[a-z0-9]+$'
     ;;
   *) usage ;;
 esac
