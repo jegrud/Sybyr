@@ -23,6 +23,8 @@ import { redact, restore } from './shared/redact.js';
 import { buildPaymentUri, formatZec } from './shared/zip321.js';
 
 const POLL_MS = 2_000;
+// Blocks come every 25 seconds on average, but now and then not for minutes.
+const SLOW_MS = 90_000;
 const MIN_CHARS = 80;
 const SAVED_ORDER = 'sybyr-order';
 const STEPS = ['write', 'review', 'pay', 'result'];
@@ -46,6 +48,7 @@ let exampleText = null; // Set while the field holds our example, unchanged.
 let review = null;
 let status = null; // { state, reason, demo, zatoshis, receivedZatoshis }
 let pollTimer = null;
+let seenSince = null; // When this page first saw the payment wait for a block.
 
 const t = (key, values = {}) =>
   TEXTS[language][key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
@@ -368,7 +371,9 @@ async function askRefund() {
 
 function renderStatus() {
   const { state, reason } = status;
-  $('status').textContent = t(state === 'offline' ? 'offline' : `state_${state}`, {
+  seenSince = state === 'seen' ? (seenSince ?? Date.now()) : null;
+  const slow = seenSince !== null && Date.now() - seenSince > SLOW_MS;
+  $('status').textContent = t(state === 'offline' ? 'offline' : slow ? 'state_slow' : `state_${state}`, {
     reason,
     received: inCoins(status.receivedZatoshis),
     total: inCoins(status.zatoshis),
