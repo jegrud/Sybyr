@@ -222,3 +222,34 @@ test('English rules leave Russian contracts with Latin words alone', () => {
   const plain = 'Исполнитель настраивает Google Cloud и Martin Audio в офисе Esentai Tower по договору.';
   assert.deepEqual(redact(plain), { text: plain, entries: [] });
 });
+
+test('showing one word of a name leaves the other words hidden', () => {
+  const source = 'Сериков Алмас, ИИН 020202500456, подписал. Сериков А. оплатил. Алмасу звонить.';
+  const { text, entries } = redact(source, { keep: ['Сериков'] });
+  assert.equal(text, 'Сериков [ИМЯ_1], ИИН [ИИН_1], подписал. Сериков [ИМЯ_2]. оплатил. [ИМЯ_3] звонить.');
+  assert.deepEqual(entries.filter((entry) => entry.kind === 'ИМЯ').map((entry) => entry.value), ['Алмас', 'А', 'Алмасу']);
+  assert.equal(restore(text, entries), source);
+  // Showing the whole name still shows all of it.
+  assert.equal(redact(source, { keep: ['Сериков Алмас'] }).text, 'Сериков Алмас, ИИН [ИИН_1], подписал. [ИМЯ_1] оплатил. Алмасу звонить.');
+});
+
+test('roles and organisations in real contract openings are not taken for names', () => {
+  // Each of these was hidden as a name before. All invented.
+  const openings = [
+    'Индивидуальный Предприниматель Ромашка, далее Поставщик, с одной стороны.',
+    'Залогодатель Имущества, именуемый в дальнейшем Залогодатель, передаёт имущество.',
+    'Лизингополучатель Оборудования, далее Лизингополучатель, принимает оборудование.',
+    'Грузоотправитель Груза, далее Грузоотправитель, передаёт груз.',
+    'Хранитель Имущества, далее Хранитель, принимает на хранение.',
+    'Учебный Центр, далее Исполнитель, проводит обучение.',
+    'Нотариус Нотариального Округа, далее Нотариус, удостоверяет договор.',
+    'в лице Председателя Правления, действующего на основании Устава.',
+    'Оқу Орталығы, бұдан әрі Орындаушы, оқытады.',
+  ];
+  for (const opening of openings) assert.deepEqual(redact(opening).entries, [], opening);
+});
+
+test('a name after a title in a contract opening is still found', () => {
+  assert.deepEqual(hiddenIn('в лице Генерального Директора Сидорова Петра, действующего на основании Устава'), ['Сидорова Петра']);
+  assert.deepEqual(hiddenIn('атынан Бас Директор Әлиев Бауыржан, Жарғы негізінде'), ['Әлиев Бауыржан']);
+});

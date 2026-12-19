@@ -3,7 +3,7 @@
 // SIMULATED: the wallet, the payment and the AI answer. Everything else is the
 // real code. Not for demos: the submission shows `npm start`.
 //
-// To "pay", copy the link from "Open in wallet", paste it into this terminal
+// To "pay", copy "Everything in one link" on the page, paste it into this terminal
 // and press Enter. The server cannot do that by itself: only the link holds the
 // order key, exactly as with a real payment.
 

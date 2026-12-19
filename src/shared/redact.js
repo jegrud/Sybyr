@@ -108,7 +108,13 @@ const CONTRACT_WORD = new RegExp(
   заем кредит ссуд подряд поставк покупател продавец продавц продаж купл заказчик исполнител страх агент клиент
   сторон общество обществ товариществ компани предприяти организаци учреждени банк филиал фонд тоо ао ип чп
   республик казахстан закон кодекс устав директор шарт келісім қосымша қызмет жұмыс жалға жалда беруші алушы
-  тапсырыс орындаушы қарыз несие сатушы сатып тарап қоғам серіктестік мекеме ұйым жшс ақ жк қазақстан заң жарғы`
+  тапсырыс орындаушы қарыз несие сатушы сатып тарап қоғам серіктестік мекеме ұйым жшс ақ жк қазақстан заң жарғы
+  залогодат залогодерж лизингодат лизингополуч грузоотправ грузополуч перевозчик экспедитор хранител поклажедат поручител гарант
+  принципал доверител поверенн комиссионер комитент цедент цессионари кредитор должник дарител одаряем участник
+  учредител акционер партнёр партнер предпринимател председател правлени руководител нотариус нотариальн центр
+  учебн медицинск клиник университет колледж институт департамент министерств акимат
+  кепілгер кепіл мердігер жеткізуші тасымалдаушы сақтаушы басқарма төраға орталы мектеп медицина клиника бөлім
+  министрлік әкімдік құрылтайшы қатысушы серіктес`
     .split(/\s+/)
     .join('|')})\\p{L}{0,6}$`,
   'u',
@@ -230,6 +236,17 @@ function sameNames(spans) {
   return new RegExp(`${START}(?:${[...stems].join('|')})\\p{L}{0,4}${END}`, 'gu');
 }
 
+// The pieces of [start, end) that lie outside every shown range.
+function visibleParts(start, end, shown) {
+  let parts = [[start, end]];
+  for (const [from, to] of shown) {
+    parts = parts.flatMap(([a, b]) =>
+      to <= a || from >= b ? [[a, b]] : [[a, from], [to, b]].filter(([x, y]) => y > x),
+    );
+  }
+  return parts;
+}
+
 function findSpans(text, rules, keep) {
   // A value the customer chose to show stays visible, also inside a longer match.
   const shown = [];
@@ -245,10 +262,19 @@ function findSpans(text, rules, keep) {
     for (const match of matches) {
       const start = match.index;
       const end = start + match[0].length;
-      if (keep.has(match[0]) || shown.some(([from, to]) => start < to && end > from)) continue;
-      if (taken.subarray(start, end).some(Boolean)) continue;
-      taken.fill(1, start, end);
-      spans.push({ kind, start, end, value: match[0] });
+      if (keep.has(match[0])) continue;
+      for (const [from, to] of visibleParts(start, end, shown)) {
+        // Only the shown words become visible: "Сериков" shown leaves "Алмас"
+        // hidden. A piece left over is trimmed to its letters and digits.
+        const whole = from === start && to === end;
+        const part = whole ? { index: 0, 0: match[0] } : /[\p{L}\d](?:.*[\p{L}\d])?/su.exec(text.slice(from, to));
+        if (!part) continue;
+        const partStart = from + part.index;
+        const partEnd = partStart + part[0].length;
+        if (taken.subarray(partStart, partEnd).some(Boolean) || keep.has(part[0])) continue;
+        taken.fill(1, partStart, partEnd);
+        spans.push({ kind, start: partStart, end: partEnd, value: part[0] });
+      }
     }
   }
   return spans.sort((a, b) => a.start - b.start);
