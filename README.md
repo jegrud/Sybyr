@@ -278,6 +278,7 @@ Code that spends money on its own should rather do too little than too much:
 
 - Files: .pdf with a text layer, .docx and plain text. Scans and photos are recognised as such, but not read.
 - Refunds have to be asked for, less the network fee, and they need a wallet that can spend: the public demo sends them from its small test wallet, up to 0.005 TAZ each, and with Docker's default setup, whose wallet only watches, they are off. Money that arrives after a refund was asked for, or on an address whose order is gone, is not returned.
+- A server that lost its disk does not remember that a customer deleted an order either. Whoever kept the ticket and the encrypted contract can bring the order back within a week; the AI call for it has the same name at Overpay and is not bought twice.
 - Checked in Chromium browsers only. The Kazakh texts were written by one AI and corrected by another, and not yet reviewed by a native speaker.
 - Docker was checked on x86-64 only. The wallet program also has an ARM64 build, which the image would use.
 - It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
@@ -297,7 +298,7 @@ Code that spends money on its own should rather do too little than too much:
 ## 9. Existing work and AI assistance
 
 - **Before the event:** nothing. The first commit is from December 19, 2026.
-- **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. Gemini Neon in Google Antigravity reviewed the code and proved more than 20 faults with scripts in four rounds, almost all of which were then fixed, most of them with tests. It also corrected the Kazakh texts and advised on the category. The team chose the direction, made the decisions, and owns the accounts and the repository.
+- **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. Gemini Neon in Google Antigravity reviewed the code and proved more than 20 faults with scripts in four rounds, almost all of which were then fixed, most of them with tests. Two teammates reviewed the code and the site with Claude and found others, which are tests now as well. It also corrected the Kazakh texts and advised on the category. The team chose the direction, made the decisions, and owns the accounts and the repository.
 - **Third-party code:** `qrcode-generator` (MIT) and `pdfjs-dist` (Apache-2.0). zecd (Apache-2.0 or MIT) is a separate program and is not part of this repository.
 - **Service:** ZEC exchange rate from CoinGecko, or from Kraken and [ExchangeRate-API](https://www.exchangerate-api.com) if it refuses. No customer data is sent there.
 

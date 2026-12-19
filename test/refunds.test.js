@@ -26,6 +26,7 @@ async function start(t, { pay, perDay = 20, aiCode, aiWorks = false, secret = nu
   let directory = mkdtempSync(join(tmpdir(), 'sybyr-refund-'));
   const marks = secret && createRefundMarks(secret);
   const sent = [];
+  const calls = [];
   const clock = { now: Date.now() };
   const now = () => clock.now;
   let payments = [];
@@ -37,7 +38,8 @@ async function start(t, { pay, perDay = 20, aiCode, aiWorks = false, secret = nu
   };
   const REVIEW = JSON.stringify({ is_contract: true, document_type: 'D', summary: 'S', findings: [], missing: [] });
   const client = {
-    complete: async () => {
+    complete: async ({ idempotencyKey }) => {
+      calls.push(idempotencyKey);
       if (aiWorks) return { text: REVIEW, model: 'm', chargedCents: 1 };
       throw Object.assign(new Error('x'), { code: aiCode ?? 'empty_answer' });
     },
@@ -75,10 +77,14 @@ async function start(t, { pay, perDay = 20, aiCode, aiWorks = false, secret = nu
   });
   // The host forgets everything, only the chain and the customers' tabs remain.
   const wipe = async () => {
+    const old = directory;
+    directory = mkdtempSync(join(tmpdir(), 'sybyr-refund-'));
+    await restart();
+    rmSync(old, { recursive: true, force: true });
+  };
+  const restart = async () => {
     app.closeAllConnections();
     app.close();
-    rmSync(directory, { recursive: true, force: true });
-    directory = mkdtempSync(join(tmpdir(), 'sybyr-refund-'));
     ({ store, worker, refunder, app } = boot(new OrderStore(directory)));
     await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
   };
@@ -118,7 +124,7 @@ async function start(t, { pay, perDay = 20, aiCode, aiWorks = false, secret = nu
     get worker() { return worker; },
     get directory() { return directory; },
     set caughtUp(value) { caughtUp = value; },
-    boot, wipe, clock, sent, chain, request, order, arrive, show,
+    boot, wipe, restart, calls, clock, sent, chain, request, order, arrive, show,
   };
 }
 
@@ -405,4 +411,62 @@ test('an uncertain refund is settled by its mark on the chain', async (t) => {
   const memo = createRefundMarks('stable secret').write(order.id);
   await s.arrive([order, 100_000n], [order, 1n, { memo, txid: 'found' }]);
   assert.deepEqual((await order.read()).refund, { zatoshis: '85000', status: 'sent', txid: 'found' });
+});
+
+// ---- found by a teammate in the second review ----
+
+test('review 2: a wiped server whose wallet is slow to read the chain does not refund twice', async (t) => {
+  const s = await start(t, { secret: 'stable secret', aiWorks: true });
+  const order = await s.order();
+  await s.arrive([order, 100_000n]);
+  assert.equal((await order.refund()).status, 202);
+  await s.refunder.idle();
+  // The rebuilt wallet has read the block with the payment, not yet the later one with the mark.
+  const mark = s.chain.splice(0);
+  await s.wipe();
+  assert.equal((await order.restore()).status, 201);
+  s.caughtUp = false;
+  await s.arrive([order, 100_000n]);
+  s.clock.now += 4 * 60_000; // After three minutes the watcher stops waiting for the wallet.
+  await s.arrive([order, 100_000n]);
+  await order.refund();
+  await s.refunder.idle();
+  s.chain.unshift(...mark);
+  assert.equal(s.sent.length, 1, 'the money went back twice');
+});
+
+test('review 2: an order with money can come back for as long as it is kept', async (t) => {
+  const s = await start(t, { secret: 'stable secret' });
+  const order = await s.order();
+  await s.arrive([order, 100_000n]);
+  assert.equal((await order.read()).state, 'underpaid');
+  // Orders with money are kept for a week, so the customer may ask for the refund tomorrow.
+  s.clock.now += 25 * 60 * 60 * 1000;
+  assert.equal((await order.read()).refundableZatoshis, String(100_000n - REFUND_FEE));
+  await s.wipe();
+  assert.equal((await order.restore()).status, 201, 'the ticket of an order with money expired after a day');
+});
+
+test('review 2: a deleted order stays deleted after a restart', async (t) => {
+  const s = await start(t, { secret: 'stable secret', aiWorks: true });
+  const order = await s.order();
+  await s.arrive([order, PRICE]);
+  assert.equal((await s.request('DELETE', `/orders/${order.id}`, { password: order.password })).status, 200);
+  await s.restart();
+  assert.equal((await order.restore()).status, 422);
+});
+
+// A host that wiped everything cannot remember what was deleted. The review is
+// then made again for the same payment, but not bought again: the call has the
+// same name at Overpay.
+test('review 2: after a wipe the same order asks Overpay for the same call', async (t) => {
+  const s = await start(t, { secret: 'stable secret', aiWorks: true });
+  const order = await s.order();
+  await s.arrive([order, PRICE]);
+  await s.wipe();
+  assert.equal((await order.restore()).status, 201);
+  await s.arrive([order, PRICE]);
+  assert.equal((await order.read()).state, 'done');
+  assert.equal(s.calls.length, 2);
+  assert.equal(new Set(s.calls).size, 1);
 });

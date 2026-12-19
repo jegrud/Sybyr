@@ -356,7 +356,7 @@ const RULES = [
   [
     'АДРЕС',
     new RegExp(
-      `${START}${NAME}(?:-\\d+)?(?: \\p{L}+)? (?:көшесі|көш\\.|даңғылы|даң\\.|шағын ауданы|ықшамауданы)(?:,? *\\d+[\\p{L}\\/]*(?: ?-? ?үй)?)?` +
+      `${START}${NAME}(?:-\\d+)?(?: \\p{L}+)? (?:көшесі|көш\\.|к-сі|даңғылы|даңғ?\\.|шағын ауданы|ықшамауданы)(?:,? *\\d+(?:[\\/-]\\d+)?[\\p{L}]?(?: ?-? ?үй)?)?` +
         `(?:,? *\\d+ ?-? ?пәтер)?${END}`,
       'gu',
     ),
@@ -374,9 +374,6 @@ const RULES = [
   ['ИМЯ', findPersons(new RegExp(`(?<=${BEFORE_NAME})${PERSON}${END}`, 'gu'))],
   ['ИМЯ', findPersons(new RegExp(`${START}${PERSON}${AFTER_NAME}`, 'gu'))],
 ];
-
-// After the street rules, which know better where an address ends.
-RULES.push(['АДРЕС', findAddresses]);
 
 // ---- contracts in English ----
 // Names are transliterated in many ways (Sergey, Sergei, Serikbayev, Serikbaev),
@@ -444,6 +441,8 @@ const inEnglish = ([kind, rule]) => [
     ),
 ];
 RULES.push(...ENGLISH_RULES.map(inEnglish));
+// After the street rules, which know better where an address ends.
+RULES.push(['АДРЕС', findAddresses]);
 
 function escapeRegExp(text) {
   return text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');

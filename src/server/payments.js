@@ -38,7 +38,7 @@ export class PaymentWatcher {
   #readRefund;
   #isClosed;
   #behindSince = null;
-  #keysSeen = new Set(); // ids of all orders whose key arrived in a block
+  #onChain = new Map(); // order id -> confirmed outputs with its key, for the public count
 
   // findOrder(address, paidId) -> { id, zatoshis } | null, where paidId is the
   // order the memo belongs to, or null.
@@ -66,9 +66,10 @@ export class PaymentWatcher {
   }
 
   // Orders paid over the whole life of the wallet. It is read from the chain,
-  // so it survives a host that wipes its disk.
-  get ordersOnChain() {
-    return this.#keysSeen.size;
+  // so it survives a host that wipes its disk. The price of old orders is not
+  // known any more, so money below `minimum` is not called a paid order.
+  countOrders(minimum) {
+    return [...this.#onChain.values()].filter((outputs) => sum([...outputs.values()]) >= minimum).length;
   }
 
   // For an order that came back after its payment may have been passed over.
@@ -105,7 +106,10 @@ export class PaymentWatcher {
     for (const payment of payments) {
       const orderKey = parseMemo(payment.memo);
       const paidId = orderKey && (await deriveOrderId(orderKey));
-      if (paidId && payment.confirmations > 0) this.#keysSeen.add(paidId);
+      if (paidId && payment.confirmations > 0) {
+        if (!this.#onChain.has(paidId)) this.#onChain.set(paidId, new Map());
+        this.#onChain.get(paidId).set(payment.id, { zatoshis: payment.zatoshis });
+      }
       // Our own refund, sent to an address of ours: no payment for anything.
       if (payment.memo?.startsWith(REFUND_MEMO) || this.#readRefund(payment.memo)) continue;
 
@@ -143,7 +147,8 @@ export class PaymentWatcher {
       const entry = this.#orders.get(order.id);
       if (!entry || this.#isClosed(order.id)) continue;
       const { state, received } = this.#summarise(entry, order);
-      const returnable = [...entry.outputs].filter(([, output]) => this.#isReturnable(output));
+      // A wallet that is still behind may not have shown the mark of a refund yet.
+      const returnable = caughtUp ? [...entry.outputs].filter(([, output]) => this.#isReturnable(output)) : [];
       for (const [id] of returnable) this.#counted.add(id);
       const arrived = sum(returnable.map(([, output]) => output));
       const report = `${state}:${received}:${arrived}`;

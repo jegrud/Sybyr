@@ -247,12 +247,12 @@ test('if two orders share an address, the memo decides whose money it is', async
   assert.equal(s.store.get(first.id).state, 'waiting');
 });
 
-test('a ticket is worth nothing after a day, or on a server that gives none', async (t) => {
+test('a ticket is worth nothing after a week, or on a server that gives none', async (t) => {
   const clock = { now: Date.now() };
   const s = await start(t, { options: { ticketSecret: 'secret', now: () => clock.now } });
   const order = await s.order();
   s.store.remove(order.id);
-  clock.now += KEEP_MS;
+  clock.now += KEEP_PAID_MS;
   const body = { id: order.id, document: order.document, eraseHash: order.eraseHash, language: 'ru', restore: order.created.body };
   assert.equal((await s.request('POST', '/api/orders', body)).status, 422);
 

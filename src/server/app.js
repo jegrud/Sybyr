@@ -20,7 +20,7 @@ import { extname } from 'node:path';
 import { LANGUAGES, MAX_DOCUMENT_CHARS } from './analyze.js';
 import { fingerprint } from '../shared/envelope.js';
 import { DemoPayError } from './demo-payer.js';
-import { isOrderId, KEEP_MS } from './orders.js';
+import { isOrderId, KEEP_PAID_MS } from './orders.js';
 import { RefundError } from './refunds.js';
 
 // The longest contract, at most 3 bytes a character, with 28 bytes of nonce and
@@ -139,7 +139,7 @@ export function createApp({
   version = null,
   demoPayer = null,
   refunder = null,
-  ordersOnChain = () => 0,
+  countOrders = () => 0,
   now = Date.now,
 }) {
   const files = loadFiles(folders);
@@ -161,7 +161,7 @@ export function createApp({
       tenge,
       zatoshis: String(zatoshis),
       maxDocumentChars: MAX_DOCUMENT_CHARS,
-      stats: { completed, earnedCents, spentCents, onChain: ordersOnChain() },
+      stats: { completed, earnedCents, spentCents, onChain: countOrders((zatoshis * 4n) / 5n) },
       funding: treasury?.summary ?? null,
     };
   }
@@ -178,15 +178,14 @@ export function createApp({
     const fields = JSON.stringify([id, address, zatoshis, createdAt, language, contents, eraseHash]);
     return createHmac('sha256', ticketSecret).update(fields).digest();
   };
-  // A customer who deleted an order does not get it back, or one payment could
-  // be turned into many finished orders.
-  const deleted = new Set();
+
+  // A ticket is good for as long as an order with money in it is kept.
 
   function isOurs({ id, language, document, eraseHash }, { address, zatoshis, createdAt, ticket }) {
-    if (!ticketSecret || typeof ticket !== 'string' || deleted.has(id)) return false;
+    if (!ticketSecret || typeof ticket !== 'string' || store.wasDeleted(id)) return false;
     const given = Buffer.from(ticket, 'base64url');
     const expected = sign({ id, address, zatoshis, createdAt, language, document, eraseHash });
-    return given.length === expected.length && timingSafeEqual(given, expected) && now() - createdAt < KEEP_MS;
+    return given.length === expected.length && timingSafeEqual(given, expected) && now() - createdAt < KEEP_PAID_MS;
   }
 
   async function createOrder(request) {
@@ -218,6 +217,7 @@ export function createApp({
     if (store.get(id)) throw new HttpError(409, 'order_exists');
     if (!store.makeRoom(MAX_STORED_ORDERS, now())) throw new HttpError(503, 'busy');
     const order = { id, createdAt, language, document, eraseHash, address, zatoshis, state: 'waiting' };
+    if (restore) order.restoredAt = now();
     store.save(order);
     if (restore) onRestore(id);
     return {
@@ -270,8 +270,7 @@ export function createApp({
     const { order } = await readOwned(request, id);
     // Its record is the proof that the money went back. Nothing private is left in it.
     if (order.state === 'refund') throw new HttpError(409, 'refunded');
-    store.remove(id);
-    deleted.add(id);
+    store.remove(id, { byCustomer: true, now: now() });
     return { state: 'deleted' };
   }
 

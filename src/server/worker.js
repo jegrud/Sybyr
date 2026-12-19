@@ -84,8 +84,8 @@ export class Worker {
     this.#watcher.rescan(orderId);
   }
 
-  get ordersOnChain() {
-    return this.#watcher.ordersOnChain;
+  countOrders(minimum) {
+    return this.#watcher.countOrders(minimum);
   }
 
   // Resolves when no order is being worked on. Used by tests and on shutdown.

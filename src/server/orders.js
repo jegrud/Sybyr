@@ -24,11 +24,14 @@ export class OrderStore {
   #directory;
   #statsFile;
   #orders = new Map();
+  #deletedFile;
+  #deleted = {}; // id -> when its customer erased it
   #stats = { completed: 0, earnedZatoshis: '0', spentCents: 0 };
 
   constructor(directory) {
     this.#directory = join(directory, 'orders');
     this.#statsFile = join(directory, 'stats.json');
+    this.#deletedFile = join(directory, 'deleted.json');
     mkdirSync(this.#directory, { recursive: true });
     const names = readdirSync(this.#directory);
     for (const name of names) {
@@ -42,10 +45,16 @@ export class OrderStore {
         rmSync(join(this.#directory, name), { force: true });
       }
     }
+    this.#stats = this.#read(this.#statsFile) ?? this.#stats;
+    this.#deleted = this.#read(this.#deletedFile) ?? {};
+  }
+
+  #read(file) {
     try {
-      this.#stats = JSON.parse(readFileSync(this.#statsFile, 'utf8'));
+      return JSON.parse(readFileSync(file, 'utf8'));
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+      if (error.code === 'ENOENT') return null;
+      throw error;
     }
   }
 
@@ -101,16 +110,28 @@ export class OrderStore {
     return order && this.save({ ...order, ...changes });
   }
 
-  remove(id) {
+  // `byCustomer`: remembered, so that the order does not come back with its
+  // ticket. Otherwise one payment could be turned into many finished orders.
+  remove(id, { byCustomer = false, now = Date.now() } = {}) {
     if (!this.#orders.has(id)) return false;
+    if (byCustomer) {
+      const recent = Object.entries(this.#deleted).filter(([, time]) => now - time < KEEP_PAID_MS);
+      this.#deleted = { ...Object.fromEntries(recent), [id]: now };
+      this.#write(this.#deletedFile, JSON.stringify(this.#deleted));
+    }
     for (const extension of ['json', 'sealed']) rmSync(this.#file(id, extension), { force: true });
     return this.#orders.delete(id);
+  }
+
+  wasDeleted(id) {
+    return Object.hasOwn(this.#deleted, id);
   }
 
   // An unpaid order is kept for a day, an answer for a day after it was ready.
   removeExpired(now = Date.now()) {
     for (const order of [...this.#orders.values()]) {
-      const age = now - (order.answeredAt ?? order.createdAt);
+      // An order that came back needs time until its payment is found again.
+      const age = now - (order.answeredAt ?? order.restoredAt ?? order.createdAt);
       if (age > (WITH_MONEY.has(order.state) ? KEEP_PAID_MS : KEEP_MS)) this.remove(order.id);
     }
   }

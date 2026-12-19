@@ -121,7 +121,7 @@ const app = createApp({
   refunder: createRefunder(),
   ticketSecret,
   onRestore: (id) => worker.rescan(id),
-  ordersOnChain: () => worker.ordersOnChain,
+  countOrders: (minimum) => worker.countOrders(minimum),
 });
 app.listen(PORT, HOST, () => {
   const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;
