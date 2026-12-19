@@ -1,6 +1,6 @@
 # Sybyr
 
-**AI contract review without giving your name.** Your browser hides personal data and encrypts the contract, and the key to it travels inside the encrypted memo of a shielded Zcash payment. Paying, handing over the key and getting access are one event. There is no account to create: the wallet is the account, the receipt and the spare key.
+**Access without an account: a private AI contract review, unlocked by a shielded Zcash memo.** Your browser hides personal data and encrypts the contract. The decryption key does not go through our web API: it travels inside the encrypted memo of a shielded Zcash payment. Paying, handing over the key and getting access are one event. There are no accounts, logins or cookies, and the note in your wallet history is your receipt and your spare key: for a day it opens the review again in any browser.
 
 *Sybyr* (сыбыр) is Kazakh for "whisper". The interface speaks Kazakh, Russian and English.
 
@@ -8,9 +8,15 @@
 | --- | --- | --- |
 | ![Personal data covered by black bars](docs/images/hide.jpg) | ![QR code with the key in the memo](docs/images/pay.jpg) | ![Dangerous clauses with suggested changes](docs/images/review.jpg) |
 
+- **Category:** Identity, Access & Communication
+- **Challenge:** Overpay, "Open for Business"
+- **Live, on Zcash testnet with real payments and real AI:** https://sybyr.onrender.com
+- **Demo video:** _link will be added before submission_
+- **License:** [MIT](LICENSE)
+
 ## Try it in two minutes, without installing anything
 
-**Live on Zcash testnet: https://sybyr.onrender.com.** The wallet, the payment and the AI are real, the coins are free. The free host falls asleep when nobody visits, so the first page may take a minute.
+Open https://sybyr.onrender.com. The coins are free test coins. The free host falls asleep when nobody visits, so the first page may take a minute.
 
 1. Press *Use the example*, then *Hide personal data*. The black bars are applied in your browser.
 2. Press *Encrypt and pay*. Until the payment arrives, the server holds only ciphertext. Open *See what was sent to the server* to check that yourself.
@@ -21,13 +27,6 @@
 In a hurry? *See a finished review* shows what the AI said about our example earlier, with nothing sent or paid.
 
 [`npm run dev`](#quick-look-simulated) shows the same on your computer with a simulated payment. `/api/info` on the live site names the commit it runs.
-
-- **Category:** Payments, Finance & Commerce
-- **Challenge:** Overpay, "Open for Business"
-- **Network:** Zcash testnet, with real testnet payments
-- **License:** [MIT](LICENSE)
-- **Live site:** https://sybyr.onrender.com
-- **Demo video:** _link will be added before submission_
 
 ## 1. Team
 
@@ -42,15 +41,7 @@ In a hurry? *See a finished review* shows what the AI said about our example ear
 
 **For whom.** Anyone who was just handed a contract and wants to know what is dangerous in it before signing.
 
-**How it works.**
-
-1. You paste the contract or open a .pdf, .docx or .txt file. It is read in the browser and never uploaded as it is. The browser covers names, ID numbers, phones, bank accounts and addresses with black bars. You can cover more words or uncover some.
-2. The browser makes a random key, encrypts the text and uploads only ciphertext. The server answers with a fresh shielded address and a price (500 ₸, converted to ZEC).
-3. You scan the QR code and pay. The memo of the payment holds the key.
-4. The server sees the payment, takes the key from the memo, opens the document in memory and asks an AI model through Overpay for the dangerous clauses.
-5. The answer is encrypted with your key. Your browser decrypts it and puts your hidden data back in place. The stored document is erased at once, the encrypted answer after a day or when you press *Delete*.
-6. Tick the clauses you want changed, and the page writes a polite letter to the other side, in Russian, Kazakh or English. It is made in the browser, without another request.
-7. Closed the tab? The memo is still in the history of your wallet. Paste it into the page, and the review opens again. The payment is also the receipt and the spare key.
+**What comes out.** You paste the contract or open a .pdf, .docx or .txt file, and it never leaves the browser as it is. The review lists the dangerous clauses, and from the ones you tick the page writes a polite letter to the other side, in Russian, Kazakh or English. The stored contract is erased right after the review, the encrypted answer after a day or when you press *Delete*.
 
 Each finding quotes the contract, says what it can cost you, and suggests a better wording. **A finding whose quote is not really in the contract is thrown away**, so the AI cannot point at a clause that does not exist. What it says about a real clause is still an opinion and can be wrong.
 
@@ -132,18 +123,7 @@ cd Sybyr
 npm install
 ```
 
-**For real payments** you also need:
-
-- Linux or WSL on x86-64 or ARM64, for the zecd wallet. Node can run on Windows next to it.
-- An [Overpay developer key](https://overpay.com/account/api_keys) with a few cents of credit. Set a spend limit on it.
-
-Run the `scripts/wallet.sh` commands in a Linux or WSL terminal, inside the `Sybyr` folder. In WSL, a folder cloned in Windows is under `/mnt/c/...`, for example `cd "/mnt/c/Users/<you>/Desktop/Sybyr"`.
-
-```bash
-scripts/wallet.sh install          # downloads zecd and verifies its checksum
-scripts/wallet.sh init merchant    # the wallet that receives payments
-scripts/wallet.sh init shop        # a copy that sees payments but cannot spend
-```
+For real payments, [Docker](#the-real-thing-with-docker) is the shortest way. Without it you also need the zecd wallet, see [below](#the-real-thing-without-docker).
 
 There are two npm dependencies, both served by our own server: [`qrcode-generator`](https://github.com/kazuhikoarase/qrcode-generator), and [`pdfjs-dist`](https://github.com/mozilla/pdf.js), which is loaded only when someone opens a PDF. npm may also install `@napi-rs/canvas`, an optional part of pdf.js that we do not use.
 
@@ -178,11 +158,23 @@ docker compose exec app npm run pay                         # an address for the
 docker compose exec app npm run pay -- "zcash:utest1..."    # pays the link from the page
 ```
 
-### A public demo on one server
-
-[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet and sends refunds. That wallet runs for a minute when the server starts and during a payment, works through one payment at a time, and has a daily limit, which starts over when the server restarts. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
-
 ### The real thing, without Docker
+
+<details>
+<summary>zecd on Linux or WSL, and all settings</summary>
+
+You need:
+
+- Linux or WSL on x86-64 or ARM64, for the zecd wallet. Node can run on Windows next to it.
+- An [Overpay developer key](https://overpay.com/account/api_keys) with a few cents of credit. Set a spend limit on it.
+
+Run the `scripts/wallet.sh` commands in a Linux or WSL terminal, inside the `Sybyr` folder. In WSL, a folder cloned in Windows is under `/mnt/c/...`, for example `cd "/mnt/c/Users/<you>/Desktop/Sybyr"`.
+
+```bash
+scripts/wallet.sh install          # downloads zecd and verifies its checksum
+scripts/wallet.sh init merchant    # the wallet that receives payments
+scripts/wallet.sh init shop        # a copy that sees payments but cannot spend
+```
 
 1. Start the wallet and leave it running: `scripts/wallet.sh run shop`
 2. Copy `.env.example` to `.env`. Put in your Overpay key, and as `ZECD_PASSWORD` the content of `~/sybyr/wallets/rpc-password`, which the first start of the wallet creates. Show it with `cat ~/sybyr/wallets/rpc-password` in the Linux or WSL terminal.
@@ -200,28 +192,26 @@ npm run pay -- "zcash:utest1...?amount=...&memo=..."  # pays the link from the p
 
 Optional settings in `.env`: `PRICE_KZT` (default 500), `REFUNDS_PER_DAY` (20), `MIN_CONFIRMATIONS` (1), `PORT` (3000), `HOST` (127.0.0.1), `DATA_DIR` (data), and the `TOPUP` group described in `.env.example`. Behind a proxy, `VISITOR_HEADER` names the header in which it reports the visitor's address; on a host without a lasting disk, `TICKET_SECRET` lets pages bring lost orders back. [`scripts/start-hosted.sh`](scripts/start-hosted.sh) sets both.
 
+</details>
+
+### A public demo on one server
+
+<details>
+<summary>How our live site runs on a free host that may wipe its disk</summary>
+
+[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet and sends refunds. That wallet runs for a minute when the server starts and during a payment, works through one payment at a time, and has a daily limit, which starts over when the server restarts. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
+
+</details>
+
 ## 6. Testing
 
 ```bash
 npm test
 ```
 
-Expected: all tests pass in a few seconds, without keys, coins or network. They cover, among other things:
+Expected: all tests pass in about ten seconds, without keys, coins or network. They cover encryption, payments in parts, orders a wiped server has lost, refunds and attacks on them, calls to the AI that fail halfway, limits against floods, PDF files, automatic top-ups and the demo payment. Many began as a script that broke an earlier version.
 
-- wrong key, swapped purpose and changed bytes are rejected by the encryption;
-- too little money, missing memos and the key of another order unlock nothing and cost nothing;
-- several payments for one order add up, each output counts once, also across a restart;
-- an order the server has lost comes back with its signed ticket, and a changed price, address or document is refused;
-- neither the key nor readable text is ever in the order files on the server. The memo itself, with the key in it, stays in the server's wallet database, as in any wallet;
-- a crash after payment loses no order, and an AI call that did not finish in time is asked for again, not bought again;
-- a refund goes out once, only to a shielded address, only for the holder of the key, and never for an order we paid for ourselves, also after a crash, a double click or a wiped disk;
-- an order can be erased only with a password made from its key, the order id is not enough;
-- one visitor cannot flood the server, also not with a forged address;
-- a paid order outlives an outage of the AI service: it is retried for up to 7 days, and the customer is told not to pay again;
-- findings with an invented quote are dropped;
-- PDF files: normal, Kazakh, scanned, damaged and password-protected;
-- automatic top-ups respect every limit and are never sent twice, whatever fails;
-- the demo payment refuses every document except our unchanged examples, and a double click pays once.
+One thing the tests cannot show: the order files on the server never hold a key or readable text, but the memo itself, with the key in it, stays in the server's wallet database, as in any wallet.
 
 **How well personal data is hidden.** We wrote 12 invented contracts, 6 in Russian and 6 in Kazakh, and listed every personal value in them. The rules were developed on 8 of them; the other 4 were set aside first and not used for tuning.
 
@@ -230,7 +220,7 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 | 8 used for development | 95 of 95 (100%) | 0% |
 | 4 set aside, measured before anybody looked at the result | 46 of 47 (97.8%) | 0% |
 
-The missed value was a name, «Андрееву Павлу». It is found now, so today's 47 of 47 no longer counts as a test on unseen contracts. Two later reviews, by a teammate and by another AI, found more values that stayed readable: a national ID with a hyphen, a rare name after "Арендатор:", the special spaces that Word files are full of, contracts in two languages. The rules now cover all of these, and [`test/redaction-phrases.test.js`](test/redaction-phrases.test.js) keeps it that way. There will be others. English contracts are covered by rules and tests too, but not measured in this way. These numbers describe our own small test set, not every contract, which is why the customer checks the text before sending it. `npm test` prints them again.
+The missed value was a name, «Андрееву Павлу». It is found now, so today's 47 of 47 no longer counts as a test on unseen contracts. Reviews by a teammate and by another AI found more values that stayed readable, such as a national ID with a hyphen or the special spaces of Word files. The rules now cover these too ([`test/redaction-phrases.test.js`](test/redaction-phrases.test.js)), and there will be others, which is why the customer checks the text before sending it. English contracts have rules and tests, but were not measured in this way.
 
 **How well the review works.** We wrote 8 more contracts: 6 with 33 planted traps (job, loan, freelance, rental and course; Russian, Kazakh and English) and 2 fair ones. The list of traps was fixed before the first complete run, and the prompt was not changed afterwards.
 
@@ -297,20 +287,17 @@ Code that spends money on its own should rather do too little than too much:
 - Hiding personal data is pattern matching. A rare name can be missed, which is why the customer sees the text before it is sent.
 - Whoever runs the server could change the page code to leak keys. This is true of every web app that encrypts in the browser.
 - There is no forward secrecy. The memos stay in the wallet, so whoever has its viewing key has the keys of all past orders. They open nothing once the document and the answer are erased, but a copy of the disk made earlier could be opened.
-- The size of the ciphertext shows how long the contract is.
 - Overpay keeps the orders placed with it, and its documentation says that long answers may be stored behind a link that needs no sign-in.
-- The hidden data lives in one browser tab. After closing it, the review can still be opened for a day with the memo from the wallet history, but with labels in place of the hidden data.
 - One confirmation is accepted, which is reasonable for this price but not for large sums.
-- Timing can be correlated: a light server operator sees when our wallet fetches a transaction.
-- zecd 0.11.0-rc1 is a release candidate. It is the first version that can send since network upgrade NU8.
 - AI can be wrong. The page says so and recommends a lawyer before an important signature.
+- Smaller ones: the size of the ciphertext shows how long the contract is; a light server operator sees when our wallet fetches a transaction; the hidden data lives in one browser tab only; zecd 0.11.0-rc1 is a release candidate, the first version that can send since network upgrade NU8.
 
 **Simulated:** `npm run dev`, the automated tests, and automatic top-ups on testnet. Everything else in `npm start` uses the real wallet, network and model.
 
 ## 9. Existing work and AI assistance
 
 - **Before the event:** nothing. The first commit is from December 19, 2026.
-- **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. Gemini Neon in Google Antigravity reviewed the code and proved about 20 faults with scripts in three rounds, which were then fixed, most of them with tests, and corrected the Kazakh texts. The team chose the direction and the category, made the decisions, and owns the accounts and the repository.
+- **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. Gemini Neon in Google Antigravity reviewed the code and proved more than 20 faults with scripts in four rounds, almost all of which were then fixed, most of them with tests. It also corrected the Kazakh texts and advised on the category. The team chose the direction, made the decisions, and owns the accounts and the repository.
 - **Third-party code:** `qrcode-generator` (MIT) and `pdfjs-dist` (Apache-2.0). zecd (Apache-2.0 or MIT) is a separate program and is not part of this repository.
 - **Service:** ZEC exchange rate from CoinGecko, or from Kraken and [ExchangeRate-API](https://www.exchangerate-api.com) if it refuses. No customer data is sent there.
 
