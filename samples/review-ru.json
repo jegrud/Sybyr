@@ -57,5 +57,6 @@
     "Право на сдачу квартиры в субаренду или проживание других лиц (семьи, супруга)."
   ],
   "droppedFindings": 0,
-  "model": "anthropic/claude-sonnet-5.5"
+  "model": "anthropic/claude-sonnet-5.5",
+  "costCents": 2.25
 }

@@ -55,5 +55,6 @@
     "Жалға алушы кепілдік жарнаны өтейтін нақты жағдайлардың тізімі жоқ."
   ],
   "droppedFindings": 0,
-  "model": "anthropic/claude-sonnet-5.5"
+  "model": "anthropic/claude-sonnet-5.5",
+  "costCents": 3.31
 }

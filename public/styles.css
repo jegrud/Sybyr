@@ -127,6 +127,11 @@ details { margin: 1.5rem 0 0; }
 a { color: var(--accent); }
 details li { margin: .375rem 0; overflow-wrap: anywhere; }
 
+.backup { margin: 1.75rem 0; padding: 1.25rem 1.5rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
+.backup h3 { margin: 0 0 .5rem; }
+.backup p { margin: 0 0 1rem; }
+.backup dl, .backup dd { margin-bottom: 0; }
+
 .evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; margin: 1rem 0; }
 .evidence section { min-width: 0; padding: 1rem 1.25rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
 .evidence h3 { margin: 0 0 .75rem; font-size: 1.0625rem; }
@@ -205,7 +210,7 @@ footer { padding-top: 1.5rem; padding-bottom: 3rem; color: var(--muted); font-si
 
 @media print {
   body { background: #fff; }
-  .top .languages, .testnet, #intro, .who, .letter, footer, .actions { display: none; }
+  .top .languages, .testnet, #intro, .who, .letter, .backup, #cost, footer, .actions { display: none; }
   .findings { border: 0; }
   .finding { break-inside: avoid; padding-inline: 0; }
   .finding mark, .tally li, .finding .level { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

@@ -1,6 +1,6 @@
 # Sybyr
 
-**AI contract review without giving your name.** Your browser hides personal data and encrypts the contract, and the key to it travels inside the memo of a shielded Zcash payment. Paying is what unlocks the document.
+**AI contract review without giving your name.** Your browser hides personal data and encrypts the contract, and the key to it travels inside the encrypted memo of a shielded Zcash payment. Paying, handing over the key and getting access are one event. There is no account to create: the wallet is the account, the receipt and the spare key.
 
 *Sybyr* (сыбыр) is Kazakh for "whisper". The interface speaks Kazakh, Russian and English.
 
@@ -16,7 +16,7 @@
 2. Press *Encrypt and pay*. Until the payment arrives, the server holds only ciphertext. Open *See what was sent to the server* to check that yourself.
 3. **No testnet wallet?** Press *Pay from our wallet*. A real testnet transaction with the key in its memo goes out, and the server treats it like any other payment. This works only with our unchanged example, because here the key passes through our server first.
    **With a wallet**, such as [Zingo PC](https://github.com/zingolabs/zingo-pc), choose *Wallet → Pay URI* and paste *Everything in one link*. Free coins: [fauzec.com](https://fauzec.com) or [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev).
-4. The review appears one to two minutes later. Copy the memo before you pay, or take it from your wallet afterwards, then open the site in another browser and paste it under *Already paid?*: the memo is the key.
+4. The review appears one to two minutes later, with what it cost us. Copy *Your spare key* from under it, or take the memo from your wallet, then open the site in another browser and paste it under *Already paid?*: the memo is the key.
 
 In a hurry? *See a finished review* shows what the AI said about our example earlier, with nothing sent or paid.
 
@@ -262,7 +262,7 @@ In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one
 
 ## 7. Business
 
-One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us about 3 cents of AI. The page shows the running totals, which start over when the demo host wipes its disk, and the number of orders paid on chain, which does not. Revenue on testnet is in test coins and has no value; the AI costs are real.
+One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us about 3 cents of AI. Every review shows what it cost us at Overpay. The page shows the running totals, which start over when the demo host wipes its disk, and the number of orders paid on chain, which does not. Revenue on testnet is in test coins and has no value; the AI costs are real.
 
 ### It can pay for its own AI
 

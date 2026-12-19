@@ -57,5 +57,6 @@
     "No penalty or responsibility for the Landlord if they break the contract."
   ],
   "droppedFindings": 0,
-  "model": "anthropic/claude-sonnet-5.5"
+  "model": "anthropic/claude-sonnet-5.5",
+  "costCents": 2.22
 }

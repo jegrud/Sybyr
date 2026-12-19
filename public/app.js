@@ -276,7 +276,7 @@ function copyField(label, value, shown = value, className = '') {
 }
 
 // Everything on the page that holds the key or text of an order.
-const ORDER_PARTS = ['qr', 'fields', 'evidence', 'report', 'letter', 'preview'];
+const ORDER_PARTS = ['qr', 'fields', 'evidence', 'report', 'letter', 'preview', 'backup-key'];
 
 function clearOrder() {
   for (const id of ORDER_PARTS) $(id).replaceChildren();
@@ -438,6 +438,16 @@ function renderReview() {
   $('report').replaceChildren(...parts);
   $('recovered-note').hidden = Boolean(order.address ?? order.saved);
   $('example-note').hidden = !order.saved;
+  // The memo opens the review again in any browser. Who paid from our wallet has
+  // no wallet history to take it from.
+  $('backup').hidden = !order.address;
+  if (order.address) $('backup-key').replaceChildren(...copyField('memo', buildMemo(fromBase64Url(order.key))));
+  $('cost').hidden = !review.costCents;
+  $('cost').textContent = t('cost', {
+    cost: ((review.costCents ?? 0) / 100).toFixed(2),
+    model: review.model,
+    tenge: info?.tenge ?? 500,
+  });
   renderLetter($('letter'), { findings: review.findings, show, t, element });
 }
 

@@ -127,7 +127,7 @@ test('an order goes from upload to an answer only its customer can read', async 
   assert.equal(done.state, 'done');
   const review = JSON.parse(await unseal(order.orderKey, 'answer', fromBase64Url(done.answer)));
   assert.equal(review.findings[0].quote, 'не возвращается');
-  assert.equal(review.costCents, undefined);
+  assert.equal(review.costCents, 3, 'the customer sees what the AI cost');
 
   const { stats } = (await s.request('GET', '/api/info')).body;
   assert.equal(stats.completed, 1);

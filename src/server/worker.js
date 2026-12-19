@@ -159,8 +159,9 @@ export class Worker {
       language: order.language,
       orderId: await callName(order.id, run),
     });
-    const answer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify(review)));
     const spentCents = (order.spentCents ?? 0) + costCents;
+    // The customer sees what the review cost us, so the price can be judged.
+    const answer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify({ ...review, costCents: spentCents })));
     // The document is no longer needed, so it goes away right now.
     const done = { state: 'done', answer, document: null, spentCents, answeredAt: this.#now() };
     if (this.#store.update(order.id, done)) {
