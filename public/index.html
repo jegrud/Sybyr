@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sybyr</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="wordmark">Sybyr</span>
+        <span class="tagline" data-i18n="tagline"></span>
+      </div>
+      <div class="languages" role="group" aria-label="Language">
+        <button type="button" data-language="kk" lang="kk">Қаз</button>
+        <button type="button" data-language="ru" lang="ru">Рус</button>
+        <button type="button" data-language="en" lang="en">Eng</button>
+      </div>
+    </header>
+
+    <main>
+      <p class="testnet" id="testnet" data-i18n="testnet" hidden></p>
+
+      <section id="intro">
+        <h1 data-i18n="title"></h1>
+        <p class="lead" data-i18n="lead"></p>
+      </section>
+
+      <p class="alert" id="alert" role="alert" hidden></p>
+
+      <section id="step-write">
+        <h2 data-i18n="step1" tabindex="-1"></h2>
+        <textarea id="source" class="sheet" spellcheck="false" autocomplete="off"
+          data-i18n-placeholder="placeholder" data-i18n-label="step1"></textarea>
+        <div class="actions">
+          <button type="button" class="primary" id="to-review" data-i18n="toReview"></button>
+          <button type="button" id="open-file" data-i18n="openFile"></button>
+          <button type="button" id="use-example" data-i18n="useExample"></button>
+          <input type="file" id="file" accept=".docx,.txt" hidden>
+        </div>
+      </section>
+
+      <section id="step-review" hidden>
+        <h2 data-i18n="step2" tabindex="-1"></h2>
+        <p data-i18n="reviewHelp"></p>
+        <div class="sheet-tools">
+          <span id="hidden-count" class="count" aria-live="polite"></span>
+          <button type="button" id="hide-selection" data-i18n="hideSelection"></button>
+        </div>
+        <div id="preview" class="sheet"></div>
+        <p class="note" data-i18n="reviewWarning"></p>
+        <div class="actions">
+          <button type="button" class="primary" id="to-payment"></button>
+          <button type="button" id="back" data-i18n="back"></button>
+        </div>
+      </section>
+
+      <section id="step-pay" hidden>
+        <h2 data-i18n="step3" tabindex="-1"></h2>
+        <p id="status" class="status" role="status"></p>
+        <div id="payment" class="payment">
+          <div id="qr" class="qr"></div>
+          <div class="fields">
+            <p data-i18n="payHelp"></p>
+            <dl id="fields"></dl>
+            <a id="wallet-link" class="button" data-i18n="openWallet"></a>
+          </div>
+        </div>
+        <p class="note" data-i18n="keepTab"></p>
+        <div class="actions">
+          <button type="button" id="cancel" data-i18n="cancel"></button>
+        </div>
+      </section>
+
+      <section id="step-result" hidden>
+        <h2 data-i18n="step4" tabindex="-1"></h2>
+        <div id="report"></div>
+        <p class="note" data-i18n="disclaimer"></p>
+        <div class="actions">
+          <button type="button" class="primary" id="print" data-i18n="print"></button>
+          <button type="button" id="new-order" data-i18n="newOrder"></button>
+        </div>
+      </section>
+
+      <section class="who" id="who">
+        <h2 data-i18n="whoSees"></h2>
+        <dl>
+          <div><dt data-i18n="seesBrowser"></dt><dd data-i18n="seesBrowserText"></dd></div>
+          <div><dt data-i18n="seesServer"></dt><dd data-i18n="seesServerText"></dd></div>
+          <div><dt data-i18n="seesModel"></dt><dd data-i18n="seesModelText"></dd></div>
+          <div><dt data-i18n="seesChain"></dt><dd data-i18n="seesChainText"></dd></div>
+        </dl>
+      </section>
+    </main>
+
+    <footer><p id="totals" hidden></p></footer>
+  </body>
+</html>

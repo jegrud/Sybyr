@@ -97,3 +97,9 @@ test('a long document is processed quickly', () => {
   redact(CONTRACT.repeat(200));
   assert.ok(performance.now() - started < 2_000);
 });
+
+test('a value the customer wants to show is left in place', () => {
+  const source = 'ИИН 900101300123, тел. +7 701 123 45 67';
+  const { text } = redact(source, { keep: ['900101300123'] });
+  assert.equal(text, 'ИИН 900101300123, тел. [ТЕЛЕФОН_1]');
+});

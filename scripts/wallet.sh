@@ -6,6 +6,9 @@
 #   scripts/wallet.sh init customer   optional second wallet, to pay in tests
 #   scripts/wallet.sh run  customer   start it, RPC on 127.0.0.1:18233
 #
+# Needs zecd 0.11.0-rc1 or later: since NU8, payments sent by older versions are
+# rejected by the network. https://github.com/zecrocks/zecd/releases
+#
 # Everything is kept in $SYBYR_HOME (default ~/sybyr), outside the repository.
 set -euo pipefail
 umask 077

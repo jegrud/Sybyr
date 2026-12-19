@@ -1,0 +1,285 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { createApp } from '../src/server/app.js';
+import { KEEP_MS, OrderStore } from '../src/server/orders.js';
+import { PriceFeed, tengeToZatoshis } from '../src/server/price.js';
+import { Worker } from '../src/server/worker.js';
+import {
+  buildMemo,
+  createOrderKey,
+  deriveOrderId,
+  fromBase64Url,
+  seal,
+  toBase64Url,
+  unseal,
+} from '../src/shared/envelope.js';
+
+const DOCUMENT = 'Депозит 500 000 тенге не возвращается.';
+const REVIEW = JSON.stringify({
+  is_contract: true,
+  document_type: 'Аренда',
+  summary: 'Невыгодно.',
+  findings: [
+    { severity: 'high', quote: 'не возвращается', problem: 'Потеря денег.', suggestion: 'Вернуть.' },
+  ],
+  missing: [],
+});
+
+// A real HTTP server and real files. The wallet, the model and the exchange
+// rate are simulated; live versions are in scripts/.
+async function start(t, { replies = [], retryMs = 0 } = {}) {
+  const directory = mkdtempSync(join(tmpdir(), 'sybyr-'));
+  let payments = [];
+  let addresses = 0;
+  const calls = [];
+  const logs = [];
+  const wallet = {
+    newAddress: async () => `address-${(addresses += 1)}`,
+    receivedSince: async () => ({ payments, cursor: 'tip' }),
+  };
+  const client = {
+    complete: async (call) => {
+      calls.push(call);
+      const reply = replies.shift() ?? REVIEW;
+      if (reply instanceof Error) throw reply;
+      return { text: reply, model: 'm', chargedCents: 3 };
+    },
+  };
+  const boot = () => {
+    const store = new OrderStore(directory);
+    const log = (line) => logs.push(line);
+    return { store, worker: new Worker({ store, wallet, client, minConfirmations: 1, retryMs, log }) };
+  };
+  const running = boot();
+  const app = createApp({
+    store: running.store,
+    wallet,
+    network: 'test',
+    price: { quote: async () => ({ tenge: 500, zatoshis: 157_000n, tengePerZec: 319_649, usdPerZec: 686 }) },
+    folders: {
+      '/': new URL('./fixtures/', import.meta.url),
+      '/shared/': new URL('../src/shared/', import.meta.url),
+    },
+  });
+  await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    app.closeAllConnections();
+    app.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const request = async (method, path, body) => {
+    const response = await fetch(base + path, {
+      method,
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const order = async (fields) => {
+    const orderKey = createOrderKey();
+    const id = await deriveOrderId(orderKey);
+    const document = toBase64Url(await seal(orderKey, 'document', DOCUMENT));
+    const created = await request('POST', '/api/orders', { id, document, language: 'ru', ...fields });
+    return { orderKey, id, document, created };
+  };
+  const pay = ({ orderKey, created }, fields) => {
+    payments = [{
+      id: 'tx:0', txid: 'tx', address: created.body.address, zatoshis: 157_000n,
+      confirmations: 1, memo: buildMemo(orderKey), ...fields,
+    }];
+  };
+  const disk = () => readdirSync(join(directory, 'orders'))
+    .map((name) => readFileSync(join(directory, 'orders', name), 'utf8')).join('\n');
+  return { ...running, base, boot, request, order, pay, disk, calls, logs };
+}
+
+test('an order goes from upload to an answer only its customer can read', async (t) => {
+  const s = await start(t);
+  const order = await s.order();
+  assert.equal(order.created.status, 201);
+  assert.deepEqual(order.created.body, { address: 'address-1', zatoshis: '157000', network: 'test' });
+  const state = async () => (await s.request('GET', `/api/orders/${order.id}`)).body;
+  assert.equal((await state()).state, 'waiting');
+
+  s.pay(order, { confirmations: 0 });
+  await s.worker.poll();
+  assert.equal((await state()).state, 'seen');
+  assert.equal(s.calls.length, 0);
+
+  s.pay(order);
+  await s.worker.poll();
+  await s.worker.idle();
+  const done = await state();
+  assert.equal(done.state, 'done');
+  const review = JSON.parse(await unseal(order.orderKey, 'answer', fromBase64Url(done.answer)));
+  assert.equal(review.findings[0].quote, 'не возвращается');
+  assert.equal(review.costCents, undefined);
+
+  const { stats } = (await s.request('GET', '/api/info')).body;
+  assert.equal(stats.completed, 1);
+  assert.equal(stats.spentCents, 3);
+  assert.ok(stats.earnedCents > 100 && stats.earnedCents < 110);
+});
+
+test('neither the key nor any readable text is ever on disk', async (t) => {
+  const s = await start(t);
+  const order = await s.order();
+  const secrets = [toBase64Url(order.orderKey), 'Депозит', 'не возвращается', 'Потеря денег'];
+  const clean = () => secrets.forEach((secret) => assert.ok(!s.disk().includes(secret), secret));
+  clean();
+  s.pay(order);
+  await s.worker.poll();
+  clean();
+  await s.worker.idle();
+  clean();
+  assert.ok(!s.disk().includes(order.document), 'the document must be gone after the answer');
+});
+
+test('without the right payment the AI is never called', async (t) => {
+  const s = await start(t);
+  const order = await s.order();
+  const cases = [
+    ['underpaid', { zatoshis: 156_999n }],
+    ['wrong_memo', { memo: buildMemo(createOrderKey()) }],
+    ['no_memo', { memo: null }],
+  ];
+  for (const [expected, fields] of cases) {
+    s.pay(order, { id: expected, ...fields });
+    await s.worker.poll();
+    assert.equal((await s.request('GET', `/api/orders/${order.id}`)).body.state, expected);
+  }
+  assert.equal(s.calls.length, 0);
+  s.pay(order, { id: 'good' });
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.equal(s.store.get(order.id).state, 'done');
+});
+
+test('a temporary AI failure is retried, and a later payment does not disturb it', async (t) => {
+  const failure = Object.assign(new Error('secret text'), { code: 'timeout' });
+  const s = await start(t, { replies: [failure, REVIEW] });
+  const order = await s.order();
+  s.pay(order);
+  await s.worker.poll();
+  s.pay(order, { id: 'second', zatoshis: 1n });
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.equal(s.store.get(order.id).state, 'done');
+  assert.deepEqual(s.calls.map((c) => c.idempotencyKey), [`${order.id}:1:1`, `${order.id}:2:1`]);
+  assert.deepEqual(s.logs, ['Order run 1 failed: timeout']);
+});
+
+test('retries stop after five runs', async (t) => {
+  const failure = Object.assign(new Error('x'), { code: 'insufficient_credits' });
+  const s = await start(t, { replies: Array(9).fill(failure) });
+  const order = await s.order();
+  s.pay(order);
+  await s.worker.poll();
+  await s.worker.idle();
+  const { body } = await s.request('GET', `/api/orders/${order.id}`);
+  assert.deepEqual([body.state, body.reason, s.calls.length], ['failed', 'insufficient_credits', 5]);
+});
+
+test('a paid document that cannot be opened fails without calling the AI', async (t) => {
+  const s = await start(t);
+  const order = await s.order({ document: toBase64Url(new Uint8Array(64)) });
+  s.pay(order);
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.equal(s.store.get(order.id).reason, 'unreadable');
+  assert.equal(s.calls.length, 0);
+});
+
+test('after a crash the paid order is finished, not lost or paid twice', async (t) => {
+  const s = await start(t);
+  const order = await s.order();
+  s.store.update(order.id, { state: 'paid' }); // The process died right here.
+  s.pay(order);
+
+  const restarted = s.boot();
+  await restarted.worker.poll();
+  await restarted.worker.idle();
+  assert.equal(restarted.store.get(order.id).state, 'done');
+  assert.equal(s.calls[0].idempotencyKey, `${order.id}:1:1`);
+
+  const again = s.boot();
+  await again.worker.poll();
+  await again.worker.idle();
+  assert.equal(s.calls.length, 1);
+  assert.equal(again.store.stats.completed, 1);
+});
+
+test('orders can be deleted at once and disappear after a day', async (t) => {
+  const s = await start(t);
+  const [first, second] = [await s.order(), await s.order()];
+  assert.equal((await s.request('DELETE', `/api/orders/${first.id}`)).status, 200);
+  assert.equal((await s.request('GET', `/api/orders/${first.id}`)).status, 404);
+  s.store.removeExpired(Date.now() + KEEP_MS - 60_000);
+  assert.ok(s.store.get(second.id));
+  s.store.removeExpired(Date.now() + KEEP_MS + 60_000);
+  assert.equal(s.disk(), '');
+});
+
+test('bad orders are refused', async (t) => {
+  const s = await start(t);
+  const status = async (fields) => (await s.order(fields)).created.status;
+  assert.equal(await status({ id: '../../../etc/passwd' }), 422);
+  assert.equal(await status({ document: '<script>' }), 422);
+  assert.equal(await status({ document: 'A'.repeat(330_001) }), 422);
+  assert.equal(await status({ language: 'constructor' }), 422);
+  assert.equal((await s.request('POST', '/api/orders', 'not json')).status, 400);
+  assert.equal((await s.request('POST', '/api/orders', 'null')).status, 422);
+  const huge = await s.request('POST', '/api/orders', 'x'.repeat(500_000)).catch(() => ({ status: 413 }));
+  assert.equal(huge.status, 413);
+  const order = await s.order();
+  const { id, document } = order;
+  assert.equal((await s.request('POST', '/api/orders', { id, document, language: 'ru' })).status, 409);
+});
+
+test('one visitor cannot flood the server with orders', async (t) => {
+  const s = await start(t);
+  const statuses = [];
+  for (let i = 0; i < 32; i += 1) statuses.push((await s.order()).created.status);
+  assert.deepEqual(statuses.slice(-3), [201, 429, 429]);
+});
+
+test('pages are served with a strict policy and nothing else is reachable', async (t) => {
+  const s = await start(t);
+  const page = await fetch(`${s.base}/`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+  assert.equal(page.headers.get('set-cookie'), null);
+  assert.equal((await fetch(`${s.base}/shared/envelope.js`)).status, 200);
+  for (const path of ['/.env', '/shared/../server/app.js', '/shared/%2e%2e/server/app.js', '/nope']) {
+    assert.equal((await fetch(s.base + path)).status, 404, path);
+  }
+});
+
+test('the price follows the rate and is rounded up', () => {
+  assert.equal(tengeToZatoshis(500, 319_649), 157_000n);
+  assert.equal(tengeToZatoshis(500, 500), 100_000_000n);
+});
+
+test('an old rate is used for an hour at most', async () => {
+  let time = 0;
+  let online = true;
+  const feed = new PriceFeed({
+    tenge: 500,
+    now: () => time,
+    fetch: async () => {
+      if (!online) throw new Error('offline');
+      return new Response(JSON.stringify({ zcash: { kzt: 250_000, usd: 500 } }));
+    },
+  });
+  assert.equal((await feed.quote()).zatoshis, 200_000n);
+  online = false;
+  time = 59 * 60_000;
+  assert.equal((await feed.quote()).zatoshis, 200_000n);
+  time = 61 * 60_000;
+  await assert.rejects(feed.quote(), /offline/);
+});

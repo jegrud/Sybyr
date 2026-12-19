@@ -57,10 +57,11 @@ function rulesWith(extraTerms) {
   return [['СКРЫТО', pattern], ...RULES];
 }
 
-function findSpans(text, rules) {
+function findSpans(text, rules, keep) {
   const spans = [];
   for (const [kind, pattern] of rules) {
     for (const match of text.matchAll(pattern)) {
+      if (keep.has(match[0])) continue;
       const start = match.index;
       const end = start + match[0].length;
       if (!spans.some((span) => start < span.end && end > span.start)) {
@@ -72,7 +73,8 @@ function findSpans(text, rules) {
 }
 
 // Returns { text, entries }, where entries is [{ token, kind, value }].
-export function redact(text, { extraTerms = [] } = {}) {
+// `extraTerms` are words to hide as well, `keep` are found values to leave.
+export function redact(text, { extraTerms = [], keep = [] } = {}) {
   const tokens = new Map();
   const counters = new Map();
 
@@ -92,7 +94,7 @@ export function redact(text, { extraTerms = [] } = {}) {
 
   let output = '';
   let position = 0;
-  for (const span of findSpans(text, rulesWith(extraTerms))) {
+  for (const span of findSpans(text, rulesWith(extraTerms), new Set(keep))) {
     output += text.slice(position, span.start) + tokenFor(span);
     position = span.end;
   }

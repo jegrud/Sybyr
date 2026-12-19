@@ -1,0 +1,380 @@
+// The customer's side. Everything private happens here: hiding personal data,
+// making the key, encrypting the contract and decrypting the answer.
+
+import qrcode from './vendor/qrcode.mjs';
+import { readDocx } from './docx.js';
+import { TEXTS } from './i18n.js';
+import {
+  buildMemo,
+  createOrderKey,
+  deriveOrderId,
+  fromBase64Url,
+  seal,
+  toBase64Url,
+  unseal,
+} from './shared/envelope.js';
+import { redact, restore } from './shared/redact.js';
+import { buildPaymentUri, formatZec } from './shared/zip321.js';
+
+const POLL_MS = 2_000;
+const MIN_CHARS = 80;
+const SAVED_ORDER = 'sybyr-order';
+const STEPS = ['write', 'review', 'pay', 'result'];
+const PROBLEMS = new Set(['no_memo', 'wrong_memo', 'underpaid', 'failed', 'lost', 'offline']);
+// While one of these is shown, a (new) payment is still expected.
+const PAYABLE = new Set(['waiting', 'no_memo', 'wrong_memo', 'underpaid', 'offline']);
+
+const $ = (id) => document.getElementById(id);
+
+let language = 'ru';
+let info = null;
+let extraTerms = [];
+let keep = [];
+let redacted = null;
+let order = null; // { id, key, entries, address, zatoshis, network, language }
+let review = null;
+let status = null; // { state, reason }
+let pollTimer = null;
+
+const t = (key, values = {}) =>
+  TEXTS[language][key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
+
+// Text always goes in as text, never as HTML: it comes from documents and AI.
+function element(tag, properties = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), properties);
+  node.append(...children);
+  return node;
+}
+
+function showAlert(key, values) {
+  $('alert').hidden = !key;
+  $('alert').textContent = key ? t(key, values) : '';
+  if (key) $('alert').scrollIntoView({ block: 'center' });
+}
+
+function showStep(step, { focus = true } = {}) {
+  showAlert(null);
+  for (const name of STEPS) $(`step-${name}`).hidden = name !== step;
+  $('intro').hidden = step !== 'write';
+  if (focus) {
+    const heading = $(`step-${step}`).querySelector('h2');
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
+  }
+}
+
+// ---- language ----
+
+function setLanguage(next) {
+  language = next;
+  document.documentElement.lang = next;
+  document.title = t('pageTitle');
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+  $('source').placeholder = t('placeholder');
+  $('source').setAttribute('aria-label', t('step1'));
+  for (const button of document.querySelectorAll('[data-language]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.language === next));
+  }
+  renderInfo();
+  if (redacted) renderPreview();
+  if (order) renderPayment();
+  if (status) renderStatus();
+  if (review) renderReview();
+}
+
+// ---- server ----
+
+async function api(method, path, body) {
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers: body && { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  });
+  const payload = await response.json();
+  if (!response.ok) throw Object.assign(new Error(payload.error), { status: response.status });
+  return payload;
+}
+
+async function loadInfo() {
+  info = await api('GET', '/info').catch(() => null);
+  renderInfo();
+}
+
+function renderInfo() {
+  $('to-payment').textContent = t('toPayment', { tenge: info?.tenge ?? '' });
+  $('testnet').hidden = info?.network !== 'test';
+  const { completed = 0, earnedCents = 0, spentCents = 0 } = info?.stats ?? {};
+  $('totals').hidden = completed === 0;
+  $('totals').textContent = t(info?.network === 'test' ? 'totalsTest' : 'totals', {
+    n: completed,
+    earned: (earnedCents / 100).toFixed(2),
+    spent: (spentCents / 100).toFixed(2),
+  });
+}
+
+// ---- step 1 and 2: the contract ----
+
+function openReview() {
+  const text = $('source').value.trim();
+  if (text.length < MIN_CHARS) return showAlert('errorEmpty');
+  const max = info?.maxDocumentChars ?? 60_000;
+  if (text.length > max) return showAlert('errorLong', { max });
+  extraTerms = [];
+  keep = [];
+  renderPreview();
+  return showStep('review');
+}
+
+function renderPreview() {
+  redacted = redact($('source').value.trim(), { extraTerms, keep });
+  const entries = new Map(redacted.entries.map((entry) => [entry.token, entry]));
+  const parts = redacted.text.split(/(\[[\p{L}]+_\d+\])/u).map((part) => {
+    const entry = entries.get(part);
+    if (!entry) return part;
+    const bar = element('button', { type: 'button', className: 'bar', title: entry.value });
+    bar.textContent = entry.kind;
+    bar.addEventListener('click', () => {
+      keep.push(entry.value);
+      extraTerms = extraTerms.filter((term) => term.toLowerCase() !== entry.value.toLowerCase());
+      renderPreview();
+    });
+    return bar;
+  });
+  $('preview').replaceChildren(...parts);
+  $('hidden-count').textContent = t('hiddenCount', { n: redacted.entries.length });
+}
+
+function hideSelection() {
+  const selection = getSelection();
+  const inside = selection.rangeCount > 0 && $('preview').contains(selection.getRangeAt(0).commonAncestorContainer);
+  const term = inside ? selection.toString().trim() : '';
+  const before = redacted.text;
+  if (term) {
+    extraTerms.push(term);
+    keep = keep.filter((value) => value.toLowerCase() !== term.toLowerCase());
+    renderPreview();
+  }
+  // Part of a word is not matched, so nothing would have been hidden.
+  if (!term || redacted.text === before) {
+    extraTerms = extraTerms.filter((value) => value !== term);
+    showAlert('selectFirst');
+  } else {
+    showAlert(null);
+  }
+}
+
+async function readFile(file) {
+  try {
+    const isDocx = file.name.toLowerCase().endsWith('.docx');
+    $('source').value = isDocx ? await readDocx(file) : await file.text();
+    showAlert(null);
+  } catch {
+    showAlert('errorFile');
+  }
+}
+
+// ---- step 3: the payment ----
+
+async function createOrder() {
+  $('to-payment').disabled = true;
+  try {
+    const key = createOrderKey();
+    const id = await deriveOrderId(key);
+    const sealed = toBase64Url(await seal(key, 'document', redacted.text));
+    const created = await api('POST', '/orders', { id, document: sealed, language });
+    order = { id, key: toBase64Url(key), entries: redacted.entries, ...created };
+    // This tab only: closing it erases the key.
+    sessionStorage.setItem(SAVED_ORDER, JSON.stringify(order));
+    status = { state: 'waiting' };
+    openPayment();
+  } catch (error) {
+    showAlert(error.status === 429 ? 'errorTooMany' : 'errorServer');
+  } finally {
+    $('to-payment').disabled = false;
+  }
+}
+
+function openPayment() {
+  renderPayment();
+  renderStatus();
+  showStep('pay');
+  poll();
+}
+
+function drawQr(text) {
+  const code = qrcode(0, 'M');
+  code.addData(text);
+  code.make();
+  const size = code.getModuleCount();
+  let path = '';
+  for (let row = 0; row < size; row += 1) {
+    for (let column = 0; column < size; column += 1) {
+      if (code.isDark(row, column)) path += `M${column} ${row}h1v1h-1z`;
+    }
+  }
+  const make = (tag, attributes) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    return node;
+  };
+  const svg = make('svg', { viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': 'QR', 'shape-rendering': 'crispEdges' });
+  svg.append(make('path', { d: path, fill: '#000' }));
+  return svg;
+}
+
+function copyField(label, value, shown = value, className = '') {
+  const button = element('button', { type: 'button', textContent: t('copy') });
+  button.addEventListener('click', async () => {
+    await navigator.clipboard.writeText(value);
+    button.textContent = t('copied');
+    setTimeout(() => (button.textContent = t('copy')), 1_500);
+  });
+  return [
+    element('dt', { textContent: t(label) }),
+    element('dd', { className }, element('code', { textContent: shown, title: value }), button),
+  ];
+}
+
+function renderPayment() {
+  const { address, network } = order;
+  const zatoshis = BigInt(order.zatoshis);
+  const memo = buildMemo(fromBase64Url(order.key));
+  const uri = buildPaymentUri({ address, zatoshis, memo, network });
+  const amount = formatZec(zatoshis);
+  $('qr').replaceChildren(drawQr(uri));
+  $('wallet-link').href = uri;
+  $('fields').replaceChildren(
+    ...copyField('amount', amount, `${amount} ${network === 'test' ? 'TAZ' : 'ZEC'}`, 'large'),
+    ...copyField('address', address),
+    ...copyField('memo', memo),
+  );
+}
+
+function renderStatus() {
+  const { state, reason } = status;
+  $('status').textContent = t(state === 'offline' ? 'offline' : `state_${state}`, { reason });
+  $('status').dataset.tone = PROBLEMS.has(state) ? 'problem' : state === 'waiting' ? '' : 'good';
+  $('payment').hidden = !PAYABLE.has(state);
+  // Once the money is on its way, one click must not throw the answer away.
+  $('cancel').hidden = ['seen', 'paid', 'delayed'].includes(state);
+}
+
+async function poll() {
+  clearTimeout(pollTimer);
+  const { id, key } = order;
+  try {
+    const answer = await api('GET', `/orders/${id}`);
+    if (order?.id !== id) return; // Cancelled while we were asking.
+    if (answer.state === 'done') {
+      review = JSON.parse(await unseal(fromBase64Url(key), 'answer', fromBase64Url(answer.answer)));
+      status = null;
+      renderReview();
+      showStep('result');
+      loadInfo();
+      return;
+    }
+    status = { state: answer.state, reason: answer.reason };
+  } catch (error) {
+    if (order?.id !== id) return;
+    status = { state: error.status === 404 ? 'lost' : 'offline' };
+  }
+  renderStatus();
+  if (!['failed', 'lost'].includes(status.state)) pollTimer = setTimeout(poll, POLL_MS);
+}
+
+// ---- step 4: the answer ----
+
+function renderReview() {
+  const show = (text) => restore(text, order.entries);
+  const tally = element('ul', { className: 'tally' });
+  for (const level of ['high', 'medium', 'low']) {
+    const count = review.findings.filter((finding) => finding.severity === level).length;
+    if (count === 0) continue;
+    const item = element('li', { textContent: `${t(level)}: ${count}` });
+    item.dataset.level = level;
+    tally.append(item);
+  }
+
+  const findings = element('ol', { className: 'findings' });
+  for (const { severity, quote, problem, suggestion } of review.findings) {
+    const item = element(
+      'li',
+      { className: 'finding' },
+      element('span', { className: 'level', textContent: t(severity) }),
+      element('blockquote', {}, element('mark', { textContent: show(quote) })),
+      element('p', { textContent: show(problem) }),
+      element('p', { className: 'ask' }, element('strong', { textContent: `${t('suggestion')}: ` }), show(suggestion)),
+    );
+    item.dataset.level = severity;
+    findings.append(item);
+  }
+
+  const parts = [
+    element('h3', { textContent: show(review.documentType) }),
+    element('p', { className: 'summary', textContent: show(review.summary) }),
+  ];
+  if (!review.isContract) parts.push(element('p', { className: 'alert', textContent: t('notContract') }));
+  if (review.findings.length > 0) parts.push(tally, findings);
+  else if (review.isContract) parts.push(element('p', { textContent: t('noFindings') }));
+  if (review.missing.length > 0) {
+    const items = review.missing.map((text) => element('li', { textContent: show(text) }));
+    parts.push(element('h3', { textContent: t('missing') }), element('ul', {}, ...items));
+  }
+  $('report').replaceChildren(...parts);
+}
+
+// Erases the order here and on the server.
+async function discard() {
+  clearTimeout(pollTimer);
+  const id = order?.id;
+  order = null;
+  review = null;
+  status = null;
+  redacted = null;
+  sessionStorage.removeItem(SAVED_ORDER);
+  $('source').value = '';
+  $('report').replaceChildren();
+  $('preview').replaceChildren();
+  showStep('write');
+  if (id) await api('DELETE', `/orders/${id}`).catch(() => {});
+}
+
+// ---- start ----
+
+for (const button of document.querySelectorAll('[data-language]')) {
+  button.addEventListener('click', () => setLanguage(button.dataset.language));
+}
+$('to-review').addEventListener('click', openReview);
+$('open-file').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', () => {
+  const [file] = $('file').files;
+  if (file) readFile(file);
+  $('file').value = '';
+});
+$('use-example').addEventListener('click', async () => {
+  $('source').value = await (await fetch('/samples/rental-ru.txt')).text();
+  showAlert(null);
+});
+$('hide-selection').addEventListener('click', hideSelection);
+$('back').addEventListener('click', () => showStep('write'));
+$('to-payment').addEventListener('click', createOrder);
+$('cancel').addEventListener('click', discard);
+$('new-order').addEventListener('click', discard);
+$('print').addEventListener('click', () => print());
+
+// Leaving the tab loses the key, so ask first while an order is open.
+addEventListener('beforeunload', (event) => {
+  if (order && !review) event.preventDefault();
+});
+
+const preferred = navigator.languages.map((tag) => tag.slice(0, 2)).find((tag) => tag in TEXTS);
+setLanguage(preferred ?? 'ru');
+showStep('write', { focus: false });
+loadInfo();
+
+const saved = sessionStorage.getItem(SAVED_ORDER);
+if (saved) {
+  order = JSON.parse(saved);
+  status = { state: 'waiting' };
+  openPayment();
+}
