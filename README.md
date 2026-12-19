@@ -97,7 +97,7 @@ An order counts as paid only when **one** output lands on the address of that or
 
 ## 4. Installation
 
-**Without keys or coins** you need only [Node.js](https://nodejs.org) 22 or newer, on any system:
+**Without keys or coins** you need only [Git](https://git-scm.com) and [Node.js](https://nodejs.org) 22 or newer, on any system:
 
 ```bash
 git clone https://github.com/jegrud/Sybyr.git
@@ -126,7 +126,7 @@ There are two npm dependencies, both served by our own server: [`qrcode-generato
 npm run dev
 ```
 
-Open http://localhost:3100. The wallet and the AI are **simulated** and say so; hiding, encryption and the server are real. To "pay", copy the address of the link *Open in wallet*, paste it into the terminal and press Enter.
+Open http://localhost:3100. The wallet and the AI are **simulated** and say so; hiding, encryption and the server are real. To "pay", press *Copy* next to *Everything in one link*, paste the link into the terminal and press Enter.
 
 ### The real thing, on testnet
 
@@ -188,7 +188,7 @@ The contracts are in [`eval/contracts.js`](eval/contracts.js), the full table is
 | Command | What it proves | Cost |
 | --- | --- | --- |
 | `npm run check:overpay` | The Overpay key works | free |
-| `npm run try:analysis -- samples/rental-en.txt en` | The real model reviews an invented rental contract with 7 planted traps ([English](samples/rental-en.txt), [Russian](samples/rental-ru.txt)). It found all 7 in every run we recorded, twice in English and three times in Russian, in 10 to 15 seconds | about 3 cents |
+| `npm run try:analysis -- samples/rental-en.txt en` | The real model reviews an invented rental contract with 7 planted traps ([English](samples/rental-en.txt), [Russian](samples/rental-ru.txt), [Kazakh](samples/rental-kk.txt)). It found all 7 in every run we recorded: three in Russian, two in English, one in Kazakh. A run took 10 to 25 seconds | about 3 cents |
 | `npm run try:payment` | Encrypts a text, forgets the key, and waits for a testnet payment whose memo brings it back | 0.001 TAZ |
 
 **The core demonstration.** Run the real version, press *Use the example*, hide, encrypt and pay. Expected: the page notices the payment within seconds, the network confirms it in about a minute, the review appears well under a minute later, and the address in the review is readable again although the server never had it.

@@ -22,7 +22,7 @@ const POLL_MS = 2_000;
 const MIN_CHARS = 80;
 const SAVED_ORDER = 'sybyr-order';
 const STEPS = ['write', 'review', 'pay', 'result'];
-const EXAMPLES = { ru: 'rental-ru', kk: 'rental-ru', en: 'rental-en' };
+const EXAMPLES = { ru: 'rental-ru', kk: 'rental-kk', en: 'rental-en' };
 const PROBLEMS = new Set(['no_memo', 'wrong_memo', 'underpaid', 'failed', 'lost', 'offline']);
 // While one of these is shown, a (new) payment is still expected.
 const PAYABLE = new Set(['waiting', 'no_memo', 'wrong_memo', 'underpaid', 'offline']);
