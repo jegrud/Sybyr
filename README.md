@@ -167,7 +167,14 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 
 **The core demonstration.** Run the real version, press *Use the example*, hide, encrypt and pay. Expected: the page notices the payment within seconds, the network confirms it in about a minute, the review appears well under a minute later, and the address in the review is readable again although the server never had it.
 
-We did this on testnet on December 19, 2026, paying from our own zecd test wallet: transaction `fb4bbb06ddf2d675ca91aca271f65e688b108376825c6c47cd828211665910a2`.
+We did this on testnet on December 19, 2026:
+
+| Paid from | Transaction |
+| --- | --- |
+| [Zingo PC](https://github.com/zingolabs/zingo-pc) 3.1.1, an ordinary wallet, over its Nym mixnet route | `d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6` |
+| Our own zecd test wallet | `fb4bbb06ddf2d675ca91aca271f65e688b108376825c6c47cd828211665910a2` |
+
+In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one link* on the page. Address, amount and memo fill themselves in. With Zingo, the payment was confirmed 56 seconds after the server first saw it, and the review was ready 14 seconds later.
 
 ## 7. Business
 
