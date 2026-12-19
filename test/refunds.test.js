@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 import { createApp } from '../src/server/app.js';
 import { OrderStore } from '../src/server/orders.js';
-import { REFUND_FEE, Refunder } from '../src/server/refunds.js';
+import { createRefundMarks, REFUND_FEE, Refunder } from '../src/server/refunds.js';
 import { Worker } from '../src/server/worker.js';
 import {
   buildMemo,
@@ -22,35 +22,66 @@ const PRICE = 157_000n;
 const HOME = `utest1${'q'.repeat(60)}`;
 
 // Real server, real files. The wallets and the AI are simulated.
-async function start(t, { pay, perDay = 20, aiCode } = {}) {
-  const directory = mkdtempSync(join(tmpdir(), 'sybyr-refund-'));
+async function start(t, { pay, perDay = 20, aiCode, aiWorks = false, secret = null, largest = null } = {}) {
+  let directory = mkdtempSync(join(tmpdir(), 'sybyr-refund-'));
+  const marks = secret && createRefundMarks(secret);
   const sent = [];
   const clock = { now: Date.now() };
   const now = () => clock.now;
   let payments = [];
+  let caughtUp = true;
   let addresses = 0;
   const wallet = {
     newAddress: async () => `utest1${'p'.repeat(60)}${(addresses += 1)}`,
-    receivedSince: async () => ({ payments, cursor: 'tip' }),
+    receivedSince: async () => ({ payments, cursor: 'tip', caughtUp }),
   };
-  const client = { complete: async () => { throw Object.assign(new Error('x'), { code: aiCode ?? 'empty_answer' }); } };
-  const store = new OrderStore(directory);
-  const worker = new Worker({ store, wallet, client, retryMs: 0, log: () => {}, now });
-  const boot = (from = store) => new Refunder({
-    store: from, network: 'test', perDay, now, log: () => {},
-    pay: pay ?? (async (payment) => `tx${sent.push(payment)}`),
-  });
-  const refunder = boot();
-  const app = createApp({
-    store, wallet, refunder, now, network: 'test', folders: {},
-    price: { quote: async () => ({ tenge: 500, zatoshis: PRICE, usdPerZec: 686 }) },
-  });
+  const REVIEW = JSON.stringify({ is_contract: true, document_type: 'D', summary: 'S', findings: [], missing: [] });
+  const client = {
+    complete: async () => {
+      if (aiWorks) return { text: REVIEW, model: 'm', chargedCents: 1 };
+      throw Object.assign(new Error('x'), { code: aiCode ?? 'empty_answer' });
+    },
+  };
+  // What the whole chain shows to the shop, our own refunds included.
+  const chain = [];
+  const look = (list) => { payments = [...chain, ...list]; };
+  const boot = (from) => {
+    const worker = new Worker({ store: from, wallet, client, retryMs: 0, log: () => {}, now, readRefund: marks?.read });
+    const refunder = new Refunder({
+      store: from, network: 'test', perDay, now, marks, largest, log: () => {},
+      onFailed: (id) => worker.rescan(id),
+      pay: pay ?? (async (...list) => {
+        const txid = `tx${sent.push(list[0])}`;
+        // Outputs that go to the shop come back to it as incoming money.
+        list.forEach((output, i) => {
+          if (output.address.startsWith('utest1pp')) chain.push({ ...output, id: `${txid}:${i}`, txid, confirmations: 1 });
+        });
+        return txid;
+      }),
+    });
+    const app = createApp({
+      store: from, wallet, refunder, now, network: 'test', folders: {}, ticketSecret: secret,
+      onRestore: (id) => worker.rescan(id),
+      price: { quote: async () => ({ tenge: 500, zatoshis: PRICE, usdPerZec: 686 }) },
+    });
+    return { store: from, worker, refunder, app };
+  };
+  let { store, worker, refunder, app } = boot(new OrderStore(directory));
   await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
   t.after(() => {
     app.closeAllConnections();
     app.close();
     rmSync(directory, { recursive: true, force: true });
   });
+  // The host forgets everything, only the chain and the customers' tabs remain.
+  const wipe = async () => {
+    app.closeAllConnections();
+    app.close();
+    rmSync(directory, { recursive: true, force: true });
+    directory = mkdtempSync(join(tmpdir(), 'sybyr-refund-'));
+    ({ store, worker, refunder, app } = boot(new OrderStore(directory)));
+    await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
+  };
   const request = async (method, path, body) => {
     const response = await fetch(`http://127.0.0.1:${app.address().port}/api${path}`, { method, body: body && JSON.stringify(body) });
     return { status: response.status, body: await response.json() };
@@ -60,23 +91,32 @@ async function start(t, { pay, perDay = 20, aiCode } = {}) {
     const id = await deriveOrderId(key);
     const password = await deriveErasePassword(key);
     const document = toBase64Url(await seal(key, 'document', 'Договор'));
-    const { body } = await request('POST', '/orders', { id, document, language: 'ru', eraseHash: await fingerprint(password) });
+    const fields = { id, document, language: 'ru', eraseHash: await fingerprint(password) };
+    const { body } = await request('POST', '/orders', fields);
     return {
       id, key, password, address: body.address,
+      restore: () => request('POST', '/orders', { ...fields, restore: body }),
       read: async () => (await request('GET', `/orders/${id}`)).body,
       refund: (address = HOME, secret = password) => request('POST', `/orders/${id}/refund`, { password: secret, address }),
     };
   };
   const arrive = async (...list) => {
-    payments = list.map(([to, zatoshis, fields], i) => ({
+    look(list.map(([to, zatoshis, fields], i) => ({
       id: `p${i}:0`, txid: `p${i}`, address: to.address, zatoshis, confirmations: 1, memo: buildMemo(to.key), ...fields,
-    }));
+    })));
     await worker.poll();
     clock.now += 61_000; // Until then a missing memo may still turn up.
     await worker.poll();
     await worker.idle();
   };
-  return { store, refunder, boot, clock, sent, request, order, arrive, directory };
+  return {
+    get store() { return store; },
+    get refunder() { return refunder; },
+    get worker() { return worker; },
+    get directory() { return directory; },
+    set caughtUp(value) { caughtUp = value; },
+    boot, wipe, clock, sent, chain, request, order, arrive,
+  };
 }
 
 test('too little money comes back, less the network fee', async (t) => {
@@ -86,13 +126,13 @@ test('too little money comes back, less the network fee', async (t) => {
   assert.equal((await order.refund()).body.error, 'nothing_to_refund');
 
   await s.arrive([order, 100_000n]);
-  assert.deepEqual([(await order.read()).state, (await order.read()).refundableZatoshis], ['underpaid', '90000']);
+  assert.deepEqual([(await order.read()).state, (await order.read()).refundableZatoshis], ['underpaid', '85000']);
   const started = await order.refund();
   assert.deepEqual([started.status, started.body.state, started.body.refund.status], [202, 'refund', 'sending']);
   await s.refunder.idle();
   assert.deepEqual(s.sent, [{ address: HOME, zatoshis: 100_000n - REFUND_FEE, memo: `Sybyr: refund for order ${order.id}` }]);
   const { refund, refundableZatoshis } = await order.read();
-  assert.deepEqual([refund, refundableZatoshis], [{ zatoshis: '90000', status: 'sent', txid: 'tx1' }, '0']);
+  assert.deepEqual([refund, refundableZatoshis], [{ zatoshis: '85000', status: 'sent', txid: 'tx1' }, '0']);
   assert.equal(s.store.document(order.id), null, 'the contract is erased');
 });
 
@@ -101,10 +141,10 @@ test('money without a memo or with a wrong one comes back as well, all of it', a
   const order = await s.order();
   await s.arrive([order, 50_000n, { memo: null }], [order, 60_000n, { memo: 'hello' }], [order, 70_000n, { confirmations: 0 }]);
   const { refundableZatoshis } = await order.read();
-  assert.equal(refundableZatoshis, '100000', 'both confirmed payments, not the one that is still on its way');
+  assert.equal(refundableZatoshis, '95000', 'both confirmed payments, not the one that is still on its way');
   await order.refund();
   await s.refunder.idle();
-  assert.equal(s.sent[0].zatoshis, 100_000n);
+  assert.equal(s.sent[0].zatoshis, 95_000n);
 });
 
 test('when the AI cannot review the contract, the whole price comes back', async (t) => {
@@ -229,4 +269,117 @@ test('without a wallet that can spend, refunds are not offered', async (t) => {
   assert.equal((await (await fetch(`${base}/info`)).json()).refunds, false);
   const order = await s.order();
   assert.equal((await fetch(`${base}/orders/${order.id}/refund`, { method: 'POST', body: '{}' })).status, 404);
+});
+
+// ---- attacks found by Gemini Neon ----
+
+test('attack: a wiped server does not refund twice, and gives no review for returned money', async (t) => {
+  const s = await start(t, { secret: 'stable secret', aiWorks: true });
+  const order = await s.order();
+  await s.arrive([order, 156_000n]);
+  await order.refund();
+  await s.refunder.idle();
+  assert.equal(s.chain.length, 1, 'the refund left its mark on the chain');
+
+  for (const topUp of [[], [[order, 1_000n, { id: 'late:0' }]]]) {
+    await s.wipe();
+    assert.equal((await order.restore()).status, 201);
+    await s.arrive([order, 156_000n], ...topUp);
+    const { state, refund, answer } = await order.read();
+    assert.deepEqual([state, refund.status, refund.txid, answer], ['refund', 'sent', 'tx1', null]);
+    assert.equal((await order.refund()).status, 422);
+  }
+  assert.equal(s.sent.length, 1);
+});
+
+test('attack: while the wallet is still reading the chain, nothing is refunded or reviewed', async (t) => {
+  const s = await start(t, { secret: 'stable secret', aiWorks: true });
+  const order = await s.order();
+  s.caughtUp = false;
+  await s.arrive([order, 100_000n]);
+  assert.equal((await order.read()).state, 'waiting');
+  assert.equal((await order.refund()).status, 422);
+  s.caughtUp = true;
+  await s.arrive([order, 100_000n]);
+  assert.equal((await order.read()).state, 'underpaid');
+  // A wallet that never says it has caught up must not stop the shop.
+  const other = await s.order();
+  s.caughtUp = false;
+  await s.arrive([other, PRICE]);
+  s.clock.now += 4 * 60_000;
+  await s.arrive([other, PRICE]);
+  assert.equal((await other.read()).state, 'done');
+});
+
+test('attack: a mark cannot be forged to close the order of somebody else', async (t) => {
+  const s = await start(t, { secret: 'stable secret', aiWorks: true });
+  const order = await s.order();
+  const marks = [createRefundMarks('guess').write(order.id), `SYBYR-REFUNDED ${order.id} ${'A'.repeat(22)}`, `SYBYR-REFUNDED ${order.id}`];
+  await s.arrive(...marks.map((memo) => [order, 1n, { memo }]));
+  assert.equal((await order.read()).state, 'wrong_memo');
+  await s.arrive(...marks.map((memo) => [order, 1n, { memo }]), [order, PRICE]);
+  assert.equal((await order.read()).state, 'done');
+});
+
+test('attack: a refund cannot travel through our own orders', async (t) => {
+  const s = await start(t, { secret: 'stable secret' });
+  const [first, second] = [await s.order(), await s.order()];
+  await s.arrive([first, 100_000n]);
+  assert.equal((await first.refund(second.address)).body.error, 'bad_address');
+  // An address of ours that this server does not remember: it is not a payment.
+  const forgotten = `utest1${'p'.repeat(60)}99`;
+  assert.equal((await first.refund(forgotten)).status, 202);
+  await s.refunder.idle();
+  s.store.update(second.id, { address: forgotten });
+  await s.arrive();
+  assert.equal((await second.read()).state, 'waiting');
+  assert.equal((await second.read()).refundableZatoshis, '0');
+});
+
+test('attack: money with the key of another order is not given to whoever shares its address', async (t) => {
+  const s = await start(t);
+  const [victim, thief] = [await s.order(), await s.order()];
+  s.store.remove(victim.id); // Lost by the host, not yet brought back.
+  s.store.update(thief.id, { address: victim.address });
+  await s.arrive([victim, PRICE]);
+  assert.equal((await thief.read()).refundableZatoshis, '0');
+  assert.equal((await thief.refund()).status, 422);
+});
+
+test('attack: what arrives while a refund is on its way is not lost if the refund fails', async (t) => {
+  let fail;
+  const s = await start(t, {
+    aiWorks: true,
+    pay: () => new Promise((_, reject) => { fail = () => reject(Object.assign(new Error('x'), { notSent: true })); }),
+  });
+  const order = await s.order();
+  await s.arrive([order, 100_000n]);
+  await order.refund();
+  await s.arrive([order, 100_000n], [order, 57_000n]);
+  assert.equal((await order.read()).state, 'refund');
+  fail();
+  await s.refunder.idle();
+  await s.arrive([order, 100_000n], [order, 57_000n]);
+  assert.equal((await order.read()).state, 'done', 'all of it counts again');
+});
+
+test('attack: a small wallet refuses to give back a fortune it never got', async (t) => {
+  const s = await start(t, { largest: 500_000n });
+  const [rich, usual] = [await s.order(), await s.order()];
+  await s.arrive([rich, 5_000_000_000n, { memo: null }], [usual, 100_000n]);
+  assert.equal((await rich.refund()).body.error, 'too_large');
+  assert.equal((await rich.read()).state, 'no_memo', 'the order is kept for a person to look at');
+  assert.equal((await usual.refund()).status, 202);
+});
+
+test('an uncertain refund is settled by its mark on the chain', async (t) => {
+  const s = await start(t, { secret: 'stable secret', pay: async () => { throw new Error('timeout'); } });
+  const order = await s.order();
+  await s.arrive([order, 100_000n]);
+  await order.refund();
+  await s.refunder.idle();
+  assert.equal((await order.read()).refund.status, 'unknown');
+  const memo = createRefundMarks('stable secret').write(order.id);
+  await s.arrive([order, 100_000n], [order, 1n, { memo, txid: 'found' }]);
+  assert.deepEqual((await order.read()).refund, { zatoshis: '85000', status: 'sent', txid: 'found' });
 });

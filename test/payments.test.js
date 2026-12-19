@@ -247,15 +247,15 @@ test('received payments are read from the wallet history', async () => {
     { id: 'ab:1', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: 'hi' },
     { id: 'ab:2', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: null },
   ];
-  assert.deepEqual(await client.receivedSince(null, 10), { payments, cursor: 'ff' });
+  assert.deepEqual(await client.receivedSince(null, 10), { payments, cursor: 'ff', caughtUp: true });
   const list = requests.find(({ body }) => body.method === 'listsinceblock');
   assert.deepEqual(list.body.params, ['', 10]);
   assert.equal(list.headers.Authorization, `Basic ${btoa('u:p')}`);
 
   // A wallet that is still reading old blocks may not have the memos yet.
   scanning = { progress: 1, pending_enhancements: 4 };
-  assert.deepEqual(await client.receivedSince(null, 10), { payments, cursor: null });
-  assert.deepEqual(await client.receivedSince('ee', 10), { payments, cursor: 'ee' });
+  assert.deepEqual(await client.receivedSince(null, 10), { payments, cursor: null, caughtUp: false });
+  assert.deepEqual(await client.receivedSince('ee', 10), { payments, cursor: 'ee', caughtUp: false });
 });
 
 test('wallet errors keep their code, and a bad page is an error too', async () => {

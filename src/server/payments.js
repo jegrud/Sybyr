@@ -17,6 +17,9 @@ const FORGET_MS = 20 * 60 * 1000;
 // The wallet lists a payment before it has read the memo. Saying "no memo" too
 // early would make somebody pay twice.
 const MEMO_MS = 60 * 1000;
+const CATCH_UP_MS = 3 * 60 * 1000;
+// How the memo of a refund begins, see refunds.js.
+export const REFUND_MEMO = 'Sybyr: refund ';
 
 const sum = (outputs) => outputs.reduce((total, { zatoshis }) => total + zatoshis, 0n);
 
@@ -30,6 +33,10 @@ export class PaymentWatcher {
   #now;
   #orders = new Map(); // order id -> { outputs, orderKey, reported, order }, until it is paid
   #owners = new Map(); // output id -> order id
+  #refunded = new Map(); // order id -> { txid, reported }
+  #readRefund;
+  #isClosed;
+  #behindSince = null;
   #keysSeen = new Set(); // ids of all orders whose key arrived in a block
 
   // findOrder(address, paidId) -> { id, zatoshis } | null, where paidId is the
@@ -37,12 +44,24 @@ export class PaymentWatcher {
   // onUpdate({ order, state, received, arrived, orderKey }) runs once per change.
   // `received` counts towards the price, `arrived` is all confirmed money on the
   // address, also with a wrong memo: what could be given back.
-  constructor({ wallet, findOrder, onUpdate, minConfirmations = 1, now = Date.now }) {
+  // readRefund(memo) -> the id of an order whose refund this memo proves, or null.
+  // isClosed(id): the order is being refunded, so its money counts no more.
+  constructor({
+    wallet,
+    findOrder,
+    onUpdate,
+    minConfirmations = 1,
+    now = Date.now,
+    readRefund = () => null,
+    isClosed = () => false,
+  }) {
     this.#wallet = wallet;
     this.#findOrder = findOrder;
     this.#onUpdate = onUpdate;
     this.#minConfirmations = minConfirmations;
     this.#now = now;
+    this.#readRefund = readRefund;
+    this.#isClosed = isClosed;
   }
 
   // Orders paid over the whole life of the wallet. It is read from the chain,
@@ -54,6 +73,8 @@ export class PaymentWatcher {
   // For an order that came back after its payment may have been passed over.
   rescan(orderId) {
     this.#orders.delete(orderId);
+    const refund = this.#refunded.get(orderId);
+    if (refund) refund.reported = false;
     this.#cursor = null;
     this.#rescans += 1;
   }
@@ -64,20 +85,37 @@ export class PaymentWatcher {
   // order are never stored by us and never counted twice.
   async poll() {
     const rescans = this.#rescans;
-    const { payments, cursor } = await this.#wallet.receivedSince(this.#cursor, CURSOR_DEPTH);
+    const { payments, cursor, caughtUp = true } = await this.#wallet.receivedSince(this.#cursor, CURSOR_DEPTH);
+    // A wallet that is still reading old blocks may show a payment and not yet
+    // that it was refunded. Wait, but not for ever.
+    if (caughtUp) this.#behindSince = null;
+    else this.#behindSince ??= this.#now();
+    if (!caughtUp && this.#now() - this.#behindSince < CATCH_UP_MS) return;
+
+    // Refunds first: an order with one never gets a review or a second refund.
+    for (const { memo, txid, confirmations } of payments) {
+      const refundedId = this.#readRefund(memo);
+      if (!refundedId) continue;
+      if (confirmations < 0) this.#refunded.delete(refundedId);
+      else if (!this.#refunded.has(refundedId)) this.#refunded.set(refundedId, { txid, reported: false });
+    }
+
     const touched = new Map();
     for (const payment of payments) {
       const orderKey = parseMemo(payment.memo);
       const paidId = orderKey && (await deriveOrderId(orderKey));
       if (paidId && payment.confirmations > 0) this.#keysSeen.add(paidId);
+      // Our own refund, sent to an address of ours: no payment for anything.
+      if (payment.memo?.startsWith(REFUND_MEMO) || this.#readRefund(payment.memo)) continue;
 
       const order = await this.#findOrder(payment.address, paidId);
-      if (!order) continue;
+      if (!order || this.#refunded.has(order.id)) continue;
+      // With its memo read, a payment may turn out to belong to another order on
+      // the same address. Money that went back already stays where it was counted.
+      const owner = this.#owners.get(payment.id);
+      if (this.#isClosed(order.id) || (owner && this.#isClosed(owner))) continue;
       if (!this.#orders.has(order.id)) this.#orders.set(order.id, { outputs: new Map(), reported: null });
       const entry = this.#orders.get(order.id);
-      // With its memo read, a payment may turn out to belong to another order on
-      // the same address.
-      const owner = this.#owners.get(payment.id);
       if (owner && owner !== order.id) {
         const wrong = this.#orders.get(owner);
         if (wrong?.outputs.delete(payment.id)) touched.set(owner, wrong.order);
@@ -87,9 +125,11 @@ export class PaymentWatcher {
       const problem = payment.memo === null ? 'no_memo' : paidId === order.id ? null : 'wrong_memo';
       const firstAt = entry.outputs.get(payment.id)?.firstAt ?? this.#now();
       const { zatoshis, confirmations } = payment;
+      // With the key of another order in its memo, the money is that customer's.
+      const foreign = Boolean(paidId) && paidId !== order.id;
       // Below zero: another transaction spent the same coins, it will never count.
       if (confirmations < 0) entry.outputs.delete(payment.id);
-      else entry.outputs.set(payment.id, { problem, zatoshis, confirmations, firstAt, seenAt: this.#now() });
+      else entry.outputs.set(payment.id, { problem, foreign, zatoshis, confirmations, firstAt, seenAt: this.#now() });
       if (!problem) entry.orderKey = orderKey;
       touched.set(order.id, order);
       entry.order = order;
@@ -98,8 +138,10 @@ export class PaymentWatcher {
 
     for (const order of touched.values()) {
       const entry = this.#orders.get(order.id);
+      if (!entry || this.#isClosed(order.id)) continue;
       const { state, received } = this.#summarise(entry, order);
-      const arrived = sum([...entry.outputs.values()].filter((output) => this.#isConfirmed(output)));
+      const ours = [...entry.outputs.values()].filter((output) => this.#isConfirmed(output) && !output.foreign);
+      const arrived = sum(ours);
       const report = `${state}:${received}:${arrived}`;
       if (entry.reported === report) continue;
       const orderKey = state === 'paid' ? entry.orderKey : undefined;
@@ -107,6 +149,13 @@ export class PaymentWatcher {
       // The key and the rest are not needed any more, so they do not stay here.
       if (state === 'paid') this.#orders.set(order.id, { outputs: new Map(), reported: 'paid' });
       else entry.reported = report;
+    }
+
+    for (const [id, refund] of this.#refunded) {
+      if (refund.reported) continue;
+      await this.#onUpdate({ order: { id }, state: 'refunded', received: 0n, arrived: 0n, txid: refund.txid });
+      refund.reported = true;
+      this.#orders.delete(id);
     }
     if (rescans === this.#rescans) this.#cursor = cursor;
   }
@@ -119,6 +168,7 @@ export class PaymentWatcher {
       for (const [id, { problem, confirmations, seenAt }] of outputs) {
         const expired = confirmations === 0 && this.#now() - seenAt >= FORGET_MS;
         if (expired) outputs.delete(id);
+        if (expired) this.#owners.delete(id);
         if (expired || problem === 'no_memo') touched.set(order.id, order);
       }
     }

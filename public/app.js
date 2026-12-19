@@ -115,6 +115,8 @@ async function api(method, path, body) {
 async function loadInfo() {
   info = await api('GET', '/info').catch(() => null);
   renderInfo();
+  // Some parts of an open order depend on what the server offers.
+  if (order && status) renderStatus();
 }
 
 function renderInfo() {
@@ -342,7 +344,7 @@ function renderRefund() {
   $('refund-address').placeholder = (order.network ?? info?.network) === 'main' ? 'u1…' : 'utest1…';
   $('refund-status').hidden = !refund;
   $('refund-status').textContent = refund
-    ? t(`refund_${refund.status}`, { back: inCoins(refund.zatoshis), txid: refund.txid ?? '' })
+    ? t(`refund_${refund.status}`, { back: refund.zatoshis ? inCoins(refund.zatoshis) : t('refundMoney'), txid: refund.txid ?? '' })
     : '';
 }
 
@@ -356,7 +358,8 @@ async function askRefund() {
     showAlert(null);
     poll();
   } catch (error) {
-    showAlert({ bad_address: 'refundBadAddress', limit_reached: 'refundLimit' }[error.message] ?? 'errorServer');
+    const alerts = { bad_address: 'refundBadAddress', limit_reached: 'refundLimit', too_large: 'refundTooLarge' };
+    showAlert(alerts[error.message] ?? 'errorServer');
   } finally {
     $('refund-send').disabled = false;
   }

@@ -53,7 +53,7 @@ export class Worker {
   #now;
   #active = new Map();
 
-  constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log, now = Date.now }) {
+  constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log, now = Date.now, readRefund }) {
     this.#store = store;
     this.#client = client;
     this.#retryMs = retryMs;
@@ -63,6 +63,8 @@ export class Worker {
       wallet,
       minConfirmations,
       now,
+      readRefund,
+      isClosed: (id) => store.get(id)?.state === 'refund',
       findOrder: (address, paidId) => {
         // The memo names the order. The address alone is only a hint, for
         // payments whose memo is missing or wrong.
@@ -91,8 +93,13 @@ export class Worker {
     while (this.#active.size > 0) await Promise.all(this.#active.values());
   }
 
-  #onPayment({ order: { id }, state, received, arrived, orderKey }) {
+  #onPayment({ order: { id }, state, received, arrived, orderKey, txid }) {
     const order = this.#store.get(id);
+    if (order && state === 'refunded') {
+      const refund = { zatoshis: order.refund?.zatoshis ?? null, status: 'sent', txid };
+      this.#store.update(id, { state: 'refund', refund, document: null });
+      return;
+    }
     if (!order || FINAL.has(order.state)) return;
     const money = { receivedZatoshis: String(received), arrivedZatoshis: String(arrived) };
     if (state !== 'paid') {

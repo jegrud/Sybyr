@@ -268,8 +268,8 @@ export function createApp({
 
   async function eraseOrder(request, id) {
     const { order } = await readOwned(request, id);
-    // Its record is the only sign that the money is on its way already.
-    if (order.refund?.status === 'sending') throw new HttpError(409, 'refund_in_progress');
+    // Its record is the proof that the money went back. Nothing private is left in it.
+    if (order.state === 'refund') throw new HttpError(409, 'refunded');
     store.remove(id);
     deleted.add(id);
     return { state: 'deleted' };

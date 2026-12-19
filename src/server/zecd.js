@@ -111,6 +111,6 @@ export class ZecdClient {
         confirmations: entry.confirmations,
         memo: entry.memoStr ?? null,
       }));
-    return { payments, cursor: caughtUp ? lastblock : cursor };
+    return { payments, cursor: caughtUp ? lastblock : cursor, caughtUp };
   }
 }

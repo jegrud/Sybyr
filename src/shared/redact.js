@@ -333,9 +333,9 @@ const RULES = [
   ['ТЕЛЕФОН', /(?<![\d+])\+(?!7(?!\d{11}))\d{1,3}(?:[ ()-]{0,2}\d){7,12}(?!\d)/gu],
   ['ТЕЛЕФОН', after('(?:тел(?:ефон\\p{L}*)?|whatsapp|phone|mobile)\\.? ?(?:№|:)? ?', '\\(?\\d{3}(?:[ ()-]{0,2}\\d){7}(?!\\d)')],
   ['НИК', /(?<![\p{L}\d.@/])@[A-Za-z][\w.]{2,30}\w/gu],
-  ['ДАТА', after('(?:дата рождения|родил(?:ся|ась)|туған (?:күні|жылы)|date of birth|birth date|born)[^\\d\\n]{0,12}?(?=[«"]?\\d|[A-Z][a-z]+ \\d)', DATE)],
+  ['ДАТА', after('(?:дата рожд(?:ения|\\.)|родил(?:ся|ась)|туған (?:күні|жылы)|date of birth|birth date|born)[^\\d\\n]{0,12}?(?=[«"]?\\d|[A-Z][a-z]+ \\d)', DATE)],
   ['ДАТА', new RegExp(`(?<![\\d.])${DATE}(?= ?(?:г\\.? ?р\\.|г(?:\\.|ода) рождения|года рождения|ж\\. ?т\\.|(?:жылы |ж\\. )?туған))`, 'gu')],
-  ['ДОКУМЕНТ', after('(?:удостоверени\\p{L}*|уд\\. ?л(?:ич)?\\.|куәлі\\p{L}*|паспорт\\p{L}*|identity card|ID card|passport)[^\\d\\n]{0,30}', '\\d{9}(?!\\d)')],
+  ['ДОКУМЕНТ', after('(?:удостоверени\\p{L}*|уд\\. ?л(?:ич)?\\.|куәлі\\p{L}*|паспорт\\p{L}*|identity card|ID card|passport)[^\\d\\n]{0,30}', '\\d{3} ?\\d{3} ?\\d{3}(?! ?\\d)')],
   ['ДОКУМЕНТ', after('(?:свидетельств\\p{L}* о (?:рождении|браке|смерти)|туу туралы куәлі\\p{L}*)[^\\d\\n]{0,40}', '\\d{6,7}(?!\\d)')],
   ['ДОКУМЕНТ', after('driver.?s licen[cs]e[^\\d\\n]{0,15}?(?=[A-Z]{0,3}\\d)', '[A-Z]{0,3}\\d{6,9}(?!\\d)')],
   ['ДОКУМЕНТ', after('паспорт[^\\d\\n]{0,40}', '\\d{2} ?\\d{2}[^\\d\\n]{0,12}\\d{6}(?!\\d)')],
@@ -369,6 +369,8 @@ const RULES = [
   ['ИМЯ', after(`${START}${ROLE} ?(?:[:—–-]|_{2,})[ _/(«"\\t]*\\n?[ _/(«"\\t]*`, ROLE_NAME, nameOnly)],
   ['ИМЯ', after('_{3,} ?[/(]? ?', ROLE_NAME, nameOnly)],
   ['ИМЯ', findAfterRole],
+  // "ИП «Садыков»": a business that carries the name of its owner.
+  ['ИМЯ', after(`${START}(?:ИП|ЖК|жеке кәсіпкер|индивидуальный предприниматель) ?[«"“]`, `${NAME}(?: ${NAME})?`, nameOnly)],
   ['ИМЯ', findPersons(new RegExp(`(?<=${BEFORE_NAME})${PERSON}${END}`, 'gu'))],
   ['ИМЯ', findPersons(new RegExp(`${START}${PERSON}${AFTER_NAME}`, 'gu'))],
 ];
@@ -384,7 +386,7 @@ const LATIN_SURNAME =
   "[A-Z][A-Za-z'’-]*(?:ov|ev|yev|ova|eva|yeva|in|ina|yn|yna|sky|skiy|skaya|enko|chuk|uly|kyzy|OV|EV|OVA|EVA|IN|INA|SKY|SKAYA|ENKO|ULY|KYZY)";
 const LATIN_PERSON = `${LATIN_NAME}(?: ${LATIN_NAME}){1,2}`;
 const STREET = '(?:Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Lane|Boulevard|Blvd\\.?)';
-const FLAT = '(?:,? *(?:apt\\.?|apartment|flat|room|No\\.?) *\\d+[A-Za-z]?)?';
+const FLAT = '(?:,? *(?:[Aa]pt\\.?|[Aa]partment|[Ff]lat|[Rr]oom|No\\.?) *\\d+[A-Za-z]?)?';
 const ENGLISH_CONTRACT_WORD =
   /^(?:agreement|contract|annex|appendix|schedule|landlord|tenant|lessor|lessee|employer|employee|lender|borrower|seller|buyer|purchaser|customer|client|contractor|provider|supplier|agent|party|parties|company|limited|liability|llp|llc|ltd|inc|jsc|bank|republic|kazakhstan|civil|labou?r|code|law|court|service|services|rental|lease|loan|sale|work|the|this|and|of|in|general|director|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|iin|bin|iban|apartment|street|section|article|clause)$/i;
 

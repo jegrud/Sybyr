@@ -62,14 +62,21 @@ export class PayerWallet {
     this.#process = child;
   }
 
+  async #getReady() {
+    await this.#start();
+    await until(() => this.#client.isSynced(), START_MS, 'start');
+    if ((await this.#client.status()).network !== this.#network) {
+      throw Object.assign(new Error('The wallet is on another network'), { code: 'wrong_network' });
+    }
+  }
+
   // Runs `work` with the wallet up. The wallet stops a while after the last
   // piece of work, never during one.
   async #use(work) {
     clearTimeout(this.#restTimer);
     this.#users += 1;
     try {
-      await this.#start();
-      await until(() => this.#client.isSynced(), START_MS, 'start').catch((error) => {
+      await this.#getReady().catch((error) => {
         throw Object.assign(error, { notSent: true });
       });
       return await work();
@@ -87,24 +94,22 @@ export class PayerWallet {
     await this.#use(() => {}).catch(() => {});
   }
 
-  // Resolves to the transaction id. One payment at a time, because all of them
-  // spend the same coins. `notSent` on an error: nothing left the wallet.
-  pay(payment) {
-    const sent = this.#queue.then(() => this.#use(() => this.#send(payment)));
+  // Pays { address, zatoshis, memo }, one or several in one transaction, and
+  // resolves to its id. One transaction at a time, because all of them spend the
+  // same coins. `notSent` on an error: nothing left the wallet.
+  pay(...payments) {
+    const sent = this.#queue.then(() => this.#use(() => this.#send(payments)));
     this.#queue = sent.catch(() => {});
     return sent;
   }
 
-  async #send({ address, zatoshis, memo }) {
-    if ((await this.#client.status()).network !== this.#network) {
-      throw Object.assign(new Error('The wallet is on another network'), { code: 'wrong_network', notSent: true });
-    }
-    const recipient = {
+  async #send(payments) {
+    const recipients = payments.map(({ address, zatoshis, memo }) => ({
       address,
       amount: Number(formatZec(zatoshis)),
       memo: Buffer.from(memo).toString('hex'),
-    };
-    const operation = await this.#client.call('z_sendmany', 'ANY_ORCHARD', [recipient], 1, null, 'FullPrivacy').catch((failure) => {
+    }));
+    const operation = await this.#client.call('z_sendmany', 'ANY_ORCHARD', recipients, 1, null, 'FullPrivacy').catch((failure) => {
       // The wallet answered with a refusal, so it did not even start.
       throw Object.assign(failure, { notSent: failure.code !== null && failure.name === 'ZecdError' });
     });

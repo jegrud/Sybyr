@@ -9,7 +9,7 @@ import { OrderStore } from './orders.js';
 import { OverpayClient } from './overpay.js';
 import { PayerWallet } from './payer-wallet.js';
 import { PriceFeed } from './price.js';
-import { Refunder } from './refunds.js';
+import { createRefundMarks, Refunder } from './refunds.js';
 import { readSettings, Treasury } from './treasury.js';
 import { Worker } from './worker.js';
 import { ZecdClient } from './zecd.js';
@@ -49,11 +49,15 @@ const treasury = new Treasury({
   overpay,
   price,
 });
+const ticketSecret = env.TICKET_SECRET || null;
+// Only where a page can bring an order back does a refund need a mark.
+const marks = ticketSecret && createRefundMarks(ticketSecret);
 const worker = new Worker({
   store,
   wallet,
   client: overpay,
   minConfirmations: Number(env.MIN_CONFIRMATIONS ?? 1),
+  readRefund: marks?.read,
 });
 
 // Only on testnet, and only for our own example contracts.
@@ -87,7 +91,16 @@ function createRefunder() {
   if (!(perDay > 0) || (!demoWallet && !canSpend)) return null;
   const { ZECD_URL: url, ZECD_USER: user, ZECD_PASSWORD: password } = env;
   const sender = demoWallet ?? new PayerWallet({ url, user, password, network });
-  return new Refunder({ store, network, perDay, pay: (payment) => sender.pay(payment) });
+  return new Refunder({
+    store,
+    network,
+    perDay,
+    marks,
+    // The demo wallet is small and does not get what customers pay.
+    largest: demoWallet ? 500_000n : null,
+    pay: (...payments) => sender.pay(...payments),
+    onFailed: (id) => worker.rescan(id),
+  });
 }
 
 // A wallet rebuilt from its viewing key hands out the same first address every
@@ -106,7 +119,7 @@ const app = createApp({
   version: env.RENDER_GIT_COMMIT ?? null,
   demoPayer: createDemoPayer(),
   refunder: createRefunder(),
-  ticketSecret: env.TICKET_SECRET || null,
+  ticketSecret,
   onRestore: (id) => worker.rescan(id),
   ordersOnChain: () => worker.ordersOnChain,
 });
