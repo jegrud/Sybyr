@@ -42,16 +42,19 @@ export class Worker {
   #watcher;
   #retryMs;
   #log;
+  #now;
   #active = new Map();
 
-  constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log }) {
+  constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log, now = Date.now }) {
     this.#store = store;
     this.#client = client;
     this.#retryMs = retryMs;
     this.#log = log;
+    this.#now = now;
     this.#watcher = new PaymentWatcher({
       wallet,
       minConfirmations,
+      now,
       findOrder: (address, paidId) => {
         // The memo names the order. The address alone is only a hint, for
         // payments whose memo is missing or wrong.
@@ -148,7 +151,7 @@ export class Worker {
     const answer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify(review)));
     const spentCents = (order.spentCents ?? 0) + costCents;
     // The document is no longer needed, so it goes away right now.
-    const done = { state: 'done', answer, document: null, spentCents, answeredAt: Date.now() };
+    const done = { state: 'done', answer, document: null, spentCents, answeredAt: this.#now() };
     if (this.#store.update(order.id, done)) {
       const zatoshis = order.receivedZatoshis ?? order.zatoshis;
       this.#store.recordCompleted({ zatoshis, costCents: spentCents });

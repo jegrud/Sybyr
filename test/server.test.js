@@ -38,6 +38,7 @@ async function start(t, { replies = [], retryMs = 0, options = {} } = {}) {
   let addresses = 0;
   const calls = [];
   const logs = [];
+  const clock = { ahead: 0 };
   const wallet = {
     newAddress: async () => `address-${(addresses += 1)}`,
     receivedSince: async () => ({ payments, cursor: 'tip' }),
@@ -53,7 +54,7 @@ async function start(t, { replies = [], retryMs = 0, options = {} } = {}) {
   const boot = () => {
     const store = new OrderStore(directory);
     const log = (line) => logs.push(line);
-    return { store, worker: new Worker({ store, wallet, client, minConfirmations: 1, retryMs, log }) };
+    return { store, worker: new Worker({ store, wallet, client, minConfirmations: 1, retryMs, log, now: () => Date.now() + clock.ahead }) };
   };
   const running = boot();
   const app = createApp({
@@ -97,7 +98,7 @@ async function start(t, { replies = [], retryMs = 0, options = {} } = {}) {
   };
   const disk = () => readdirSync(join(directory, 'orders'))
     .map((name) => readFileSync(join(directory, 'orders', name), 'utf8')).join('\n');
-  return { ...running, base, boot, request, order, pay, disk, calls, logs };
+  return { ...running, clock, base, boot, request, order, pay, disk, calls, logs };
 }
 
 test('an order goes from upload to an answer only its customer can read', async (t) => {
@@ -152,6 +153,8 @@ test('without the right payment the AI is never called', async (t) => {
   for (const [expected, fields] of cases) {
     const order = await s.order();
     s.pay(order, { id: expected, ...fields });
+    await s.worker.poll();
+    s.clock.ahead += 61_000; // A missing memo is certain only after a minute.
     await s.worker.poll();
     assert.equal((await s.request('GET', `/api/orders/${order.id}`)).body.state, expected);
     assert.equal(s.calls.length, 0);

@@ -68,11 +68,18 @@ test('the required number of confirmations is respected', async () => {
   assert.deepEqual(t.states(), ['seen', 'paid']);
 });
 
-test('a memo that arrives after the output is still picked up', async () => {
-  const t = await setup();
+test('a memo that arrives after the output is still picked up, without a false alarm', async () => {
+  const clock = { now: 0 };
+  const t = await setup({ now: () => clock.now });
   await t.poll(t.payment({ memo: null }));
+  clock.now = 50_000;
+  await t.poll(t.payment({ memo: null }));
+  assert.deepEqual(t.states(), ['seen'], 'nobody is told to pay again yet');
+  clock.now = 70_000;
+  await t.poll(); // The wallet no longer repeats it.
+  assert.deepEqual(t.states(), ['seen', 'no_memo']);
   await t.poll(t.payment({}));
-  assert.deepEqual(t.states(), ['no_memo', 'paid']);
+  assert.deepEqual(t.states(), ['seen', 'no_memo', 'paid']);
 });
 
 test('too little money does not unlock the order, more than enough does', async () => {
