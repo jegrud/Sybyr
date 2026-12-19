@@ -67,13 +67,17 @@ mkdir -p "$DATA"
 
 # The viewing key comes from the merchant wallet on this computer, or from
 # SYBYR_UFVK when that wallet lives elsewhere. It shows all payments, so it is
-# not printed.
+# not printed. Without the block height at which the merchant wallet was made
+# (BIRTHDAY), zecd would scan years of blocks first.
 init_shop() {
-  local ready=$DATA/ready key
+  local ready=$DATA/ready merchant=$SYBYR_HOME/wallets/merchant key birthday=${BIRTHDAY:-}
   if [ -e "$ready" ]; then echo "shop already exists, left unchanged"; return; fi
-  key=${SYBYR_UFVK:-$("$ZECD" --datadir "$SYBYR_HOME/wallets/merchant" --testnet --server zecrocks \
+  if [ -z "$birthday" ] && [ -z "${SYBYR_UFVK:-}" ]; then
+    birthday=$(sed -nE 's/^birthday *= *([0-9]+) *$/\1/p' "$merchant/default/keys.toml")
+  fi
+  key=${SYBYR_UFVK:-$("$ZECD" --datadir "$merchant" --testnet --server zecrocks \
     export-ufvk --wallet default)}
-  "$ZECD" "${COMMON[@]}" init --wallet default --ufvk "$key" ${BIRTHDAY:+--birthday "$BIRTHDAY"} > /dev/null
+  "$ZECD" "${COMMON[@]}" init --wallet default --ufvk "$key" ${birthday:+--birthday "$birthday"} > /dev/null
   touch "$ready"
   echo "shop created. It can see payments to the merchant wallet, but not spend them"
 }

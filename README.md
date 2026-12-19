@@ -128,7 +128,28 @@ npm run dev
 
 Open http://localhost:3100. The wallet and the AI are **simulated** and say so; hiding, encryption and the server are real. To "pay", press *Copy* next to *Everything in one link*, paste the link into the terminal and press Enter.
 
-### The real thing, on testnet
+### The real thing, with Docker
+
+The shortest way, and the only one on macOS. You need Docker with Compose and an [Overpay developer key](https://overpay.com/account/api_keys) with a few cents of credit.
+
+```bash
+cp .env.example .env      # put the Overpay key after OVERPAY_TOKEN=, nothing else
+docker compose up
+```
+
+Open http://127.0.0.1:3000. If that port is taken, start with `SYBYR_PORT=3030 docker compose up` and open that port instead. The first start builds the image, which takes a few minutes, and creates the wallets. Later starts take about 10 seconds and keep wallets and orders. `docker compose down -v` deletes everything, including the merchant's seed phrase.
+
+The running containers hold only the viewing key. The seed phrase stays in the volume `merchant`, which no running container mounts, and the wallet's RPC port is not reachable from outside.
+
+To pay from a test wallet inside Docker:
+
+```bash
+docker compose --profile customer up                        # in its own terminal
+docker compose exec app npm run pay                         # an address for the faucet
+docker compose exec app npm run pay -- "zcash:utest1..."    # pays the link from the page
+```
+
+### The real thing, without Docker
 
 1. Start the wallet and leave it running: `scripts/wallet.sh run shop`
 2. Copy `.env.example` to `.env`. Put in your Overpay key, and as `ZECD_PASSWORD` the content of `~/sybyr/wallets/rpc-password`, which the first start of the wallet creates.
@@ -198,6 +219,7 @@ We did this on testnet on December 19, 2026:
 | Paid from | Transaction |
 | --- | --- |
 | [Zingo PC](https://github.com/zingolabs/zingo-pc) 3.1.1, an ordinary wallet, over its Nym mixnet route | `d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6` |
+| Our own zecd test wallet, to the server running in Docker | `a89f7f74868d581c6e801b7b4482e45a804259ecbcbdbc352bd4c266f82de821` |
 | Our own zecd test wallet, received by the server with the wallet that cannot spend | `bf851dd94c461ca3889e28ef223248f6dc2b0adc621d30b3b3d61251d4643155` |
 
 In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one link* on the page. Address, amount and memo fill themselves in. With Zingo, the payment was confirmed 56 seconds after the server first saw it, and the review was ready 14 seconds later.
@@ -225,6 +247,7 @@ Code that spends money on its own should rather do too little than too much:
 - Files: .pdf with a text layer, .docx and plain text. Scans and photos are recognised as such, but not read.
 - No automatic refunds. If three answers in a row cannot be used, the order fails and the money is not returned. Underpayments are not added up: the full price has to arrive in one payment.
 - Checked in Chromium browsers only. The Kazakh texts were written by AI and not yet reviewed by a native speaker.
+- Docker was checked on x86-64 only. The wallet program also has an ARM64 build, which the image would use.
 - It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
 
 **Known risks**
