@@ -4,9 +4,9 @@
 
 *Sybyr* (сыбыр) is Kazakh for "whisper". The interface speaks Kazakh, Russian and English.
 
-| Hide | Pay | Read |
-| --- | --- | --- |
-| ![Personal data covered by black bars](docs/images/hide.jpg) | ![QR code with the key in the memo](docs/images/pay.jpg) | ![Dangerous clauses with suggested changes](docs/images/review.jpg) |
+| 1. Hide | 2. Check what left | 3. Pay, the key is in the memo | 4. Read |
+| --- | --- | --- | --- |
+| ![Personal data covered by black bars](docs/images/hide.jpg) | ![What was sent to the server next to what stayed in the browser](docs/images/check.jpg) | ![QR code and link with the key in the memo](docs/images/pay.jpg) | ![Dangerous clauses with suggested changes](docs/images/review.jpg) |
 
 - **Category:** Identity, Access & Communication
 - **Challenge:** Overpay, "Open for Business"
@@ -16,7 +16,7 @@
 
 ## Try it in two minutes, without installing anything
 
-Open https://sybyr.onrender.com. The coins are free test coins. The free host falls asleep when nobody visits, so the first page may take a minute.
+Open https://sybyr.onrender.com. The coins are free test coins. The free host falls asleep when nobody visits, so the first page and the first order may take a minute each; the page says what it is waiting for.
 
 1. Press *Use the example*, then *Hide personal data*. The black bars are applied in your browser.
 2. Press *Encrypt and pay*. Until the payment arrives, the server holds only ciphertext. Open *See what was sent to the server* to check that yourself.
