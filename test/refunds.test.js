@@ -383,3 +383,62 @@ test('an uncertain refund is settled by its mark on the chain', async (t) => {
   await s.arrive([order, 100_000n], [order, 1n, { memo, txid: 'found' }]);
   assert.deepEqual((await order.read()).refund, { zatoshis: '85000', status: 'sent', txid: 'found' });
 });
+
+// Review 2: each of these fails on purpose and shows a fault. They pass once it is fixed.
+
+test('review 2: a wiped server whose wallet is slow to read the chain refunds the same money twice', async (t) => {
+  const s = await start(t, { secret: 'stable secret', aiWorks: true });
+  const order = await s.order();
+  await s.arrive([order, 100_000n]);
+  assert.equal((await order.refund()).status, 202);
+  await s.refunder.idle();
+  // The rebuilt wallet has read the block with the payment, not yet the later one with the mark.
+  const mark = s.chain.splice(0);
+  await s.wipe();
+  assert.equal((await order.restore()).status, 201);
+  s.caughtUp = false;
+  await s.arrive([order, 100_000n]);
+  s.clock.now += 4 * 60_000; // After three minutes the watcher stops waiting for the wallet.
+  await s.arrive([order, 100_000n]);
+  await order.refund();
+  await s.refunder.idle();
+  s.chain.unshift(...mark);
+  assert.equal(s.sent.length, 1, 'the money went back twice');
+});
+
+test('review 2: an order with money that the host wipes after its first day cannot come back', async (t) => {
+  const s = await start(t, { secret: 'stable secret' });
+  const order = await s.order();
+  await s.arrive([order, 100_000n]);
+  assert.equal((await order.read()).state, 'underpaid');
+  // Orders with money are kept for a week, so the customer may ask for the refund tomorrow.
+  s.clock.now += 25 * 60 * 60 * 1000;
+  assert.equal((await order.read()).refundableZatoshis, String(100_000n - REFUND_FEE));
+  await s.wipe();
+  assert.equal((await order.restore()).status, 201, 'the ticket of an order with money expired after a day');
+});
+
+test('review 2: a deleted order comes back after a restart, and its payment buys a second review', async (t) => {
+  const s = await start(t, { secret: 'stable secret', aiWorks: true });
+  const order = await s.order();
+  await s.arrive([order, PRICE]);
+  assert.equal((await order.read()).state, 'done');
+  assert.equal((await s.request('DELETE', `/orders/${order.id}`, { password: order.password })).status, 200);
+  // A free host restarts after every quiet quarter of an hour. The list of deleted orders is in memory only.
+  await s.wipe();
+  assert.equal((await order.restore()).status, 422, 'the deleted order was accepted again');
+});
+
+test('review 2: our demo payment can be refunded to the visitor once the order came back with its ticket', async (t) => {
+  const s = await start(t, { secret: 'stable secret' }); // The AI keeps failing, so the order ends as failed.
+  const order = await s.order();
+  s.store.update(order.id, { demo: true }); // What POST /api/demo-payment does once our wallet pays.
+  await s.arrive([order, PRICE]);
+  assert.equal((await order.read()).state, 'failed');
+  assert.equal((await order.refund()).status, 422, 'we paid for this one ourselves');
+  await s.wipe();
+  assert.equal((await order.restore()).status, 201);
+  await s.arrive([order, PRICE]);
+  assert.equal((await order.read()).state, 'failed');
+  assert.equal((await order.refund()).status, 422, 'the money of our demo wallet went to the visitor');
+});
