@@ -110,6 +110,8 @@ npm install
 - Linux or WSL on x86-64 or ARM64, for the zecd wallet. Node can run on Windows next to it.
 - An [Overpay developer key](https://overpay.com/account/api_keys) with a few cents of credit. Set a spend limit on it.
 
+Run the `scripts/wallet.sh` commands in a Linux or WSL terminal, inside the `Sybyr` folder. In WSL, a folder cloned in Windows is under `/mnt/c/...`, for example `cd "/mnt/c/Users/<you>/Desktop/Sybyr"`.
+
 ```bash
 scripts/wallet.sh install          # downloads zecd and verifies its checksum
 scripts/wallet.sh init merchant    # the wallet that receives payments
@@ -126,7 +128,7 @@ There are two npm dependencies, both served by our own server: [`qrcode-generato
 npm run dev
 ```
 
-Open http://localhost:3100. The wallet and the AI are **simulated** and say so; hiding, encryption and the server are real. To "pay", press *Copy* next to *Everything in one link*, paste the link into the terminal and press Enter.
+Open http://localhost:3100. The wallet and the AI are **simulated** and say so; hiding, encryption and the server are real. To "pay", press *Copy* next to *Everything in one link*, paste the link into the terminal where `npm run dev` is running and press Enter. Stop the server with Ctrl+C.
 
 ### The real thing, with Docker
 
@@ -152,7 +154,7 @@ docker compose exec app npm run pay -- "zcash:utest1..."    # pays the link from
 ### The real thing, without Docker
 
 1. Start the wallet and leave it running: `scripts/wallet.sh run shop`
-2. Copy `.env.example` to `.env`. Put in your Overpay key, and as `ZECD_PASSWORD` the content of `~/sybyr/wallets/rpc-password`, which the first start of the wallet creates.
+2. Copy `.env.example` to `.env`. Put in your Overpay key, and as `ZECD_PASSWORD` the content of `~/sybyr/wallets/rpc-password`, which the first start of the wallet creates. Show it with `cat ~/sybyr/wallets/rpc-password` in the Linux or WSL terminal.
 3. Run `npm start` and open http://localhost:3000.
 4. Pay with any testnet wallet that supports memos. Free coins: [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev) or [fauzec.com](https://fauzec.com).
 
