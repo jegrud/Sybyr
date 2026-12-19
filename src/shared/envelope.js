@@ -60,6 +60,16 @@ export async function deriveOrderId(orderKey) {
   return toBase64Url(await derive(orderKey, 'order-id', 16));
 }
 
+// Only who has the order key can make this password, and only with it can the
+// order be erased before its time. The server learns its fingerprint at first.
+export async function deriveErasePassword(orderKey) {
+  return toBase64Url(await derive(orderKey, 'erase', 16));
+}
+
+export async function fingerprint(text) {
+  return toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text))));
+}
+
 async function cipherParams(orderKey, purpose, iv) {
   if (!PURPOSES.has(purpose)) throw new TypeError(`Unknown purpose: ${purpose}`);
   const raw = await derive(orderKey, `${purpose}-key`, 32);

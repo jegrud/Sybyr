@@ -10,7 +10,9 @@ import { TEXTS } from './i18n.js';
 import {
   buildMemo,
   createOrderKey,
+  deriveErasePassword,
   deriveOrderId,
+  fingerprint,
   fromBase64Url,
   parseMemo,
   seal,
@@ -211,7 +213,12 @@ async function createOrder() {
   try {
     const key = createOrderKey();
     const id = await deriveOrderId(key);
-    const sent = { id, document: toBase64Url(await seal(key, 'document', redacted.text)), language };
+    const sent = {
+      id,
+      document: toBase64Url(await seal(key, 'document', redacted.text)),
+      language,
+      eraseHash: await fingerprint(await deriveErasePassword(key)),
+    };
     const created = await api('POST', '/orders', sent);
     // Our own example with the automatic hiding, so nothing in it is the visitor's.
     const isExample = redacted.text === exampleText;
@@ -456,7 +463,7 @@ async function showExample() {
 // Erases the order here and on the server.
 async function discard() {
   clearTimeout(pollTimer);
-  const id = order?.id;
+  const { id, key } = order ?? {};
   order = null;
   review = null;
   status = null;
@@ -465,7 +472,9 @@ async function discard() {
   $('source').value = '';
   clearOrder();
   showStep('write');
-  if (id) await api('DELETE', `/orders/${id}`).catch(() => {});
+  if (!id) return;
+  const password = await deriveErasePassword(fromBase64Url(key));
+  await api('DELETE', `/orders/${id}`, { password }).catch(() => {});
 }
 
 // ---- start ----

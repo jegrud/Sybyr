@@ -12,7 +12,9 @@ import { callName, Worker } from '../src/server/worker.js';
 import {
   buildMemo,
   createOrderKey,
+  deriveErasePassword,
   deriveOrderId,
+  fingerprint,
   fromBase64Url,
   seal,
   toBase64Url,
@@ -29,6 +31,8 @@ const REVIEW = JSON.stringify({
   ],
   missing: [],
 });
+
+const eraseHashOf = async (orderKey) => fingerprint(await deriveErasePassword(orderKey));
 
 // A real HTTP server and real files. The wallet, the model and the exchange
 // rate are simulated; live versions are in scripts/.
@@ -87,8 +91,10 @@ async function start(t, { replies = [], retryMs = 0, options = {} } = {}) {
     const orderKey = createOrderKey();
     const id = await deriveOrderId(orderKey);
     const document = toBase64Url(await seal(orderKey, 'document', DOCUMENT));
-    const created = await request('POST', '/api/orders', { id, document, language: 'ru', ...fields });
-    return { orderKey, id, document, created };
+    const eraseHash = await eraseHashOf(orderKey);
+    const created = await request('POST', '/api/orders', { id, document, language: 'ru', eraseHash, ...fields });
+    const erase = async () => request('DELETE', `/api/orders/${id}`, { password: await deriveErasePassword(orderKey) });
+    return { orderKey, id, document, eraseHash, created, erase };
   };
   const pay = ({ orderKey, created }, fields) => {
     payments = [{
@@ -173,7 +179,7 @@ test('an order the server has lost comes back with its ticket and is still paid 
   const { address, zatoshis, createdAt, ticket } = order.created.body;
   const restore = { address, zatoshis, createdAt, ticket };
   const bringBack = (changes = {}, id = order.id) =>
-    s.request('POST', '/api/orders', { id, document: order.document, language: 'ru', restore: { ...restore, ...changes } });
+    s.request('POST', '/api/orders', { id, document: order.document, eraseHash: order.eraseHash, language: 'ru', restore: { ...restore, ...changes } });
 
   // The disk is wiped, and the payment is passed over: nobody knows the order.
   s.store.remove(order.id);
@@ -201,7 +207,7 @@ test('a ticket is for one document: it cannot be swapped, and a deleted order st
   const order = await s.order();
   const restore = order.created.body;
   const bringBack = (fields) =>
-    s.request('POST', '/api/orders', { id: order.id, document: order.document, language: 'ru', restore, ...fields });
+    s.request('POST', '/api/orders', { id: order.id, document: order.document, eraseHash: order.eraseHash, language: 'ru', restore, ...fields });
 
   // Somebody lets us pay for our example and then brings a contract of their own.
   s.store.remove(order.id);
@@ -214,7 +220,7 @@ test('a ticket is for one document: it cannot be swapped, and a deleted order st
   await s.worker.poll();
   await s.worker.idle();
   assert.equal(s.store.stats.completed, 1);
-  await s.request('DELETE', `/api/orders/${order.id}`);
+  await order.erase();
   assert.equal((await bringBack()).status, 422, 'one payment buys one review');
   assert.equal(s.store.stats.completed, 1);
 });
@@ -222,7 +228,8 @@ test('a ticket is for one document: it cannot be swapped, and a deleted order st
 test('two requests for one order at the same moment make one order', async (t) => {
   const s = await start(t);
   const orderKey = createOrderKey();
-  const body = { id: await deriveOrderId(orderKey), language: 'ru', document: toBase64Url(await seal(orderKey, 'document', DOCUMENT)) };
+  const document = toBase64Url(await seal(orderKey, 'document', DOCUMENT));
+  const body = { id: await deriveOrderId(orderKey), language: 'ru', document, eraseHash: await eraseHashOf(orderKey) };
   const answers = await Promise.all([1, 2, 3].map(() => s.request('POST', '/api/orders', body)));
   assert.deepEqual(answers.map(({ status }) => status).sort(), [201, 409, 409]);
   const { address } = answers.find(({ status }) => status === 201).body;
@@ -246,7 +253,7 @@ test('a ticket is worth nothing after a day, or on a server that gives none', as
   const order = await s.order();
   s.store.remove(order.id);
   clock.now += KEEP_MS;
-  const body = { id: order.id, document: order.document, language: 'ru', restore: order.created.body };
+  const body = { id: order.id, document: order.document, eraseHash: order.eraseHash, language: 'ru', restore: order.created.body };
   assert.equal((await s.request('POST', '/api/orders', body)).status, 422);
 
   const plain = await start(t);
@@ -357,7 +364,14 @@ test('after a crash the paid order is finished, not lost or paid twice', async (
 test('orders can be deleted at once and disappear after a day', async (t) => {
   const s = await start(t);
   const [first, second] = [await s.order(), await s.order()];
-  assert.equal((await s.request('DELETE', `/api/orders/${first.id}`)).status, 200);
+  const refused = [undefined, {}, { password: 'guess' }, { password: first.eraseHash }, { password: await deriveErasePassword(second.orderKey) }];
+  for (const body of refused) {
+    const { status } = await s.request('DELETE', `/api/orders/${first.id}`, body);
+    assert.ok([400, 403].includes(status), JSON.stringify(body));
+  }
+  assert.ok(s.store.get(first.id), 'the id alone does not erase an order');
+  assert.equal((await first.erase()).status, 200);
+  assert.equal((await first.erase()).status, 404);
   assert.equal((await s.request('GET', `/api/orders/${first.id}`)).status, 404);
   s.store.removeExpired(Date.now() + KEEP_MS - 60_000);
   assert.ok(s.store.get(second.id));
@@ -387,7 +401,8 @@ test('the longest allowed contract is accepted in every alphabet, and is not kep
   const key = createOrderKey();
   const document = toBase64Url(await seal(key, 'document', '₸'.repeat(maxDocumentChars)));
   const id = await deriveOrderId(key);
-  assert.equal((await s.request('POST', '/api/orders', { id, document, language: 'ru' })).status, 201);
+  const eraseHash = await eraseHashOf(key);
+  assert.equal((await s.request('POST', '/api/orders', { id, document, language: 'ru', eraseHash })).status, 201);
   assert.equal(s.store.get(id).document, undefined);
   assert.equal(s.store.document(id), document);
   assert.equal(s.boot().store.document(id), document);
@@ -446,6 +461,7 @@ test('bad orders are refused', async (t) => {
   assert.equal(await status({ document: 'A'.repeat(41) }), 422, 'not a length base64 can have');
   assert.equal(await status({ document: 'A'.repeat(MAX_SEALED_CHARS + 1) }), 422);
   assert.equal(await status({ language: 'constructor' }), 422);
+  for (const eraseHash of [undefined, null, 5, 'short']) assert.equal(await status({ eraseHash }), 422);
   assert.equal((await s.request('POST', '/api/orders', 'not json')).status, 400);
   assert.equal((await s.request('POST', '/api/orders', 'null')).status, 422);
   // On its own connection: the server may reset it while the body is still being
@@ -460,8 +476,8 @@ test('bad orders are refused', async (t) => {
   });
   assert.equal(huge, 413);
   const order = await s.order();
-  const { id, document } = order;
-  assert.equal((await s.request('POST', '/api/orders', { id, document, language: 'ru' })).status, 409);
+  const { id, document, eraseHash } = order;
+  assert.equal((await s.request('POST', '/api/orders', { id, document, language: 'ru', eraseHash })).status, 409);
 });
 
 test('all spellings of an IPv6 network are one visitor', () => {
@@ -484,7 +500,7 @@ test('behind a proxy each visitor has an own limit, and a direct visitor cannot 
   const send = async (s, address) => {
     const key = createOrderKey();
     const body = JSON.stringify({
-      id: await deriveOrderId(key), language: 'ru', document: toBase64Url(await seal(key, 'document', DOCUMENT)),
+      id: await deriveOrderId(key), language: 'ru', document: toBase64Url(await seal(key, 'document', DOCUMENT)), eraseHash: await eraseHashOf(key),
     });
     // Forged by the visitor, and never believed.
     const headers = { 'CF-Connecting-IP': address, 'X-Forwarded-For': `${Math.random()}` };

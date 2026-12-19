@@ -1,10 +1,10 @@
 // HTTP API and static files. No cookies, no accounts, no request log.
 //
 //   GET    /api/info         price, network and limits
-//   POST   /api/orders       { id, document, language } -> address and amount
+//   POST   /api/orders       { id, document, language, eraseHash } -> address and amount
 //                            with { restore }: an order this server has lost
 //   GET    /api/orders/:id   state, and the encrypted answer when it is done
-//   DELETE /api/orders/:id   erase the order now instead of after 24 hours
+//   DELETE /api/orders/:id   { password } -> erase the order now, not after 24 hours
 //   POST   /api/demo-payment { id, memo } -> we pay for our own example contract
 //
 // The browser never sends the order key here. It sends the order id, which is
@@ -17,6 +17,7 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 
 import { LANGUAGES, MAX_DOCUMENT_CHARS } from './analyze.js';
+import { fingerprint } from '../shared/envelope.js';
 import { DemoPayError } from './demo-payer.js';
 import { isOrderId, KEEP_MS } from './orders.js';
 
@@ -168,26 +169,26 @@ export function createApp({
   // Fixes everything about an order: without our signature somebody could claim
   // another address or a lower price, or swap the document after the demo wallet
   // agreed to pay for our example.
-  const sign = ({ id, address, zatoshis, createdAt, language, document }) => {
+  const sign = ({ id, address, zatoshis, createdAt, language, document, eraseHash }) => {
     const contents = createHash('sha256').update(document).digest('base64url');
-    const fields = JSON.stringify([id, address, zatoshis, createdAt, language, contents]);
+    const fields = JSON.stringify([id, address, zatoshis, createdAt, language, contents, eraseHash]);
     return createHmac('sha256', ticketSecret).update(fields).digest();
   };
   // A customer who deleted an order does not get it back, or one payment could
   // be turned into many finished orders.
   const deleted = new Set();
 
-  function isOurs({ id, language, document }, { address, zatoshis, createdAt, ticket }) {
+  function isOurs({ id, language, document, eraseHash }, { address, zatoshis, createdAt, ticket }) {
     if (!ticketSecret || typeof ticket !== 'string' || deleted.has(id)) return false;
     const given = Buffer.from(ticket, 'base64url');
-    const expected = sign({ id, address, zatoshis, createdAt, language, document });
+    const expected = sign({ id, address, zatoshis, createdAt, language, document, eraseHash });
     return given.length === expected.length && timingSafeEqual(given, expected) && now() - createdAt < KEEP_MS;
   }
 
   async function createOrder(request) {
     if (!allowOrder(visitor(request))) throw new HttpError(429, 'too_many_orders');
     const body = await readJson(request);
-    const { id, document, language, restore } = body ?? {};
+    const { id, document, language, eraseHash, restore } = body ?? {};
     if (
       !isOrderId(id) ||
       typeof document !== 'string' ||
@@ -195,6 +196,7 @@ export function createApp({
       document.length > MAX_SEALED_CHARS ||
       document.length % 4 === 1 || // No bytes encode to such a length.
       !/^[A-Za-z0-9_-]+$/.test(document) ||
+      !/^[A-Za-z0-9_-]{43}$/.test(eraseHash) ||
       typeof language !== 'string' ||
       !Object.hasOwn(LANGUAGES, language)
     ) {
@@ -211,7 +213,7 @@ export function createApp({
     // Asked again: the same order may have arrived twice while we waited.
     if (store.get(id)) throw new HttpError(409, 'order_exists');
     if (!store.makeRoom(MAX_STORED_ORDERS, now())) throw new HttpError(503, 'busy');
-    const order = { id, createdAt, language, document, address, zatoshis, state: 'waiting' };
+    const order = { id, createdAt, language, document, eraseHash, address, zatoshis, state: 'waiting' };
     store.save(order);
     if (restore) onRestore(id);
     return {
@@ -227,6 +229,19 @@ export function createApp({
     if (!order) throw new HttpError(404, 'not_found');
     const { state, answer = null, reason = null, receivedZatoshis = '0', zatoshis } = order;
     return { state, answer, reason, zatoshis, receivedZatoshis, demo: demoPayer?.progress(id) ?? null };
+  }
+
+  // The id alone is not enough: it is part of addresses that a host may log.
+  async function eraseOrder(request, id) {
+    const { password } = (await readJson(request)) ?? {};
+    const order = store.get(id);
+    if (!order) throw new HttpError(404, 'not_found');
+    if (typeof password !== 'string' || (await fingerprint(password)) !== order.eraseHash) {
+      throw new HttpError(403, 'wrong_password');
+    }
+    store.remove(id);
+    deleted.add(id);
+    return { state: 'deleted' };
   }
 
   async function payDemo(request) {
@@ -248,10 +263,7 @@ export function createApp({
     if (path === '/api/demo-payment' && request.method === 'POST') return [202, await payDemo(request)];
     const id = /^\/api\/orders\/([^/]+)$/.exec(path)?.[1];
     if (id && request.method === 'GET') return [200, readOrder(id)];
-    if (id && request.method === 'DELETE') {
-      if (store.remove(id)) deleted.add(id);
-      return [200, { state: 'deleted' }];
-    }
+    if (id && request.method === 'DELETE') return [200, await eraseOrder(request, id)];
     throw new HttpError(404, 'not_found');
   }
 

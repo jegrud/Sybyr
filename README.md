@@ -210,6 +210,7 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 - an order the server has lost comes back with its signed ticket, and a changed price, address or document is refused;
 - neither the key nor readable text is ever in the order files on the server. The memo itself, with the key in it, stays in the server's wallet database, as in any wallet;
 - a crash after payment loses no order, and an AI call that did not finish in time is asked for again, not bought again;
+- an order can be erased only with a password made from its key, the order id is not enough;
 - one visitor cannot flood the server, also not with a forged address;
 - a paid order outlives an outage of the AI service: it is retried for up to 7 days, and the customer is told not to pay again;
 - findings with an invented quote are dropped;
