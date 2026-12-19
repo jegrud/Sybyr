@@ -37,6 +37,7 @@ let redacted = null;
 // { id, key, entries, address, zatoshis, network }. An order opened with a memo
 // has no address and no entries: they existed only in the tab that was closed.
 let order = null;
+let exampleText = null; // Set while the field holds our example, unchanged.
 let review = null;
 let status = null; // { state, reason }
 let pollTimer = null;
@@ -205,7 +206,9 @@ async function createOrder() {
     const id = await deriveOrderId(key);
     const sealed = toBase64Url(await seal(key, 'document', redacted.text));
     const created = await api('POST', '/orders', { id, document: sealed, language });
-    order = { id, key: toBase64Url(key), entries: redacted.entries, ...created };
+    // Our own example with the automatic hiding, so nothing in it is the visitor's.
+    const isExample = redacted.text === exampleText;
+    order = { id, key: toBase64Url(key), entries: redacted.entries, isExample, ...created };
     // This tab only: closing it erases the key.
     sessionStorage.setItem(SAVED_ORDER, JSON.stringify(order));
     status = { state: 'waiting' };
@@ -275,6 +278,29 @@ function renderPayment() {
   );
 }
 
+// For visitors without a testnet wallet: we pay for our own example contract.
+function renderDemo() {
+  const { state, demo } = status;
+  const possible = order.isExample && info?.demoPayment && ['waiting', 'offline'].includes(state);
+  $('demo').hidden = !possible && !(demo === 'sending' && state === 'waiting');
+  $('demo-pay').hidden = demo === 'sending' || demo === 'sent';
+  $('demo-status').hidden = !demo;
+  $('demo-status').textContent = demo ? t(`demo_${demo}`) : '';
+}
+
+async function payDemo() {
+  $('demo-pay').disabled = true;
+  try {
+    const { demo } = await api('POST', '/demo-payment', { id: order.id, memo: buildMemo(fromBase64Url(order.key)) });
+    status = { ...status, demo };
+  } catch {
+    status = { ...status, demo: 'failed' };
+  } finally {
+    $('demo-pay').disabled = false;
+  }
+  renderStatus();
+}
+
 function renderStatus() {
   const { state, reason } = status;
   $('status').textContent = t(state === 'offline' ? 'offline' : `state_${state}`, { reason });
@@ -282,6 +308,7 @@ function renderStatus() {
   $('payment').hidden = !PAYABLE.has(state) || !order.address;
   // Once the money is on its way, one click must not throw the answer away.
   $('cancel').hidden = ['seen', 'paid', 'delayed'].includes(state);
+  renderDemo();
 }
 
 // The memo stays in the customer's wallet after the payment, so it opens the
@@ -309,7 +336,7 @@ async function poll() {
       loadInfo();
       return;
     }
-    status = { state: answer.state, reason: answer.reason };
+    status = { state: answer.state, reason: answer.reason, demo: answer.demo };
   } catch (error) {
     if (order?.id !== id) return;
     status = { state: error.status === 404 ? 'lost' : 'offline' };
@@ -393,6 +420,7 @@ $('file').addEventListener('change', () => {
 });
 $('use-example').addEventListener('click', async () => {
   $('source').value = await (await fetch(`/samples/${EXAMPLES[language]}.txt`)).text();
+  exampleText = redact($('source').value.trim()).text;
   showAlert(null);
 });
 $('hide-selection').addEventListener('click', hideSelection);
@@ -400,6 +428,7 @@ $('back').addEventListener('click', () => showStep('write'));
 $('to-payment').addEventListener('click', createOrder);
 $('cancel').addEventListener('click', discard);
 $('recover-open').addEventListener('click', recoverOrder);
+$('demo-pay').addEventListener('click', payDemo);
 $('new-order').addEventListener('click', discard);
 $('print').addEventListener('click', () => print());
 

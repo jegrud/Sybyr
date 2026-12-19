@@ -4,15 +4,18 @@
 //   POST   /api/orders       { id, document, language } -> address and amount
 //   GET    /api/orders/:id   state, and the encrypted answer when it is done
 //   DELETE /api/orders/:id   erase the order now instead of after 24 hours
+//   POST   /api/demo-payment { id, memo } -> we pay for our own example contract
 //
 // The browser never sends the order key here. It sends the order id, which is
 // derived from the key one way, and puts the key into the payment memo itself.
+// The demo payment is the one exception, see demo-payer.js.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 
 import { LANGUAGES, MAX_DOCUMENT_CHARS } from './analyze.js';
+import { DemoPayError } from './demo-payer.js';
 import { isOrderId } from './orders.js';
 
 const MAX_BODY_BYTES = 400_000;
@@ -104,6 +107,7 @@ export function createApp({
   trustProxy = false,
   temporary = false,
   version = null,
+  demoPayer = null,
   now = Date.now,
 }) {
   const files = loadFiles(folders);
@@ -117,6 +121,7 @@ export function createApp({
       network,
       temporary,
       version,
+      demoPayment: demoPayer?.available ?? false,
       tenge,
       zatoshis: String(zatoshis),
       maxDocumentChars: MAX_DOCUMENT_CHARS,
@@ -164,12 +169,26 @@ export function createApp({
     const order = store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
     const { state, answer = null, reason = null } = order;
-    return { state, answer, reason };
+    return { state, answer, reason, demo: demoPayer?.progress(id) ?? null };
+  }
+
+  async function payDemo(request) {
+    if (!demoPayer) throw new HttpError(404, 'not_found');
+    const { id, memo } = (await readJson(request)) ?? {};
+    const order = isOrderId(id) && store.get(id);
+    if (!order) throw new HttpError(404, 'not_found');
+    try {
+      await demoPayer.start(order, memo);
+    } catch (error) {
+      throw error instanceof DemoPayError ? new HttpError(422, error.code) : error;
+    }
+    return { demo: 'sending' };
   }
 
   async function route(request, path) {
     if (path === '/api/info' && request.method === 'GET') return [200, await info()];
     if (path === '/api/orders' && request.method === 'POST') return [201, await createOrder(request)];
+    if (path === '/api/demo-payment' && request.method === 'POST') return [202, await payDemo(request)];
     const id = /^\/api\/orders\/([^/]+)$/.exec(path)?.[1];
     if (id && request.method === 'GET') return [200, readOrder(id)];
     if (id && request.method === 'DELETE') {

@@ -23,7 +23,7 @@ test('every text the page asks for exists, and no text is left over', () => {
   const code = read('app.js');
   for (const key of Object.keys(TEXTS.ru)) {
     const used = inPage.includes(key) || code.includes(`'${key}'`) || code.includes(`.${key}`);
-    assert.ok(used || key.startsWith('state_'), `not used: ${key}`);
+    assert.ok(used || /^(state|demo)_/.test(key), `not used: ${key}`);
   }
 });
 

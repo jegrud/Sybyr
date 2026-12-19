@@ -3,8 +3,11 @@
 # may wipe its disk at any time, such as Render's free plan. See render.yaml.
 #
 # Needs OVERPAY_TOKEN, SYBYR_UFVK (viewing key of the merchant wallet) and
-# BIRTHDAY (block height at which that wallet was made). There is no spending
-# key here, and the wallet is rebuilt from the chain after every restart.
+# BIRTHDAY (block height at which that wallet was made). The merchant's spending
+# key is never here, and the wallet is rebuilt from the chain after a restart.
+#
+# With DEMO_SEED, the seed phrase of a small testnet wallet, visitors without a
+# wallet can have the example contract paid from it. See demo-payer.js.
 set -euo pipefail
 umask 077
 
@@ -15,6 +18,12 @@ done
 cd "$(dirname "$0")/.."
 scripts/wallet.sh init shop
 unset SYBYR_UFVK
+if [ -n "${DEMO_SEED:-}" ]; then
+  SYBYR_SEED=$DEMO_SEED scripts/wallet.sh init customer
+  export DEMO_PAYMENTS_PER_DAY=${DEMO_PAYMENTS_PER_DAY:-40}
+  export DEMO_WALLET_COMMAND="scripts/wallet.sh run customer"
+  unset DEMO_SEED
+fi
 
 scripts/wallet.sh run shop &
 WALLET_PID=$!

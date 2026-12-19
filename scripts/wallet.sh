@@ -87,6 +87,14 @@ if [ "$ACTION $WALLET" = "init shop" ]; then init_shop; exit; fi
 case "$ACTION" in
   init)
     if [ -s "$SEED" ]; then echo "$WALLET already exists, left unchanged"; exit 0; fi
+    if [ -n "${SYBYR_SEED:-}" ]; then
+      # Restores a wallet from its seed phrase, starting at the block BIRTHDAY.
+      ZECD_MNEMONIC=$SYBYR_SEED "$ZECD" "${COMMON[@]}" init --wallet default --restore \
+        ${BIRTHDAY:+--birthday "$BIRTHDAY"} > /dev/null
+      echo "restored from SYBYR_SEED" > "$SEED"
+      echo "$WALLET restored"
+      exit 0
+    fi
     # The seed phrase is printed once, so it goes straight to a private file.
     "$ZECD" "${COMMON[@]}" init --wallet default > "$SEED.new"
     mv "$SEED.new" "$SEED"

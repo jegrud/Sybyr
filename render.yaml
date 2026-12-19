@@ -15,3 +15,7 @@ services:
         sync: false
       - key: BIRTHDAY
         sync: false
+      # Seed phrase of a small wallet with worthless test coins, for visitors
+      # without a wallet. Never the merchant's.
+      - key: DEMO_SEED
+        sync: false

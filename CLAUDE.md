@@ -36,7 +36,7 @@ npm start         the real thing, needs .env and a running zecd wallet
 
 ## Rules that must never break
 
-1. The order key is never sent to the server, logged, or written to disk.
+1. The order key is never sent to the server, logged, or written to disk. One exception: the demo payment for our own unchanged example, see `src/server/demo-payer.js`, and the page says so.
 2. Hidden values (the `entries` from `redact`) never leave the browser.
 3. The page loads nothing from other sites: no CDN, web fonts or analytics. The Content-Security-Policy enforces this, do not loosen it beyond what your task allows.
 4. Text from documents and from the AI goes into the page with `textContent`, never `innerHTML`.

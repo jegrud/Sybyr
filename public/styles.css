@@ -118,6 +118,11 @@ button:disabled { opacity: .55; cursor: progress; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; }
 
+.demo { margin: 1.75rem 0; padding: 1.25rem 1.5rem; border: 1px dashed var(--accent); border-radius: .5rem; }
+.demo h3 { margin: 0 0 .5rem; }
+.demo p { margin: 0 0 1rem; }
+.demo p:last-child { margin: 0; }
+
 details { margin: 1.5rem 0 0; }
 summary { width: fit-content; color: var(--accent); font-weight: 600; cursor: pointer; }
 .recover-row { display: flex; flex-wrap: wrap; gap: .75rem; }

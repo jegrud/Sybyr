@@ -1,9 +1,13 @@
 // Starts Sybyr: `npm start`. Settings come from .env, see .env.example.
 
+import { readFileSync } from 'node:fs';
+
 import { createApp } from './app.js';
+import { DemoPayer } from './demo-payer.js';
 import { folders } from './folders.js';
 import { OrderStore } from './orders.js';
 import { OverpayClient } from './overpay.js';
+import { PayerWallet } from './payer-wallet.js';
 import { PriceFeed } from './price.js';
 import { readSettings, Treasury } from './treasury.js';
 import { Worker } from './worker.js';
@@ -51,6 +55,25 @@ const worker = new Worker({
   minConfirmations: Number(env.MIN_CONFIRMATIONS ?? 1),
 });
 
+// Only on testnet, and only for our own example contracts.
+function createDemoPayer() {
+  const perDay = Number(env.DEMO_PAYMENTS_PER_DAY ?? 0);
+  if (!(perDay > 0) || network !== 'test') return null;
+  const payerWallet = new PayerWallet({
+    command: env.DEMO_WALLET_COMMAND?.split(' '),
+    url: env.DEMO_ZECD_URL ?? 'http://127.0.0.1:18233',
+    user: env.ZECD_USER,
+    password: env.ZECD_PASSWORD,
+  });
+  payerWallet.warmUp();
+  const example = (name) => readFileSync(new URL(`../../samples/${name}.txt`, import.meta.url), 'utf8');
+  return new DemoPayer({
+    perDay,
+    pay: (payment) => payerWallet.pay(payment),
+    examples: ['rental-ru', 'rental-kk', 'rental-en'].map(example),
+  });
+}
+
 const app = createApp({
   store,
   wallet,
@@ -61,6 +84,7 @@ const app = createApp({
   trustProxy: env.TRUST_PROXY === 'yes',
   temporary: env.TEMPORARY === 'yes',
   version: env.RENDER_GIT_COMMIT ?? null,
+  demoPayer: createDemoPayer(),
 });
 app.listen(PORT, HOST, () => {
   const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;
