@@ -118,6 +118,7 @@ async function loadInfo() {
 function renderInfo() {
   $('to-payment').textContent = t('toPayment', { tenge: info?.tenge ?? '' });
   $('testnet').hidden = info?.network !== 'test';
+  $('testnet').textContent = t(info?.simulated ? 'simulated' : 'testnet');
   $('temporary').hidden = !info?.temporary;
   $('wallet-help').hidden = info?.network !== 'test';
   const { completed = 0, earnedCents = 0, spentCents = 0, onChain = 0 } = info?.stats ?? {};
@@ -322,7 +323,7 @@ async function payDemo() {
 
 function renderStatus() {
   const { state, reason } = status;
-  const amount = (zatoshis) => `${formatZec(BigInt(zatoshis ?? 0))} ${info?.network === 'main' ? 'ZEC' : 'TAZ'}`;
+  const amount = (zatoshis) => `${formatZec(BigInt(zatoshis ?? 0))} ${(order.network ?? info?.network) === 'main' ? 'ZEC' : 'TAZ'}`;
   $('status').textContent = t(state === 'offline' ? 'offline' : `state_${state}`, {
     reason,
     received: amount(status.receivedZatoshis),

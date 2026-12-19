@@ -476,7 +476,7 @@ test('all spellings of an IPv6 network are one visitor', () => {
 test('one visitor cannot flood the server with orders', async (t) => {
   const s = await start(t);
   const statuses = [];
-  for (let i = 0; i < 32; i += 1) statuses.push((await s.order()).created.status);
+  for (let i = 0; i < 62; i += 1) statuses.push((await s.order()).created.status);
   assert.deepEqual(statuses.slice(-3), [201, 429, 429]);
 });
 
@@ -491,17 +491,17 @@ test('behind a proxy each visitor has an own limit, and a direct visitor cannot 
     return (await fetch(`${s.base}/api/orders`, { method: 'POST', body, headers })).status;
   };
   const hosted = await start(t, { options: { visitorHeader: 'cf-connecting-ip', temporary: true } });
-  for (let i = 0; i < 30; i += 1) assert.equal(await send(hosted, '203.0.113.1'), 201);
+  for (let i = 0; i < 60; i += 1) assert.equal(await send(hosted, '203.0.113.1'), 201);
   assert.equal(await send(hosted, '203.0.113.1'), 429);
   assert.equal(await send(hosted, '203.0.113.2'), 201);
-  for (let i = 0; i < 30; i += 1) assert.equal(await send(hosted, `2001:db8:1:2::${i}`), 201);
+  for (let i = 0; i < 60; i += 1) assert.equal(await send(hosted, `2001:db8:1:2::${i}`), 201);
   assert.equal(await send(hosted, '2001:db8:1:2:ffff::1'), 429, 'one IPv6 network is one visitor');
   assert.equal(await send(hosted, '2001:db8:1:3::1'), 201);
   const { temporary, visitorKnown } = (await hosted.request('GET', '/api/info')).body;
   assert.deepEqual([temporary, visitorKnown], [true, false], 'the host should name its visitors');
 
   const direct = await start(t);
-  for (let i = 0; i < 30; i += 1) await send(direct, `203.0.113.${i}`);
+  for (let i = 0; i < 60; i += 1) await send(direct, `203.0.113.${i}`);
   assert.equal(await send(direct, '203.0.113.99'), 429);
 });
 

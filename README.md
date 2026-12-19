@@ -151,7 +151,7 @@ There are two npm dependencies, both served by our own server: [`qrcode-generato
 npm run dev
 ```
 
-Open http://localhost:3100. The wallet and the AI are **simulated** and say so; hiding, encryption and the server are real. To "pay", press *Copy* next to *Everything in one link*, paste the link into the terminal where `npm run dev` is running and press Enter. Stop the server with Ctrl+C.
+Open http://localhost:3100. The wallet and the AI are **simulated**, and the page says so; hiding, encryption and the server are real. To "pay", press *Copy* next to *Everything in one link*, paste the link into the terminal where `npm run dev` is running and press Enter. Stop the server with Ctrl+C.
 
 ### The real thing, with Docker
 
@@ -176,7 +176,7 @@ docker compose exec app npm run pay -- "zcash:utest1..."    # pays the link from
 
 ### A public demo on one server
 
-[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet. That wallet is started only for a payment, works through one payment at a time, and has a daily limit. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
+[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet. That wallet runs for a minute when the server starts and during a payment, works through one payment at a time, and has a daily limit, which starts over when the server restarts. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
 
 ### The real thing, without Docker
 
@@ -261,7 +261,7 @@ In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one
 
 ## 7. Business
 
-One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us about 3 cents of AI. The page shows the running totals. Revenue on testnet is in test coins and has no value; the AI costs are real.
+One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us about 3 cents of AI. The page shows the running totals, which start over when the demo host wipes its disk, and the number of orders paid on chain, which does not. Revenue on testnet is in test coins and has no value; the AI costs are real.
 
 ### It can pay for its own AI
 
@@ -280,8 +280,8 @@ Code that spends money on its own should rather do too little than too much:
 **Incomplete**
 
 - Files: .pdf with a text layer, .docx and plain text. Scans and photos are recognised as such, but not read.
-- No automatic refunds. If three answers in a row cannot be used, the order fails and the money is not returned. Money sent without the memo, or with a wrong one, cannot be matched to an order and is not returned either.
-- Checked in Chromium browsers only. The Kazakh texts were written by AI and not yet reviewed by a native speaker.
+- No automatic refunds. If three runs of two answers each cannot be used, the order fails and the money is not returned. Money sent without the memo, or with a wrong one, cannot be matched to an order and is not returned either.
+- Checked in Chromium browsers only. The Kazakh texts were written by one AI and corrected by another, and not yet reviewed by a native speaker.
 - Docker was checked on x86-64 only. The wallet program also has an ARM64 build, which the image would use.
 - It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
 
@@ -303,7 +303,7 @@ Code that spends money on its own should rather do too little than too much:
 ## 9. Existing work and AI assistance
 
 - **Before the event:** nothing. The first commit is from December 19, 2026.
-- **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. Gemini Neon in Google Antigravity reviewed the code and proved 11 faults with scripts, which were then fixed and turned into tests. The team chose the direction and the category, made the decisions, and owns the accounts and the repository.
+- **AI:** the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above. Gemini Neon in Google Antigravity reviewed the code and proved 12 faults with scripts, which were then fixed and turned into tests, and corrected the Kazakh texts. The team chose the direction and the category, made the decisions, and owns the accounts and the repository.
 - **Third-party code:** `qrcode-generator` (MIT) and `pdfjs-dist` (Apache-2.0). zecd (Apache-2.0 or MIT) is a separate program and is not part of this repository.
 - **Service:** ZEC exchange rate from CoinGecko, or from Kraken and [ExchangeRate-API](https://www.exchangerate-api.com) if it refuses. No customer data is sent there.
 

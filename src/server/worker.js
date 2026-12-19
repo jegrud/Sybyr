@@ -109,7 +109,8 @@ export class Worker {
         // Only the error code is logged: messages could quote the document.
         const code = error.code ?? error.name;
         this.#log(`Order run ${run} failed: ${code}`);
-        const spentCents = (order.spentCents ?? 0) + (error.costCents ?? 0);
+        // A run that is asked for again reports its whole cost when it is done.
+        const spentCents = (order.spentCents ?? 0) + (error.unfinished ? 0 : (error.costCents ?? 0));
         const unusable = (order.unusable ?? 0) + (UNUSABLE.has(code) ? 1 : 0);
         const waits = error.unfinished ? (order.waits ?? 0) + 1 : 0;
         const giveUp = waits > MAX_WAITS;

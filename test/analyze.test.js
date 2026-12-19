@@ -71,6 +71,18 @@ test('findings with an invented quote or missing parts are dropped', () => {
   assert.equal(result.droppedFindings, 5);
 });
 
+test('the cost of an unusable attempt is not lost when the next one breaks', async () => {
+  let calls = 0;
+  const client = {
+    complete: async () => {
+      if ((calls += 1) === 1) return { text: 'not json', model: 'm', chargedCents: 3 };
+      throw Object.assign(new Error('x'), { code: 'upstream_unavailable' });
+    },
+  };
+  const review = analyzeContract({ client, document: DOCUMENT, language: 'ru', orderId: 'order' });
+  await assert.rejects(review, { code: 'upstream_unavailable', costCents: 3 });
+});
+
 test('a fair contract may have no findings at all', () => {
   const result = readAnswer(JSON.stringify(answer({ findings: [], missing: [] })), DOCUMENT);
   assert.deepEqual([result.findings, result.missing], [[], []]);

@@ -27,7 +27,8 @@ const MAX_BODY_BYTES = MAX_SEALED_CHARS + 1_000;
 // Nonce and tag alone: anything shorter cannot be one of our envelopes.
 const MIN_SEALED_CHARS = 38;
 const MAX_STORED_ORDERS = 1_000;
-const ORDERS_PER_HOUR = 30;
+// Enough for a hall full of people behind one address.
+const ORDERS_PER_HOUR = 60;
 const HOUR_MS = 60 * 60 * 1000;
 
 const TYPES = {
@@ -118,6 +119,7 @@ function createLimiter(now) {
 // the proxy overwrites. X-Forwarded-For will not do: visitors can start it with
 // any address they like, and so get around the limit.
 // `temporary`: the host may wipe orders at any time, and the page says so.
+// `simulated`: the wallet and the AI are not real, and the page says so.
 // `version`: the commit that is running, where the host tells it.
 export function createApp({
   store,
@@ -130,6 +132,7 @@ export function createApp({
   ticketSecret = null,
   onRestore = () => {},
   temporary = false,
+  simulated = false,
   version = null,
   demoPayer = null,
   ordersOnChain = () => 0,
@@ -145,6 +148,7 @@ export function createApp({
     return {
       network,
       temporary,
+      simulated,
       version,
       // False when the host does not name its visitors, and they share one limit.
       visitorKnown: !visitorHeader || Boolean(request.headers[visitorHeader]),

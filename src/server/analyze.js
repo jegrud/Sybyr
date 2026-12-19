@@ -142,6 +142,9 @@ export async function analyzeContract({ client, document, language, orderId }) {
       maxTokens: MAX_OUTPUT_TOKENS,
       authorizationCents: AUTHORIZATION_CENTS,
       idempotencyKey: `${orderId}:${attempt}`,
+    }).catch((error) => {
+      // An earlier attempt may have cost something already.
+      throw Object.assign(error, { costCents });
     });
     costCents += reply.chargedCents;
     try {
