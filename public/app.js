@@ -267,6 +267,16 @@ function copyField(label, value, shown = value, className = '') {
   ];
 }
 
+// Everything on the page that holds the key or text of an order.
+const ORDER_PARTS = ['qr', 'fields', 'evidence', 'report', 'letter', 'preview'];
+
+function clearOrder() {
+  for (const id of ORDER_PARTS) $(id).replaceChildren();
+  $('evidence').hidden = true;
+  $('evidence').open = false;
+  $('wallet-link').removeAttribute('href');
+}
+
 function renderPayment() {
   if (!order.address) return;
   const { address, network } = order;
@@ -330,6 +340,7 @@ function renderStatus() {
 async function recoverOrder() {
   const key = parseMemo($('recover-memo').value.trim());
   if (!key) return showAlert('errorMemo');
+  clearOrder();
   order = { id: await deriveOrderId(key), key: toBase64Url(key), entries: [] };
   status = { state: 'waiting' };
   $('recover-memo').value = '';
@@ -432,6 +443,7 @@ async function showExample() {
   try {
     const source = (await (await file(`${EXAMPLES[language]}.txt`)).text()).trim();
     review = await (await file(`review-${language}.json`)).json();
+    clearOrder();
     order = { entries: redact(source).entries, saved: true };
     renderReview();
     showStep('result');
@@ -450,8 +462,7 @@ async function discard() {
   redacted = null;
   sessionStorage.removeItem(SAVED_ORDER);
   $('source').value = '';
-  $('report').replaceChildren();
-  $('preview').replaceChildren();
+  clearOrder();
   showStep('write');
   if (id) await api('DELETE', `/orders/${id}`).catch(() => {});
 }
