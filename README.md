@@ -76,7 +76,7 @@ Encryption does not protect the text from our server after the payment, because 
 
 | Tool | For |
 | --- | --- |
-| [zecd](https://zecd.org) 0.11.0-rc1 | Wallet server, watch-only through a unified full viewing key: one address per order (`z_getaddressforaccount`), incoming payments with memos (`listsinceblock`) |
+| [zecd](https://zecd.org) 0.11.0-rc1 | Wallet server, watch-only through a unified full viewing key: one address per order (`z_getaddressforaccount`, or prepared with `derive-address` before the wallet starts), incoming payments with memos (`listsinceblock`) |
 | [ZIP 321](https://zips.z.cash/zip-0321) | Payment link and QR code with amount and memo |
 | [ZIP 302](https://zips.z.cash/zip-0302) | Text memo, one line of 50 ASCII characters. Wallets pass such memos on unchanged, according to the [Applied Zcash survey](https://appliedzcash.com/patterns/wallet-native-orders/) |
 | zec.rocks light server | Chain data for zecd, so no full node is needed |
@@ -199,7 +199,7 @@ Optional settings in `.env`: `PRICE_KZT` (default 500), `REFUNDS_PER_DAY` (20), 
 <details>
 <summary>How our live site runs on a free host that may wipe its disk</summary>
 
-[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet and sends refunds. That wallet runs for a minute when the server starts and during a payment, works through one payment at a time, and has a daily limit, which starts over when the server restarts. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in seconds, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
+[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet and sends refunds. That wallet runs for a minute when the server starts and during a payment, works through one payment at a time, and has a daily limit, which starts over when the server restarts. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in about a minute, orders are taken meanwhile with addresses prepared from the viewing key, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
 
 </details>
 
