@@ -97,6 +97,13 @@ test('trouble with downloading a finished answer is not a reason to buy it again
   await assert.rejects(offline.client.complete(CALL), { code: 'download_failed', unfinished: true });
 });
 
+test('an answer that cannot be read is asked for again, not bought again', async () => {
+  const page = simulate({ status: 200, body: '<html>maintenance</html>' });
+  await assert.rejects(page.client.complete(CALL), { code: 'unreadable_answer', unfinished: true });
+  const cut = simulate(order({ fulfillment_status: 'delivered', delivered_content: '{"description": "half' }));
+  await assert.rejects(cut.client.complete(CALL), { code: 'download_failed', unfinished: true });
+});
+
 test('failed and rejected work is reported with the order id', async () => {
   const failed = simulate(order({ fulfillment_status: 'failed', fulfillment_error: 'boom' }));
   await assert.rejects(failed.client.complete(CALL), { message: 'boom', code: 'failed', orderId: 'o1' });

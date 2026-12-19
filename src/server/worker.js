@@ -23,6 +23,13 @@ const UNUSABLE = new Set(['bad_answer', 'empty_answer', 'rejected', 'cancelled']
 // How often we ask for one unfinished call, and how many of them we give up on.
 const MAX_WAITS = 6;
 const MAX_ABANDONED = 10;
+// Trouble that passes, so the customer's order waits for as long as it is kept.
+const OUTAGES = new Set([
+  'upstream_unavailable', 'timeout', 'no_connection', 'download_failed', 'unreadable_answer', 'unknown',
+  'insufficient_credits', 'spend_limit_reached', 'rate_limited',
+]);
+// Any other refusal is tried again for a few hours and then given up.
+const MAX_REFUSALS = 20;
 const MAX_PAUSE_MS = 10 * 60 * 1000;
 const FINAL = new Set(['done', 'failed']);
 const PAID = new Set(['paid', 'delayed', ...FINAL]);
@@ -115,7 +122,9 @@ export class Worker {
         const waits = error.unfinished ? (order.waits ?? 0) + 1 : 0;
         const giveUp = waits > MAX_WAITS;
         const abandoned = (order.abandoned ?? 0) + (giveUp ? 1 : 0);
-        if (PERMANENT.has(code) || unusable >= MAX_UNUSABLE_ANSWERS || abandoned >= MAX_ABANDONED) {
+        const refusals = (order.refusals ?? 0) + (OUTAGES.has(code) ? 0 : 1);
+        const hopeless = unusable >= MAX_UNUSABLE_ANSWERS || abandoned >= MAX_ABANDONED || refusals >= MAX_REFUSALS;
+        if (PERMANENT.has(code) || hopeless) {
           this.#store.update(id, { state: 'failed', reason: code, spentCents });
           return;
         }
@@ -127,6 +136,7 @@ export class Worker {
           spentCents,
           unusable,
           abandoned,
+          refusals,
         });
         const pause = Math.min(this.#retryMs * 2 ** (run + waits - 1), MAX_PAUSE_MS);
         await new Promise((resolve) => setTimeout(resolve, pause));

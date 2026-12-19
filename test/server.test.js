@@ -321,6 +321,15 @@ test('answers we paid for and could not use are limited', async (t) => {
   assert.equal(s.store.get(order.id).spentCents, 18);
 });
 
+test('an unknown refusal is tried for hours, but not for ever', async (t) => {
+  const s = await start(t, { replies: Array.from({ length: 50 }, () => Object.assign(new Error('x'), { code: 'content_policy' })) });
+  const order = await s.order();
+  s.pay(order);
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.deepEqual([s.store.get(order.id).state, s.store.get(order.id).reason, s.calls.length], ['failed', 'content_policy', 20]);
+});
+
 test('a service that answers with nothing is not asked for ever', async (t) => {
   for (const code of ['empty_answer', 'rejected', 'cancelled']) {
     const s = await start(t, { replies: Array.from({ length: 50 }, () => Object.assign(new Error('x'), { code })) });

@@ -116,6 +116,8 @@ export class OverpayClient {
       },
     });
 
+    // An answer we cannot read says nothing about the call: ask for it again.
+    if (!placed?.id) throw new OverpayError('Overpay gave an unreadable answer', { code: 'unreadable_answer', unfinished: true });
     const orderId = placed.id;
     if (placed.payment_status !== 'paid') {
       throw new OverpayError('Overpay did not accept the payment for this call', {
@@ -140,7 +142,13 @@ export class OverpayClient {
       order = await this.#request('GET', `/orders/${encodeURIComponent(orderId)}`);
     }
 
-    const result = JSON.parse(await this.#deliveredContent(order));
+    const content = await this.#deliveredContent(order);
+    let result;
+    try {
+      result = JSON.parse(content);
+    } catch {
+      throw new OverpayError('Could not read the answer', { code: 'download_failed', orderId, unfinished: true });
+    }
     if (result.error || !result.description) {
       throw new OverpayError('Inference returned no answer', {
         code: result.reason_code ?? 'empty_answer',

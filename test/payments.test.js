@@ -146,6 +146,28 @@ test('a payment that lost to another one does not count, and its customer can pa
   assert.equal(t.states().at(-1), 'paid');
 });
 
+test('a payment is handed over when its memo names another order on the same address', async () => {
+  const keys = [createOrderKey(), createOrderKey()];
+  const orders = await Promise.all(keys.map(async (key) => ({ id: await deriveOrderId(key), zatoshis: PRICE })));
+  const clock = { now: 0 };
+  const states = new Map();
+  let payments = [];
+  const watcher = new PaymentWatcher({
+    wallet: { receivedSince: async () => ({ payments, cursor: 'tip' }) },
+    findOrder: (_, paidId) => orders.find(({ id }) => id === paidId) ?? orders[0],
+    onUpdate: async ({ order, state }) => states.set(order.id, state),
+    now: () => clock.now,
+  });
+  const payment = { id: 'a:0', txid: 'a', address: 'shared', zatoshis: PRICE, confirmations: 1, memo: null };
+  payments = [payment];
+  await watcher.poll();
+  payments = [{ ...payment, memo: buildMemo(keys[1]) }];
+  await watcher.poll();
+  clock.now = 5 * 60_000;
+  await watcher.poll();
+  assert.deepEqual(orders.map(({ id }) => states.get(id)), ['waiting', 'paid']);
+});
+
 test('a payment that never got into a block is forgotten after it expired', async () => {
   const clock = { now: 0 };
   const t = await setup({ now: () => clock.now });

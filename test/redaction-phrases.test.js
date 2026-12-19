@@ -83,6 +83,10 @@ test('spaces and invisible characters from Word and PDF files do not protect a v
 
 // Ordinary sentences that look a little like the rules.
 const NOT_PERSONAL = [
+  'Объект расположен в ЖК «Рахат Палас» и БЦ «Султан Плаза»',
+  'Шарттың Мақсаты — пәтерді жалға беру. Ережелер Азаматқа және Мақсатқа қолданылады',
+  'Тараптар Еркін және Әділ келісімге келді, Мұрат пен Арман туралы сөз жоқ',
+  'Штраф удерживается из зарплаты, Аванс не возвращается',
   'Номер договора 202612190001 указывается в платёжном поручении',
   'Счёт-фактура № 00000000000000012345 выставляется ежемесячно',
   'Получатель, Плательщик и Банк договорились о нижеследующем',
@@ -129,6 +133,16 @@ for (const [name, phrases] of Object.entries({ FROM_THE_REVIEW, MORE, FROM_A_SEC
     }
   });
 }
+
+test('a name never takes the terms of the contract with it', () => {
+  const { text, entries } = redact(
+    '1. Депозит Павлу составляет 500 000 тенге. Депозит не возвращается.\n' +
+      '2. Штраф Ивану за просрочку: 5% в день. Штраф удерживается из зарплаты.\n' +
+      '3. Выплата Нұрлан Қасым производится ежемесячно. Выплата облагается налогом.',
+  );
+  assert.deepEqual(entries.map(({ value }) => value), ['Павлу', 'Ивану', 'Нұрлан Қасым']);
+  for (const term of ['Депозит не возвращается', 'Штраф удерживается', 'Выплата облагается']) assert.ok(text.includes(term), text);
+});
 
 test('ordinary contract sentences stay as they are', () => {
   for (const sentence of NOT_PERSONAL) assert.equal(redact(sentence).text, sentence);

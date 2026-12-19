@@ -29,6 +29,7 @@ export class PaymentWatcher {
   #rescans = 0;
   #now;
   #orders = new Map(); // order id -> { outputs, orderKey, reported, order }, until it is paid
+  #owners = new Map(); // output id -> order id
   #keysSeen = new Set(); // ids of all orders whose key arrived in a block
 
   // findOrder(address, paidId) -> { id, zatoshis } | null, where paidId is the
@@ -72,6 +73,14 @@ export class PaymentWatcher {
       if (!order) continue;
       if (!this.#orders.has(order.id)) this.#orders.set(order.id, { outputs: new Map(), reported: null });
       const entry = this.#orders.get(order.id);
+      // With its memo read, a payment may turn out to belong to another order on
+      // the same address.
+      const owner = this.#owners.get(payment.id);
+      if (owner && owner !== order.id) {
+        const wrong = this.#orders.get(owner);
+        if (wrong?.outputs.delete(payment.id)) touched.set(owner, wrong.order);
+      }
+      this.#owners.set(payment.id, order.id);
       if (entry.reported === 'paid') continue;
       const problem = payment.memo === null ? 'no_memo' : paidId === order.id ? null : 'wrong_memo';
       const firstAt = entry.outputs.get(payment.id)?.firstAt ?? this.#now();

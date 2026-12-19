@@ -65,10 +65,22 @@ const SHORT_SURNAMES = new Set(['ким', 'пак', 'цой', 'тен', 'тян'
 // Names that lose a vowel in other cases: Павел, but Павлу.
 const SHORT_STEMS = new Set(['павл', 'льв', 'петр']);
 
-// First names that are ordinary words, places or company names as well.
-const ALSO_WORDS = new Set(
-  `вера веры вере веру верой надежда надежды надежде надежду любовь любви роза розы лев льва марк марка марки марку
-  ислам рахат дана дария султан сұлтан баян жазира назар талап аман мәди мади саят абай`.split(/\s+/),
+// First names that are also ordinary words or parts of company names: "Шарттың
+// Мақсаты", "БЦ «Султан Плаза»". Next to them a surname has to be certain.
+const WORD_NAMES = new Set(
+  `мақсат максат азамат бақыт бахыт рахат арман әділ адиль берік берик болат еркін еркин ерік ерик қайрат кайрат
+  мұрат мурат серік серик бейбіт бейбит бауыр дархан дидар толқын толкын гаухар гауһар жұлдыз жулдыз меруерт перизат
+  салтанат сәуле сауле үміт умит шолпан жақсылық жаксылык жомарт талап аман мәди мади саят ислам султан сұлтан дана
+  дария роза вера надежда любовь лев марк роман баян жазира назар қанат канат нұр сара зара мирас`.split(/\s+/),
+);
+// Russian names that mean nothing else, so they count even when they stand alone.
+const LONE_NAMES = new Set(
+  `александр алексей андрей антон артём артем борис вадим валерий василий виктор виталий владимир владислав вячеслав
+  геннадий георгий григорий даниил денис дмитрий евгений егор иван игорь илья кирилл константин леонид максим михаил
+  никита николай олег павел пётр петр сергей станислав степан тимофей фёдор федор юрий анатолий александра алина
+  анастасия анна валентина валерия виктория галина диана евгения екатерина елена елизавета ирина карина кристина
+  ксения лариса людмила маргарита марина мария наталья нина оксана ольга полина светлана софья татьяна ульяна юлия`
+    .split(/\s+/),
 );
 
 const isCapital = (word) => /^\p{Lu}/u.test(word);
@@ -76,17 +88,23 @@ const isCapital = (word) => /^\p{Lu}/u.test(word);
 // Double names, "Анна-Мария Иванова-Петрова": every part has to fit.
 const everyPart = (word, test) => word.split('-').every(test);
 
-function isFirstName(word) {
-  if (word.includes('-')) return everyPart(word, isFirstName);
-  if (!isCapital(word)) return false;
+// The first name of `names` this word is a form of, or null.
+function firstNameIn(word, names = FIRST_NAMES) {
+  if (!isCapital(word)) return null;
   const lower = word.toLowerCase();
-  if (FIRST_NAMES.has(lower)) return true;
-  return ENDINGS.some((ending) => {
-    if (!lower.endsWith(ending) || lower.length - ending.length < 3) return false;
+  if (names.has(lower)) return lower;
+  for (const ending of ENDINGS) {
+    if (!lower.endsWith(ending) || lower.length - ending.length < 3) continue;
     const stem = lower.slice(0, -ending.length);
-    if (SHORT_STEMS.has(stem)) return true;
-    return [stem, `${stem}а`, `${stem}я`, `${stem}й`, `${stem}ь`].some((form) => FIRST_NAMES.has(form));
-  });
+    if (SHORT_STEMS.has(stem)) return stem;
+    const found = [stem, `${stem}а`, `${stem}я`, `${stem}й`, `${stem}ь`].find((form) => names.has(form));
+    if (found) return found;
+  }
+  return null;
+}
+
+function isFirstName(word) {
+  return word.includes('-') ? everyPart(word, isFirstName) : firstNameIn(word) !== null;
 }
 
 function isSurname(word) {
@@ -114,10 +132,15 @@ function findNamePairs(text) {
     const next = words[i + 1];
     const end = word.index + word[0].length;
     const together = next && /^ {1,2}$/.test(text.slice(end, next.index));
-    // A known first name is enough: many Kazakh surnames have no ending of their
-    // own, as in "Нұрлан Қасым".
-    const pair = together && [word[0], next[0]];
-    if (pair && pair.some(isFirstName) && pair.every((part) => isNameWord(part) || isFirstName(part) || isSurname(part))) {
+    const pair = together ? [word[0], next[0]] : [];
+    const certain = pair.some(isFirstName) && pair.some(isSurname);
+    // Many Kazakh surnames have no ending of their own: "Нұрлан Қасым". Then the
+    // first name must be no ordinary word and stand in its basic form, or
+    // "Депозит Павлу" would take the deposit out of the contract. Names of
+    // buildings and companies stand in quotation marks.
+    const plain = pair.some((part) => FIRST_NAMES.has(part.toLowerCase()) && !WORD_NAMES.has(part.toLowerCase()));
+    const quoted = /[«"“]$/.test(text.slice(0, word.index).slice(-1));
+    if (certain || (plain && !quoted && pair.every((part) => isNameWord(part) || isFirstName(part)))) {
       const value = text.slice(word.index, next.index + next[0].length);
       found.push({ index: word.index, 0: value });
       i += 1;
@@ -125,7 +148,7 @@ function findNamePairs(text) {
     }
     // A first name alone, in the middle of a sentence.
     const inside = /[\p{Ll},:] {1,2}$/u.test(text.slice(Math.max(0, word.index - 4), word.index));
-    if (inside && isFirstName(word[0]) && !ALSO_WORDS.has(word[0].toLowerCase())) {
+    if (inside && firstNameIn(word[0], LONE_NAMES)) {
       found.push({ index: word.index, 0: word[0] });
       continue;
     }
@@ -191,6 +214,9 @@ const CONTRACT_WORD = new RegExp(
   принципал доверител поверенн комиссионер комитент цедент цессионари кредитор должник дарител одаряем участник
   учредител акционер партнёр партнер предпринимател председател правлени руководител нотариус нотариальн центр
   обяз вправ имеет имеют долж принима переда оплачива внест вносит уплачива гарантиру подтвержда несёт несет міндет құқыл
+  депозит штраф оплат выплат аванс залог неустойк задолженност сумм срок стоимост налог зарплат оклад преми отпуск
+  пеня пени плата платы плате плату платеж платёж цена цены объект предмет права обязанност ответственност порядок
+  айыппұл төлем сома мерзім баға жалақы мақсат ереже міндеттеме нысан тәртіп жауапкершілік құқық депозит
   учебн медицинск клиник университет колледж институт департамент министерств акимат
   кепілгер кепіл мердігер жеткізуші тасымалдаушы сақтаушы басқарма төраға орталы мектеп медицина клиника бөлім
   министрлік әкімдік құрылтайшы қатысушы серіктес`
