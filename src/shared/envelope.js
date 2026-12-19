@@ -6,7 +6,8 @@
 // Runs unchanged in browsers and in Node (WebCrypto only, no dependencies).
 
 const MEMO_PREFIX = 'SYBYR1';
-const MEMO_PATTERN = /^SYBYR1 ([A-Za-z0-9_-]{43})$/;
+// Some wallets add a line of their own, such as a reply address, after the memo.
+const MEMO_PATTERN = /^SYBYR1 ([A-Za-z0-9_-]{43})(?![^\s\0])/;
 const KEY_BYTES = 32;
 const IV_BYTES = 12;
 const PURPOSES = new Set(['document', 'answer']);
@@ -94,7 +95,7 @@ export function buildMemo(orderKey) {
 // Returns the order key, or null for any memo that is not ours.
 export function parseMemo(memo) {
   if (typeof memo !== 'string') return null;
-  const match = MEMO_PATTERN.exec(memo.replace(/[\0\s]+$/, ''));
+  const match = MEMO_PATTERN.exec(memo);
   if (!match) return null;
   const orderKey = fromBase64Url(match[1]);
   // 43 characters hold 2 spare bits; reject spellings that are not canonical.

@@ -70,9 +70,12 @@ test('the memo is one line of printable ASCII and fits in 512 bytes', () => {
   assert.equal(memo.length, 50);
 });
 
-test('wallet padding after the memo is tolerated', () => {
+test('padding and lines added by the wallet are tolerated', () => {
   const orderKey = createOrderKey();
-  assert.deepEqual(parseMemo(`${buildMemo(orderKey)}\n\0\0\0`), orderKey);
+  const memo = buildMemo(orderKey);
+  for (const added of ['', '\n', '\0\0\0', '\n\0', ' ', '\nReply to:\nutest1qqqq', '\r\nthanks']) {
+    assert.deepEqual(parseMemo(memo + added), orderKey, JSON.stringify(added));
+  }
 });
 
 test('foreign and damaged memos are ignored, not trusted', () => {
