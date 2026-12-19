@@ -1,14 +1,16 @@
 # Sybyr: rules for everyone working on this repository
 
+These rules hold for people and for every AI assistant, Claude, Codex or another.
+
 Sybyr reviews contracts with AI without learning who the customer is. The browser hides personal data and encrypts the contract; the decryption key travels in the memo of a shielded Zcash payment. Built for Zcash Build Weekend. **Submission deadline: Sunday, December 20, 2026, 23:59 Astana time (UTC+5). No new features after 18:00 that day.**
 
 ## Who does what
 
 | Who | Tasks | Branches |
 | --- | --- | --- |
-| Claude 1 (teammate) | Done: tasks 1, 2 and 4, CI, Docker draft. Now: `docs/tasks/6-devices-and-kazakh.md` | named in the task |
-| Second teammate | `docs/tasks/6-devices-and-kazakh.md`: own phone, another wallet; looks at the demo video with fresh eyes | reports to the others |
-| Coordinator (repository owner) | Done: task 3. Docker and the public demo. Now: a strict review of the whole project, demo video, submission, review and merging | `main` |
+| Claude 1 (teammate) | `docs/tasks/7-letter.md`, then `docs/tasks/6-devices-and-kazakh.md` | `letter`, then as named in the task |
+| Second teammate, with ChatGPT or Codex | `docs/tasks/8-what-was-sent.md` | `what-was-sent` |
+| Coordinator (repository owner) | reviews, tests and merges everything; the demo payment; video and submission | `main` |
 
 The two do not talk to each other directly. What the other side needs to know goes into the pull request.
 
