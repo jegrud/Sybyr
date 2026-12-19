@@ -1,7 +1,7 @@
 // ZIP-321 payment requests: https://zips.z.cash/zip-0321
 // Amounts are integer zatoshis (BigInt) everywhere, so no float rounding.
 
-import { toBase64Url } from './envelope.js';
+import { fromBase64Url, toBase64Url } from './envelope.js';
 
 export const ZATOSHIS_PER_ZEC = 100_000_000n;
 const MAX_ZATOSHIS = 21_000_000n * ZATOSHIS_PER_ZEC;
@@ -44,4 +44,21 @@ export function buildPaymentUri({ address, zatoshis, memo, network }) {
   const memoBytes = new TextEncoder().encode(memo);
   if (memoBytes.length > MAX_MEMO_BYTES) throw new RangeError('Memo is longer than 512 bytes');
   return `zcash:${address}?amount=${formatZec(zatoshis)}&memo=${toBase64Url(memoBytes)}`;
+}
+
+// Reads the links this app makes: one payment with an amount and a text memo.
+// Anything else is refused, so a wallet script cannot half-understand a link.
+export function parsePaymentUri(uri, network) {
+  const match = /^zcash:([a-z0-9]+)\?([^#]+)$/.exec(uri);
+  if (!match || !isShieldedAddress(match[1], network)) {
+    throw new TypeError('Not a payment link for a shielded address on this network');
+  }
+  const params = new URLSearchParams(match[2]);
+  const names = [...params.keys()].sort().join();
+  if (names !== 'amount,memo') throw new TypeError('Expected exactly one amount and one memo');
+  return {
+    address: match[1],
+    zatoshis: parseZec(params.get('amount')),
+    memo: new TextDecoder('utf-8', { fatal: true }).decode(fromBase64Url(params.get('memo'))),
+  };
 }

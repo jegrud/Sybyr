@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { buildMemo, createOrderKey, fromBase64Url, parseMemo } from '../src/shared/envelope.js';
-import { buildPaymentUri, formatZec, isShieldedAddress, parseZec } from '../src/shared/zip321.js';
+import {
+  buildPaymentUri,
+  formatZec,
+  isShieldedAddress,
+  parsePaymentUri,
+  parseZec,
+} from '../src/shared/zip321.js';
 
 // Shape-only sample, not a real wallet.
 const TEST_ADDRESS = `utest1${'q'.repeat(100)}`;
@@ -57,4 +63,20 @@ test('a zero amount and an oversized memo are refused', () => {
   const request = { address: TEST_ADDRESS, zatoshis: 1n, memo: 'x', network: 'test' };
   assert.throws(() => buildPaymentUri({ ...request, zatoshis: 0n }), RangeError);
   assert.throws(() => buildPaymentUri({ ...request, memo: 'ж'.repeat(257) }), RangeError);
+});
+
+test('our own links are read back, unexpected ones are refused', () => {
+  const request = { address: TEST_ADDRESS, zatoshis: 100_000n, memo: buildMemo(createOrderKey()) };
+  const uri = buildPaymentUri({ ...request, network: 'test' });
+  assert.deepEqual(parsePaymentUri(uri, 'test'), request);
+  for (const bad of [
+    uri.replace('zcash:', 'bitcoin:'),
+    `${uri}&amount=5`,
+    `${uri}&address.1=${TEST_ADDRESS}&amount.1=1`,
+    uri.replace(/&memo=.*/, ''),
+    `zcash:tmEZhbWHTpdKMw5it8YDspUXSMGQyFwovpU?amount=1&memo=AA`,
+  ]) {
+    assert.throws(() => parsePaymentUri(bad, 'test'), TypeError, bad);
+  }
+  assert.throws(() => parsePaymentUri(uri, 'main'), TypeError);
 });
