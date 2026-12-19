@@ -16,7 +16,7 @@
 2. Press *Encrypt and pay*. Until the payment arrives, the server holds only ciphertext. Open *See what was sent to the server* to check that yourself.
 3. **No testnet wallet?** Press *Pay from our wallet*. A real testnet transaction with the key in its memo goes out, and the server treats it like any other payment. This works only with our unchanged example, because here the key passes through our server first.
    **With a wallet**, such as [Zingo PC](https://github.com/zingolabs/zingo-pc), choose *Wallet → Pay URI* and paste *Everything in one link*. Free coins: [fauzec.com](https://fauzec.com) or [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev).
-4. The review appears one to two minutes later, with what it cost us. Copy *Your spare key* from under it, or take the memo from your wallet, then open the site in another browser and paste it under *Already paid?*: the memo is the key.
+4. The review usually appears one to two minutes later, with what it cost us. Now and then the test network makes no block for a few minutes; the page says so, and nothing is lost. Copy *Your spare key* from under it, or take the memo from your wallet, then open the site in another browser and paste it under *Already paid?*: the memo is the key.
 
 In a hurry? *See a finished review* shows what the AI said about our example earlier, with nothing sent or paid.
 
