@@ -60,7 +60,8 @@ const app = createApp({
   treasury,
 });
 app.listen(PORT, HOST, () => {
-  console.log(`Sybyr (${network}net) is at http://${HOST}:${PORT}`);
+  const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;
+  console.log(`Sybyr (${network}net) is at http://${shown}:${PORT}`);
   console.log(canSpend ? 'This server can spend from its wallet.' : 'This server sees payments but cannot spend.');
 });
 
