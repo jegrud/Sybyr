@@ -2,25 +2,114 @@
 // Each value becomes a placeholder such as [ИИН_1]. The list of real values
 // never leaves the browser, which puts them back into the finished answer.
 //
-// This is pattern matching, not a guarantee: a name written without a
-// patronymic or initials is not recognised. The page must show the result and
-// let the customer add words of their own (`extraTerms`).
+// This is pattern matching, not a guarantee. Names are found by a patronymic,
+// by initials, by a list of common first names next to a word shaped like a
+// surname, and by their place in the contract ("в лице", "деп аталатын",
+// before "ИИН"). A rare name with none of these is missed. The page must show
+// the result and let the customer add words of their own (`extraTerms`).
+// test/redaction-quality.test.js measures how much is found.
 
 const START = '(?<![\\p{L}\\d])';
 const END = '(?![\\p{L}\\d])';
 const NAME = '\\p{Lu}\\p{L}+(?:-\\p{Lu}\\p{L}+)?';
+// Both cases of every letter, so a name in capitals is matched as well.
+const anyCase = (text) =>
+  [...text].map((c) => (c.toLowerCase() === c.toUpperCase() ? c : `[${c.toLowerCase()}${c.toUpperCase()}]`)).join('');
 const PATRONYMIC =
-  '\\p{Lu}\\p{L}*(?:вич(?:а|у|ем|е)?|вн(?:а|ы|е|у|ой)|ичн(?:а|ы|е|у|ой)|(?:ұлы|улы|қызы|кызы)\\p{L}{0,5})';
+  `\\p{Lu}\\p{L}*(?:${anyCase('вич')}(?:${['а', 'у', 'ем', 'е'].map(anyCase).join('|')})?|` +
+  `(?:${anyCase('вн')}|${anyCase('ичн')})(?:${['а', 'ы', 'е', 'у', 'ой'].map(anyCase).join('|')})|` +
+  `(?:${['ұлы', 'улы', 'қызы', 'кызы'].map(anyCase).join('|')})\\p{L}{0,5})`;
 const STREET_WORD = '(?:[\\p{Lu}\\d][\\p{L}\\d\\/-]*|батыра?|би|хана?|ана)';
+
+// Common Kazakh and Russian first names, in the nominative.
+const FIRST_NAMES = new Set(
+  `асқар аскар ержан нұрлан нурлан серік серик бауыржан талғат талгат дәулет даулет марат ерлан арман алмас
+  болат бақыт бахыт ғалымжан галымжан нұрсұлтан нурсултан ерболат ермек жандос айдос әлібек алибек азамат асхат
+  бекзат дархан дәурен даурен ерғали ергали ербол жанболат қайрат кайрат мұрат мурат нұржан нуржан олжас руслан
+  рустам самат санжар тимур ұлан улан шыңғыс чингиз әділ адиль ақжол акжол абылай айбек айбол әлішер алишер
+  бағдат багдат берік берик даниял еркін еркин қанат канат мағжан магжан мейрам нұрбол нурбол рахат ринат сайран
+  темірлан темирлан ілияс ильяс ислам әсет асет ерасыл мирас арсен алихан әмір амир ерік ерик жасұлан жасулан
+  мақсат максат нұрым нурым ерназар бекжан ғани гани жақсылық жаксылык
+  әсем асем гүлмира гульмира динара айгерім айгерим айжан гүлнар гульнар гүлнәр әйгүл айгүл айгуль жанар жансая
+  камила мадина мәдина меруерт назерке аружан ақбота акбота балжан гаухар гауһар жұлдыз жулдыз зарина индира
+  қарлығаш карлыгаш ләззат ляззат мөлдір молдир перизат сабина салтанат сәуле сауле томирис үміт умит шолпан
+  шырын әлия алия анар асель әсел айнұр айнур бибігүл бибигуль гүлжан гульжан дильназ жаннат жібек жибек камшат
+  майра нұргүл нургуль райхан сандуғаш сандугаш тоғжан тогжан ұлжан улжан фариза аида айым ақмарал акмарал
+  александр алексей андрей антон артём артем борис вадим валерий василий виктор виталий владимир владислав
+  вячеслав геннадий георгий глеб григорий даниил денис дмитрий евгений егор иван игорь илья кирилл константин
+  леонид максим михаил никита николай олег павел пётр петр роман семён семен сергей станислав степан тимофей
+  фёдор федор юрий ярослав анатолий аркадий эдуард
+  александра алина алла анастасия анна валентина валерия виктория галина дарья диана евгения екатерина елена
+  елизавета жанна зоя инна ирина карина кристина ксения лариса людмила маргарита марина мария наталья нина оксана
+  ольга полина светлана софья софия тамара татьяна ульяна юлия яна лидия алёна алена вероника эльвира регина`.split(/\s+/),
+);
+// Russian and Kazakh case endings a first name or surname may carry.
+const ENDINGS = `ның нің дың дің тың тің ға ге қа ке ны ні ды ді ты ті мен бен пен да де та те дан ден тан тен
+  нан нен ым ім ом ем ой ей а я у ю ы и е`.split(/\s+/);
+const SURNAME =
+  /^\p{L}{2,}(?:ов|ев|ёв|ин|ын|ский|цкий|ская|цкая|енко|ук|юк|ян|ұлы|улы|қызы|кызы)(?:а|у|ым|ой|ом|е|ых|ы|ого|ому|ую)?(?:ның|нің|дың|дің|тың|тің|ға|ге|қа|ке|ны|ні|ды|ді|ты|ті|мен|бен|пен|да|де|та|те|дан|ден|тан|тен|нан|нен)?$/u;
+const SHORT_SURNAMES = new Set(['ким', 'пак', 'цой', 'тен', 'тян', 'шин', 'югай', 'хегай', 'ли']);
+
+const isCapital = (word) => /^\p{Lu}/u.test(word);
+
+function isFirstName(word) {
+  if (!isCapital(word)) return false;
+  const lower = word.toLowerCase();
+  if (FIRST_NAMES.has(lower)) return true;
+  return ENDINGS.some((ending) => {
+    if (!lower.endsWith(ending) || lower.length - ending.length < 3) return false;
+    const stem = lower.slice(0, -ending.length);
+    return [stem, `${stem}а`, `${stem}я`, `${stem}й`, `${stem}ь`].some((form) => FIRST_NAMES.has(form));
+  });
+}
+
+function isSurname(word) {
+  if (!isCapital(word)) return false;
+  const lower = word.toLowerCase();
+  return SURNAME.test(lower) || SHORT_SURNAMES.has(lower.replace(/(?:а|у|ом|е|ға|ке|тің|нің)$/u, '')) || SHORT_SURNAMES.has(lower);
+}
+
+// Names without a patronymic: "Сериков Алмас", "ИВАНОВ СЕРГЕЙ", "Алмасқа
+// Серикову", and a surname with one initial: "Сериков А.".
+function findNamePairs(text) {
+  const found = [];
+  const words = [...text.matchAll(/\p{L}+(?:-\p{L}+)?/gu)];
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i];
+    const next = words[i + 1];
+    const end = word.index + word[0].length;
+    const together = next && /^ {1,2}$/.test(text.slice(end, next.index));
+    if (together && ((isSurname(word[0]) && isFirstName(next[0])) || (isFirstName(word[0]) && isSurname(next[0])))) {
+      const value = text.slice(word.index, next.index + next[0].length);
+      found.push({ index: word.index, 0: value });
+      i += 1;
+      continue;
+    }
+    const initial = /^ ?\p{Lu}\.(?! ?\p{Lu}\.)/u.exec(text.slice(end, end + 4));
+    if (initial && isSurname(word[0]) && word[0].length > 2) {
+      found.push({ index: word.index, 0: text.slice(word.index, end + initial[0].length) });
+    }
+  }
+  return found;
+}
+
+// Two or three capitalised words in the place where a contract names a party.
+const PERSON = `${NAME}(?: +${NAME}){1,2}`;
+const BEFORE_NAME =
+  '(?:[Вв] лице(?: \\p{Ll}+){0,2}|[Гг]ражданин(?:ка)?|[Ии]ндивидуальный предприниматель|ИП|' +
+  '[Жж]еке кәсіпкер|ЖК|деп аталатын|атынан(?: \\p{Ll}+){0,4}) +';
+const AFTER_NAME = '(?=,? *(?:ИИН|ЖСН|именуем|бұдан әрі|далее))';
 
 // Order is priority: where two matches overlap, the earlier rule wins.
 const RULES = [
   ['EMAIL', /[\p{L}\d._%+-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+/gu],
-  ['СЧЁТ', /(?<![\p{L}\d])KZ\d{2}(?: ?[A-Z\d]){16}(?![\p{L}\d])/gu],
+  ['СЧЁТ', /(?<![\p{L}\d])KZ ?\d{2}(?: ?[A-Z\d]){16}(?![\p{L}\d])/gu],
   ['КАРТА', /(?<!\d)(?:\d{4}[ -]?){3}\d{4}(?!\d)/gu],
   ['ИИН', /(?<!\d)\d{6} ?\d{6}(?!\d)/gu],
-  ['ТЕЛЕФОН', /(?<![\d+])(?:\+7|[78])[ (-]*\d{3}[ )-]*\d{3}[ -]*\d{2}[ -]*\d{2}(?!\d)/gu],
-  ['ДОКУМЕНТ', /(?<=№ ?)\d{9}(?!\d)/gu],
+  // +7 or 8 and ten digits, with a city code of three, four or five digits.
+  ['ТЕЛЕФОН', /(?<![\d+])(?:\+7|8)(?:[ ()-]{0,2}\d){10}(?!\d)/gu],
+  ['ДОКУМЕНТ', /(?<=(?:№|[Уу]достоверени\p{L}*(?: личности)?|[Кк]уәлі\p{L}*|[Пп]аспорт\p{L}*) ?(?:№ ?)?)\d{9}(?!\d)/gu],
+  ['ДОКУМЕНТ', /(?<![\p{L}\d])N\d{8}(?!\d)/gu],
   [
     'АДРЕС',
     new RegExp(
@@ -43,6 +132,9 @@ const RULES = [
   ['ИМЯ', new RegExp(`${START}${NAME} +${PATRONYMIC}(?: +${NAME})?${END}`, 'gu')],
   ['ИМЯ', new RegExp(`${START}${NAME} +\\p{Lu}\\. ?\\p{Lu}\\.`, 'gu')],
   ['ИМЯ', new RegExp(`${START}\\p{Lu}\\. ?\\p{Lu}\\. ?${NAME}${END}`, 'gu')],
+  ['ИМЯ', findNamePairs],
+  ['ИМЯ', new RegExp(`(?<=${BEFORE_NAME})${PERSON}${END}`, 'gu')],
+  ['ИМЯ', new RegExp(`${START}${PERSON}${AFTER_NAME}`, 'gu')],
 ];
 
 function escapeRegExp(text) {
@@ -57,19 +149,52 @@ function rulesWith(extraTerms) {
   return [['СКРЫТО', pattern], ...RULES];
 }
 
+// A surname or first name found once is hidden wherever else it appears, also
+// alone and in another case: "Ахметова" makes "Ахметоваға" and "Ахметовой".
+function sameNames(spans) {
+  const stems = new Set();
+  for (const span of spans) {
+    if (span.kind !== 'ИМЯ') continue;
+    for (const [word] of span.value.matchAll(/\p{L}{3,}/gu)) {
+      if (!isCapital(word)) continue;
+      const lower = word.toLowerCase();
+      const ending = ENDINGS.find((end) => lower.endsWith(end) && lower.length - end.length >= 3) ?? '';
+      const stem = word.slice(0, word.length - ending.length);
+      stems.add(stem[0] + anyCase(stem.slice(1)));
+    }
+  }
+  if (stems.size === 0) return null;
+  return new RegExp(`${START}(?:${[...stems].join('|')})\\p{L}{0,4}${END}`, 'gu');
+}
+
 function findSpans(text, rules, keep) {
+  // A value the customer chose to show stays visible, also inside a longer match.
+  const shown = [];
+  for (const value of keep) {
+    for (let at = text.indexOf(value); value && at !== -1; at = text.indexOf(value, at + 1)) {
+      shown.push([at, at + value.length]);
+    }
+  }
+  const taken = new Uint8Array(text.length);
   const spans = [];
   for (const [kind, pattern] of rules) {
-    for (const match of text.matchAll(pattern)) {
-      if (keep.has(match[0])) continue;
+    const matches = typeof pattern === 'function' ? pattern(text) : text.matchAll(pattern);
+    for (const match of matches) {
       const start = match.index;
       const end = start + match[0].length;
-      if (!spans.some((span) => start < span.end && end > span.start)) {
-        spans.push({ kind, start, end, value: match[0] });
-      }
+      if (keep.has(match[0]) || shown.some(([from, to]) => start < to && end > from)) continue;
+      if (taken.subarray(start, end).some(Boolean)) continue;
+      taken.fill(1, start, end);
+      spans.push({ kind, start, end, value: match[0] });
     }
   }
   return spans.sort((a, b) => a.start - b.start);
+}
+
+function findAllSpans(text, rules, keep) {
+  const spans = findSpans(text, rules, keep);
+  const names = sameNames(spans);
+  return names ? findSpans(text, [...rules, ['ИМЯ', names]], keep) : spans;
 }
 
 // Returns { text, entries }, where entries is [{ token, kind, value }].
@@ -94,7 +219,7 @@ export function redact(text, { extraTerms = [], keep = [] } = {}) {
 
   let output = '';
   let position = 0;
-  for (const span of findSpans(text, rulesWith(extraTerms), new Set(keep))) {
+  for (const span of findAllSpans(text, rulesWith(extraTerms), new Set(keep))) {
     output += text.slice(position, span.start) + tokenFor(span);
     position = span.end;
   }
