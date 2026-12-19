@@ -12,6 +12,7 @@
     "dev": "node scripts/dev-server.js",
     "test": "node --test \"test/**/*.test.js\"",
     "check:overpay": "node --env-file=.env scripts/check-overpay.js",
+    "eval": "node --env-file=.env scripts/eval.js",
     "pay": "node --env-file=.env scripts/pay-as-customer.js",
     "try:analysis": "node --env-file=.env scripts/try-analysis.js",
     "try:payment": "node --env-file=.env scripts/try-payment.js"

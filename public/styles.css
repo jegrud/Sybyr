@@ -163,8 +163,12 @@ summary { width: fit-content; color: var(--accent); font-weight: 600; cursor: po
 .who { margin-top: 3.5rem; padding-top: .25rem; border-top: 1px solid var(--line); }
 footer { padding-top: 1.5rem; padding-bottom: 3rem; color: var(--muted); font-size: .9375rem; }
 
+/* On a phone the wallet is usually on the same screen as the page, so the link
+   comes first and the code for another device last. */
 @media (max-width: 42rem) {
-  .payment { grid-template-columns: 1fr; gap: 1.25rem; }
+  .payment { display: flex; flex-direction: column; gap: 1.25rem; align-items: stretch; }
+  .payment .fields { order: -1; display: flex; flex-direction: column; }
+  .fields .button { order: -1; margin-bottom: 1rem; border-color: var(--accent); background: var(--accent); color: #fff; }
   .qr { max-width: 17rem; }
   .who dl { grid-template-columns: 1fr; }
   .actions > * { flex: 1 1 100%; }

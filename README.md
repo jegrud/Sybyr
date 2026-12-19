@@ -158,6 +158,7 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 - underpaid orders, missing memos and the key of another order unlock nothing and cost nothing;
 - neither the key nor readable text is ever on the server's disk;
 - a crash after payment loses no order and buys no second AI call;
+- a paid order outlives an outage of the AI service: it is retried for up to 7 days, and the customer is told not to pay again;
 - findings with an invented quote are dropped;
 - PDF files: normal, Kazakh, scanned, damaged and password-protected;
 - automatic top-ups respect every limit and are never sent twice, whatever fails.
@@ -170,6 +171,17 @@ Expected: all tests pass in a few seconds, without keys, coins or network. They 
 | 4 set aside | 46 of 47 (97.8%) | 0% |
 
 The missed value is a name, «Андрееву Павлу». English contracts are covered by rules and tests too, but not measured in this way. These numbers describe our own small test set, not every contract, which is why the customer checks the text before sending it. `npm test` prints them again.
+
+**How well the review works.** We wrote 8 more contracts: 6 with 33 planted traps (job, loan, freelance, rental and course; Russian, Kazakh and English) and 2 fair ones. The list of traps was fixed before the first complete run, and the prompt was not changed afterwards.
+
+| | Result |
+| --- | --- |
+| Planted traps found | 33 of 33 |
+| High or medium warnings on the 2 fair contracts | 0 |
+| Findings dropped for an invented quote | 0 |
+| Cost of one review | 0.6 to 3.2 cents |
+
+The contracts are in [`eval/contracts.js`](eval/contracts.js), the full table is in [`eval/results.md`](eval/results.md), and `npm run eval` repeats the exam for about 20 cents. We invented these contracts ourselves and their traps are clear-cut, so real contracts may be harder, and answers can differ from run to run.
 
 **Live checks**, which use the real network:
 
@@ -211,7 +223,7 @@ Code that spends money on its own should rather do too little than too much:
 **Incomplete**
 
 - Files: .pdf with a text layer, .docx and plain text. Scans and photos are recognised as such, but not read.
-- No automatic refunds. Underpayments are not added up: the full price has to arrive in one payment.
+- No automatic refunds. If three answers in a row cannot be used, the order fails and the money is not returned. Underpayments are not added up: the full price has to arrive in one payment.
 - Checked in Chromium browsers only. The Kazakh texts were written by AI and not yet reviewed by a native speaker.
 - It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
 
@@ -245,3 +257,4 @@ Code that spends money on its own should rather do too little than too much:
 | `src/server/` | Orders, payment watcher, contract review, top-ups, Overpay and zecd clients |
 | `scripts/` | Wallet setup, live checks, simulated server |
 | `test/` | Automated tests |
+| `eval/` | Contracts and results of the review exam |

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { createApp } from '../src/server/app.js';
-import { KEEP_MS, OrderStore } from '../src/server/orders.js';
+import { KEEP_MS, KEEP_PAID_MS, OrderStore } from '../src/server/orders.js';
 import { PriceFeed, tengeToZatoshis } from '../src/server/price.js';
 import { Worker } from '../src/server/worker.js';
 import {
@@ -174,15 +174,28 @@ test('a temporary AI failure is retried, and a later payment does not disturb it
   assert.deepEqual(s.logs, ['Order run 1 failed: timeout']);
 });
 
-test('retries stop after five runs', async (t) => {
-  const failure = Object.assign(new Error('x'), { code: 'insufficient_credits' });
-  const s = await start(t, { replies: Array(9).fill(failure) });
+test('a long outage of the AI does not lose a paid order', async (t) => {
+  const codes = ['upstream_unavailable', 'timeout', 'insufficient_credits', 'spend_limit_reached'];
+  const outage = Array.from({ length: 20 }, (_, i) => Object.assign(new Error('x'), { code: codes[i % 4] }));
+  const s = await start(t, { replies: [...outage, REVIEW] });
+  const order = await s.order();
+  s.pay(order);
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.equal(s.store.get(order.id).state, 'done');
+  assert.equal(new Set(s.calls.map((call) => call.idempotencyKey)).size, 21);
+});
+
+test('answers we paid for and could not use are limited', async (t) => {
+  const s = await start(t, { replies: Array(20).fill('not json') });
   const order = await s.order();
   s.pay(order);
   await s.worker.poll();
   await s.worker.idle();
   const { body } = await s.request('GET', `/api/orders/${order.id}`);
-  assert.deepEqual([body.state, body.reason, s.calls.length], ['failed', 'insufficient_credits', 5]);
+  // Three runs of two attempts each.
+  assert.deepEqual([body.state, body.reason, s.calls.length], ['failed', 'bad_answer', 6]);
+  assert.equal(s.store.get(order.id).spentCents, 18);
 });
 
 test('a paid document that cannot be opened fails without calling the AI', async (t) => {
@@ -223,6 +236,22 @@ test('orders can be deleted at once and disappear after a day', async (t) => {
   assert.ok(s.store.get(second.id));
   s.store.removeExpired(Date.now() + KEEP_MS + 60_000);
   assert.equal(s.disk(), '');
+});
+
+test('a paid order outlives an outage, and an answer is kept for a day after it is ready', async (t) => {
+  const s = await start(t);
+  const order = await s.order();
+  const created = s.store.get(order.id).createdAt;
+  s.store.update(order.id, { state: 'delayed' });
+  s.store.removeExpired(created + KEEP_PAID_MS - 1);
+  assert.ok(s.store.get(order.id));
+
+  const answeredAt = created + 3 * KEEP_MS;
+  s.store.update(order.id, { state: 'done', answeredAt });
+  s.store.removeExpired(answeredAt + KEEP_MS - 1);
+  assert.ok(s.store.get(order.id));
+  s.store.removeExpired(answeredAt + KEEP_MS + 1);
+  assert.equal(s.store.get(order.id), null);
 });
 
 test('bad orders are refused', async (t) => {
