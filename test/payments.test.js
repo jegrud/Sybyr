@@ -239,10 +239,9 @@ test('received payments are read from the wallet history', async () => {
     lastblock: 'ff',
   };
   let scanning = false;
-  const { client, requests } = zecd(200, (method) => ({
-    result: method === 'getwalletinfo' ? { scanning } : history,
-    error: null,
-  }));
+  let chain = { chain: 'test', blocks: 100, headers: 100 };
+  const answers = { getwalletinfo: () => ({ scanning }), getblockchaininfo: () => chain };
+  const { client, requests } = zecd(200, (method) => ({ result: answers[method]?.() ?? history, error: null }));
   const payments = [
     { id: 'ab:1', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: 'hi' },
     { id: 'ab:2', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: null },
@@ -256,6 +255,16 @@ test('received payments are read from the wallet history', async () => {
   scanning = { progress: 1, pending_enhancements: 4 };
   assert.deepEqual(await client.receivedSince(null, 10), { payments, cursor: null, caughtUp: false });
   assert.deepEqual(await client.receivedSince('ee', 10), { payments, cursor: 'ee', caughtUp: false });
+
+  // With every memo there it has all it needs, whatever it says about itself.
+  history.transactions.pop();
+  const { caughtUp, cursor } = await client.receivedSince('ee', 10);
+  assert.deepEqual([caughtUp, cursor], [true, 'ff']);
+  chain = { ...chain, blocks: 99 };
+  assert.equal((await client.receivedSince('ee', 10)).caughtUp, false, 'a block is missing');
+  chain = { ...chain, blocks: 100 };
+  scanning = { progress: 0.9, pending_enhancements: 0 };
+  assert.equal((await client.receivedSince('ee', 10)).caughtUp, false, 'old blocks are missing');
 });
 
 test('wallet errors keep their code, and a bad page is an error too', async () => {

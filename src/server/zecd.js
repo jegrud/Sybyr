@@ -92,6 +92,14 @@ export class ZecdClient {
     return address;
   }
 
+  // 'all': nothing is left to do. 'blocks': every block is read, and the wallet
+  // may still be fetching memos. null: it is behind.
+  async #hasScanned() {
+    const { scanning } = await this.call('getwalletinfo');
+    if (scanning === false) return 'all';
+    return scanning?.progress === 1 && (await this.isSynced()) ? 'blocks' : null;
+  }
+
   // Received outputs since `cursor`, mempool included. Entries repeat until
   // they are `depth` blocks deep, so callers must handle each output once.
   //
@@ -99,7 +107,7 @@ export class ZecdClient {
   // memos. The cursor stays where it was until the wallet has caught up, or such
   // a payment would be passed over and never reported again.
   async receivedSince(cursor, depth) {
-    const caughtUp = (await this.call('getwalletinfo')).scanning === false;
+    const scanned = await this.#hasScanned();
     const { transactions, lastblock } = await this.call('listsinceblock', cursor ?? '', depth);
     const payments = transactions
       .filter((entry) => entry.category === 'receive')
@@ -111,6 +119,9 @@ export class ZecdClient {
         confirmations: entry.confirmations,
         memo: entry.memoStr ?? null,
       }));
+    // Until the next block comes, a wallet may call itself busy although it has
+    // everything. What counts is that no memo is missing from the list.
+    const caughtUp = scanned === 'all' || (scanned === 'blocks' && payments.every(({ memo }) => memo !== null));
     return { payments, cursor: caughtUp ? lastblock : cursor, caughtUp };
   }
 }
