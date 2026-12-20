@@ -414,6 +414,9 @@ function renderInfo() {
   const { completed = 0, earnedCents = 0, spentCents = 0, onChain = 0 } = info?.stats ?? {};
   $('on-chain').hidden = onChain === 0;
   $('on-chain').textContent = t('onChain', { n: onChain });
+  // A judge sees at once that payments really happened, and where to try to break one.
+  $('hero-proof').hidden = onChain === 0;
+  $('hero-proof-text').textContent = t(info?.network === 'test' ? 'heroProofTest' : 'heroProof', { n: onChain });
   // Without a real exchange rate there is no honest number of dollars.
   $('totals').hidden = completed === 0 || info?.stats?.earnedCents == null;
   $('totals').textContent = t(info?.network === 'test' ? 'totalsTest' : 'totals', {
@@ -1829,7 +1832,10 @@ const preferred = navigator.languages.map((tag) => tag.slice(0, 2)).find((tag) =
 // A link such as /?example=en opens a finished review at once.
 const example = new URLSearchParams(location.search).get('example');
 const hasExample = Boolean(example && Object.hasOwn(EXAMPLES, example));
-setLanguage(hasExample ? example : (preferred ?? 'ru'));
+// A link such as /?lang=kk opens the page in that language, whatever the browser prefers.
+const asked = new URLSearchParams(location.search).get('lang');
+const linked = asked && Object.hasOwn(TEXTS, asked) ? asked : null;
+setLanguage(hasExample ? example : (linked ?? preferred ?? 'ru'));
 showStep('write', { focus: false });
 loadInfo();
 setInterval(() => {

@@ -328,6 +328,9 @@ details li { margin: .4rem 0; overflow-wrap: anywhere; }
 .hero .lead { order: 2; max-width: 36rem; margin: 1.25rem 0 0; text-wrap: balance; }
 .hero-actions { order: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; width: 100%; margin-top: 2rem; }
 .hero-actions button { flex: 1 1 100%; min-height: 3.125rem; padding: .6rem 1.6rem; font-size: 1.0625rem; }
+/* Proof under the buttons: how many orders were really paid, and where to attack one. */
+.hero-proof { order: 3; max-width: 34rem; margin: 1rem 0 0; color: var(--muted); font-size: .9375rem; line-height: 1.5; text-wrap: balance; }
+.hero-proof a { color: var(--accent); font-weight: 600; white-space: nowrap; }
 /* The second action reads as a link with a chevron, the way the best product pages do it. */
 #hero-example { background: transparent; color: var(--accent); }
 #hero-example::after {
@@ -1094,6 +1097,7 @@ footer {
 footer p { margin: 0 0 .5rem; }
 footer a { color: var(--ink-soft); }
 main:has(#economics:not([hidden])) + footer #on-chain { display: none; } /* The same number stands in the economics. */
+.judge-links { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
 
 /* ------------------------------------------------------------------ tablet: 48rem */
 
