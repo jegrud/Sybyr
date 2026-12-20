@@ -82,7 +82,15 @@
         <p data-i18n="reviewHelp"></p>
         <div class="sheet-tools">
           <span id="hidden-count" class="count" aria-live="polite"></span>
-          <button type="button" id="hide-selection" data-i18n="hideSelection"></button>
+          <div class="sheet-tool-buttons">
+            <button type="button" id="hide-selection" data-i18n="hideSelection"></button>
+            <button type="button" id="reset-redaction" data-i18n="resetRedaction" hidden></button>
+          </div>
+        </div>
+        <div class="hide-word-row">
+          <input type="text" id="hide-word" spellcheck="false" autocomplete="off"
+            data-i18n-placeholder="hideWordPlaceholder" data-i18n-label="hideWordLabel">
+          <button type="button" id="hide-word-add" data-i18n="hideWordButton"></button>
         </div>
         <div id="preview" class="sheet"></div>
         <p class="note" data-i18n="reviewWarning"></p>
@@ -185,6 +193,7 @@
           <button type="button" class="primary" id="print" data-i18n="print"></button>
           <button type="button" id="copy-report" data-i18n="copyReport"></button>
           <button type="button" id="save-report" data-i18n="saveReport"></button>
+          <button type="button" id="to-letter" data-i18n="toLetter" hidden></button>
           <button type="button" id="new-order" data-i18n="newOrder"></button>
         </div>
         <section id="letter" class="letter" hidden></section>

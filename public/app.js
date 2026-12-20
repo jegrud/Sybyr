@@ -57,6 +57,7 @@ let redacted = null;
 let order = null;
 let exampleText = null; // Set while the field holds our example, unchanged.
 let review = null;
+let activeSeverity = null; // Optional filter on step 4 when findings span multiple levels.
 let status = null; // { state, reason, demo, zatoshis, receivedZatoshis }
 let pollTimer = null;
 let liveTimer = null;
@@ -146,6 +147,7 @@ function setLanguage(next) {
   document.title = t('pageTitle');
   for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
   $('source').placeholder = t('placeholder');
+  $('hide-word').placeholder = t('hideWordPlaceholder');
   for (const node of document.querySelectorAll('[data-i18n-label]')) {
     node.setAttribute('aria-label', t(node.dataset.i18nLabel));
   }
@@ -305,6 +307,7 @@ function openReview() {
   if (text.length > max) return showAlert('errorLong', { max });
   extraTerms = [];
   keep = [];
+  $('hide-word').value = '';
   // Asked anew each time: the AI may have gone down or come back since.
   loadInfo();
   renderPreview();
@@ -332,27 +335,46 @@ function renderPreview() {
   });
   $('preview').replaceChildren(...parts);
   $('hidden-count').textContent = t('hiddenCount', { n: redacted.entries.length });
+  $('reset-redaction').hidden = extraTerms.length === 0 && keep.length === 0;
 }
 
-function hideSelection() {
-  const selection = getSelection();
-  const inside = selection.rangeCount > 0 && $('preview').contains(selection.getRangeAt(0).commonAncestorContainer);
-  const term = inside ? selection.toString().trim() : '';
+function hideTerm(raw, emptyAlert) {
+  const term = raw.trim();
   const before = redacted.text;
-  if (term) {
+  if (term.length > 1) {
     extraTerms.push(term);
     // Also what was shown as part of a longer value, or the word would stay visible.
     keep = keep.filter((value) => !value.toLowerCase().includes(term.toLowerCase()));
     renderPreview();
   }
-  // Part of a word is not matched, so nothing would have been hidden.
-  if (!term || redacted.text === before) {
+  // Part of a word or an absent term is not matched, so nothing would have been hidden.
+  if (term.length <= 1 || redacted.text === before) {
     extraTerms = extraTerms.filter((value) => value !== term);
-    showAlert('selectFirst');
-  } else {
-    placing?.abort();
-    showAlert(null);
+    showAlert(emptyAlert);
+    return false;
   }
+  placing?.abort();
+  showAlert(null);
+  return true;
+}
+
+function hideSelection() {
+  const selection = getSelection();
+  const inside = selection.rangeCount > 0 && $('preview').contains(selection.getRangeAt(0).commonAncestorContainer);
+  hideTerm(inside ? selection.toString() : '', 'selectFirst');
+}
+
+function hideTypedWord() {
+  if (hideTerm($('hide-word').value, 'wordNotFound')) $('hide-word').value = '';
+}
+
+function resetRedaction() {
+  placing?.abort();
+  extraTerms = [];
+  keep = [];
+  $('hide-word').value = '';
+  showAlert(null);
+  renderPreview();
 }
 
 async function readFile(file) {
@@ -510,6 +532,9 @@ function clearOrder() {
   $('refund-address').value = '';
   $('refund-hint').hidden = true;
   $('refund-hint').textContent = '';
+  $('hide-word').value = '';
+  $('reset-redaction').hidden = true;
+  $('to-letter').hidden = true;
   $('wallet-link').removeAttribute('href');
 }
 
@@ -780,6 +805,7 @@ async function poll({ showPay = false } = {}) {
     if (answer.state === 'done') {
       order.txids = answer.txids;
       review = JSON.parse(await unseal(fromBase64Url(key), 'answer', fromBase64Url(answer.answer)));
+      activeSeverity = null;
       status = null;
       renderReview();
       showStep('result');
@@ -809,19 +835,46 @@ const showRestored = (text) =>
     kind in TEXTS[language].kinds ? `[${kindLabel(kind)} ${number}]` : token,
   );
 
-function renderReview() {
+function renderReportBody() {
   const show = showRestored;
+  const levels = ['high', 'medium', 'low']
+    .map((level) => [level, review.findings.filter((finding) => finding.severity === level).length])
+    .filter(([, count]) => count > 0);
+  if (activeSeverity && !levels.some(([level]) => level === activeSeverity)) activeSeverity = null;
+
   const tally = element('ul', { className: 'tally' });
-  for (const level of ['high', 'medium', 'low']) {
-    const count = review.findings.filter((finding) => finding.severity === level).length;
-    if (count === 0) continue;
-    const item = element('li', { textContent: `${t(level)}: ${count}` });
-    item.dataset.level = level;
-    tally.append(item);
+  const filterable = levels.length > 1;
+  if (filterable) {
+    const all = element('button', { type: 'button', className: 'tally-filter', textContent: t('filterAll', { n: review.findings.length }) });
+    all.setAttribute('aria-pressed', String(activeSeverity === null));
+    all.addEventListener('click', () => {
+      activeSeverity = null;
+      renderReportBody();
+    });
+    tally.append(element('li', { className: 'tally-item' }, all));
+  }
+  for (const [level, count] of levels) {
+    if (filterable) {
+      const button = element('button', { type: 'button', className: 'tally-filter', textContent: `${t(level)}: ${count}` });
+      button.dataset.level = level;
+      button.setAttribute('aria-pressed', String(activeSeverity === level));
+      button.addEventListener('click', () => {
+        activeSeverity = activeSeverity === level ? null : level;
+        renderReportBody();
+      });
+      tally.append(element('li', { className: 'tally-item' }, button));
+    } else {
+      const item = element('li', { textContent: `${t(level)}: ${count}` });
+      item.dataset.level = level;
+      tally.append(item);
+    }
   }
 
+  const visibleFindings = activeSeverity
+    ? review.findings.filter((finding) => finding.severity === activeSeverity)
+    : review.findings;
   const findings = element('ol', { className: 'findings' });
-  for (const { severity, quote, problem, suggestion } of review.findings) {
+  for (const { severity, quote, problem, suggestion } of visibleFindings) {
     const item = element(
       'li',
       { className: 'finding' },
@@ -846,6 +899,11 @@ function renderReview() {
     parts.push(element('h3', { textContent: t('missing') }), element('ul', {}, ...items));
   }
   $('report').replaceChildren(...parts);
+}
+
+function renderReview() {
+  renderReportBody();
+  $('to-letter').hidden = review.findings.length === 0;
   $('recovered-note').hidden = Boolean(order.address ?? order.saved);
   $('example-note').hidden = !order.saved;
   // The memo opens the review again in any browser. Who paid from our wallet has
@@ -853,7 +911,7 @@ function renderReview() {
   $('backup').hidden = !order.address;
   if (order.address) $('backup-key').replaceChildren(...copyField('memo', buildMemo(fromBase64Url(order.key))));
   renderReviewInfo();
-  renderLetter($('letter'), { findings: review.findings, show, t, element });
+  renderLetter($('letter'), { findings: review.findings, show: showRestored, t, element });
 }
 
 // Updates only the pieces that depend on /api/info, so a slow refresh never
@@ -917,6 +975,7 @@ async function showExample() {
   try {
     const source = (await (await file(`${EXAMPLES[language]}.txt`)).text()).trim();
     review = await (await file(`review-${language}.json`)).json();
+    activeSeverity = null;
     clearOrder();
     order = { entries: redact(source).entries, saved: true };
     renderReview();
@@ -932,6 +991,7 @@ async function discard() {
   const { id, key } = order ?? {};
   order = null;
   review = null;
+  activeSeverity = null;
   status = null;
   redacted = null;
   sessionStorage.removeItem(SAVED_ORDER);
@@ -984,7 +1044,17 @@ $('use-example').addEventListener('click', async () => {
   }
 });
 $('see-example').addEventListener('click', showExample);
+// Prevent clicking the button from collapsing the browser text selection first.
+$('hide-selection').addEventListener('mousedown', (event) => event.preventDefault());
 $('hide-selection').addEventListener('click', hideSelection);
+$('hide-word-add').addEventListener('click', hideTypedWord);
+$('hide-word').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    hideTypedWord();
+  }
+});
+$('reset-redaction').addEventListener('click', resetRedaction);
 $('back').addEventListener('click', () => showStep('write'));
 $('to-payment').addEventListener('click', createOrder);
 $('cancel').addEventListener('click', discard);
@@ -994,6 +1064,7 @@ $('demo-pay').addEventListener('click', payDemo);
 $('refund-address').addEventListener('input', updateRefundHint);
 $('refund-send').addEventListener('click', askRefund);
 $('new-order').addEventListener('click', discard);
+$('to-letter').addEventListener('click', () => $('letter').scrollIntoView({ block: 'start' }));
 $('print').addEventListener('click', () => print());
 $('copy-report').addEventListener('click', async () => {
   if (!review) return;
@@ -1013,6 +1084,13 @@ $('save-report').addEventListener('click', () => {
   const url = URL.createObjectURL(new Blob(['\uFEFF', text.replaceAll('\n', '\r\n')], { type: 'text/plain' }));
   element('a', { href: url, download: 'sybyr-review.txt' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+});
+
+// Paper has no filter buttons, so a printed review must not lose findings.
+addEventListener('beforeprint', () => {
+  if (!review || !activeSeverity) return;
+  activeSeverity = null;
+  renderReportBody();
 });
 
 // Leaving the tab loses the hidden data, so ask first while an order is open.

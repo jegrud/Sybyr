@@ -222,7 +222,8 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboar
   });
   setGlobal('location', { search });
   setGlobal('isSecureContext', true);
-  setGlobal('addEventListener', () => {});
+  const listeners = new Map();
+  setGlobal('addEventListener', (event, handler) => listeners.set(event, handler));
   setGlobal('getSelection', () => ({ rangeCount: 0, toString: () => '', removeAllRanges() {}, addRange() {} }));
   setGlobal('print', () => {});
   let loading = 0;
@@ -294,6 +295,7 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboar
     $: (id) => elements.get(id),
     languageButton: (code) => byAttr.language.find((button) => button.dataset.language === code),
     storage,
+    emit: (event) => listeners.get(event)?.({ preventDefault() {} }),
     copied,
     selectedNodes,
     setManualTimers: (on) => (manualTimers = on),
@@ -1137,4 +1139,96 @@ test('a link to the example shows a finished review in its language and sends no
   assert.equal(page.$('example-note').hidden, false);
   assert.equal(page.$('example-note').textContent, TEXTS.en.exampleNote);
   assert.ok(asked.every((url) => url === '/api/info' || url.startsWith('/samples/')));
+});
+
+test('step 2 hide-word input and reset button manage custom redactions cleanly', async (t) => {
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  assert.equal(page.$('reset-redaction').hidden, true);
+  const initialCount = page.$('hidden-count').textContent;
+
+  // Missing term shows a clear alert and keeps the input for editing.
+  page.$('hide-word').value = 'НесуществующееСлово';
+  await page.$('hide-word-add').click();
+  assert.equal(page.$('alert').textContent, TEXTS.ru.wordNotFound);
+  assert.equal(page.$('hide-word').value, 'НесуществующееСлово');
+
+  // Real word from the contract hides everywhere and exposes Reset edits.
+  page.$('hide-word').value = 'Алматы';
+  await page.$('hide-word').dispatch('keydown', { key: 'Enter' });
+  assert.equal(page.$('alert').hidden, true);
+  assert.equal(page.$('hide-word').value, '');
+  assert.equal(page.$('reset-redaction').hidden, false);
+  assert.notEqual(page.$('hidden-count').textContent, initialCount);
+
+  // Reset restores automatic redactions and hides the reset button again.
+  await page.$('reset-redaction').click();
+  assert.equal(page.$('hidden-count').textContent, initialCount);
+  assert.equal(page.$('reset-redaction').hidden, true);
+});
+
+test('step 4 filters multi-severity findings interactively and preserves filter on language switch', async (t) => {
+  const key = createOrderKey();
+  const id = await deriveOrderId(key);
+  const review = {
+    isContract: true,
+    documentType: 'Аренда',
+    summary: 'Есть риски.',
+    findings: [
+      { severity: 'high', quote: 'Залог не возвращается', problem: 'Риск 1.', suggestion: 'Исправить 1.' },
+      { severity: 'medium', quote: 'Уведомление за 5 дней', problem: 'Риск 2.', suggestion: 'Исправить 2.' },
+      { severity: 'low', quote: 'Оплата в понедельник', problem: 'Риск 3.', suggestion: 'Исправить 3.' },
+    ],
+    missing: [],
+    costCents: 2,
+    model: 'm',
+  };
+  const answer = toBase64Url(await seal(key, 'answer', JSON.stringify(review)));
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === `/api/orders/${id}`) return json(200, { state: 'done', answer, txids: [] });
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  page.$('recover-memo').value = buildMemo(key);
+  await page.$('recover-open').click();
+  await page.waitUntil(() => !page.$('step-result').hidden, 'multi-severity review');
+  assert.equal(page.$('to-letter').hidden, false);
+
+  const getFindings = () => page.$('report').children.find((node) => node?.tagName === 'OL').children;
+  const getFilterButtons = () =>
+    page.$('report').children.find((node) => node?.tagName === 'UL').children.map((li) => li.children[0]);
+
+  assert.equal(getFindings().length, 3);
+  assert.equal(getFilterButtons().length, 4, 'All + high + medium + low');
+
+  // Filter to medium only.
+  await getFilterButtons()[2].click();
+  assert.equal(getFindings().length, 1);
+  assert.equal(getFindings()[0].dataset.level, 'medium');
+
+  // Switching language keeps the active severity filter intact.
+  await page.languageButton('en').click();
+  assert.equal(getFindings().length, 1);
+  assert.equal(getFindings()[0].dataset.level, 'medium');
+
+  // Paper has no buttons: a print shows every finding again.
+  page.emit('beforeprint');
+  assert.equal(getFindings().length, 3);
+  await getFilterButtons()[2].click();
+  assert.equal(getFindings().length, 1);
+
+  // Clicking the active filter chip again resets to all findings.
+  await getFilterButtons()[2].click();
+  assert.equal(getFindings().length, 3);
 });
