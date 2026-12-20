@@ -275,7 +275,8 @@ const ROLE =
   'контактное лицо|получател|плательщик|созаёмщик|созаемщик|супруг|байланыс тұлға|төлем алуш|' +
   'tenant|landlord|lessor|lessee|(?:emergency )?contact(?: person)?|beneficiary|payee|borrower|lender|employer|employee|seller|buyer|customer|contractor|guarantor|' +
   'consultant|account holder|member|subscriber|representative|witness|sign(?:ed|ature)|(?:full )?name)\\p{L}{0,5}\\.?(?: by)?';
-const ROLE_NAME = `(?:${NAME}(?: +${NAME}){0,2}|\\p{Lu}\\. ?(?:\\p{Lu}\\. ?)?${NAME})(?: ?\\p{Lu}\\.(?: ?\\p{Lu}\\.)?)?`;
+// A middle initial may have two letters in Latin script: "Tenant: Aigerim Zh. Sadykova".
+const ROLE_NAME = `(?:${NAME}(?: +(?:\\p{Lu}\\p{Ll}?\\. ?)?${NAME}){0,2}|\\p{Lu}\\. ?(?:\\p{Lu}\\. ?)?${NAME})(?: ?\\p{Lu}\\.(?: ?\\p{Lu}\\.)?)?`;
 
 // Words that make "<role>:" the label of something else: "Адрес Поручителя:", "Телефон Арендатора:".
 const LABEL_OF_ROLE = '(?:адрес|телефон|тел|счёт|счет|реквизит|e-mail|почт|address|phone|account)\\p{L}{0,4}\\.?';
@@ -334,7 +335,7 @@ function findAddresses(text) {
 
 // "Арендатор Зарема Тлеубердиева обязана". Without a colon the role must not be
 // in capitals: "АРЕНДАТОР ОБЯЗУЕТСЯ" is a heading.
-const roleThenName = after(`(?:${START}${ROLE},? |${START}(?:на имя|атына) )`, `${PERSON}${END}`, nameOnly);
+const roleThenName = after(`(?:${START}${ROLE},? |${START}(?:на имя|атына) )`, `(?:${NAME} +\\p{Lu}\\p{Ll}?\\. ?${NAME}|${PERSON})${END}`, nameOnly);
 // "на имя Сауле М."
 const inFavourOf = after(`${START}(?:на имя|атына|in the name of) `, `${NAME} \\p{Lu}\\.`, nameOnly);
 function findAfterRole(text) {
@@ -412,8 +413,8 @@ const RULES = [
   [
     'АДРЕС',
     new RegExp(
-      `${START}(?:(?:ш\\/а|ш\\.а\\.) {1,2}${NAME}(?:-\\d+)?|${NAME}(?:-\\d+)?(?: \\p{L}+)? (?:көшесі|көш\\.|к-сі|даңғылы|даңғ?\\.|шағын ауданы?|ықшамауданы|ш\\/а|ш\\.а\\.))(?:,? *\\d+(?:[\\/-]\\d+)?[\\p{L}]?(?: ?-? ?үй)?)?` +
-        `(?:,? *\\d+ ?-? ?пәтер)?(?:,? {0,2}(?:\\d{6}|[A-Z]\\d{2}[A-Z]\\d[A-Z]\\d))?${END}`,
+      `${START}(?:(?:ш\\/а|ш\\.а\\.) {1,2}${NAME}(?:-\\d+)?|${NAME}(?:-\\d+)?(?: \\p{L}+)? (?:көшесі|көш\\.|к-сі|даңғылы|даңғ?\\.|шағын ауданы?|ықшамауданы|ш\\/а|ш\\.а\\.))(?:,? *\\d+(?:[\\/-]\\d+)?[\\p{L}]?(?: ?-? ?үй(?:де|ге|ден|дегі|інде|іне)?)?)?` +
+        `(?:,? *\\d+ ?-? ?пәтер(?:де|ге|ден|дегі|інде|іне|інен)?)?(?:,? {0,2}(?:\\d{6}|[A-Z]\\d{2}[A-Z]\\d[A-Z]\\d))?${END}`,
       'gu',
     ),
   ],
@@ -422,6 +423,15 @@ const RULES = [
   // Not "Арендатор А.А.": the role stays, and the next rule takes the initials with the surname.
   ['ИМЯ', findPersons(new RegExp(`${START}${NAME} +\\p{Lu}\\. ?\\p{Lu}\\.`, 'gu'))],
   ['ИМЯ', new RegExp(`${START}\\p{Lu}\\. ?\\p{Lu}\\. ?${NAME}${END}`, 'gu')],
+  // First name, middle initial, surname: "Иван Ж. Петров", "Daulet Sh. Omarov".
+  ['ИМЯ', (text) =>
+    findPersons(new RegExp(`${START}${NAME} +\\p{Lu}\\p{Ll}?\\. ?${NAME}${END}`, 'gu'))(text).filter(([person]) => {
+      const words = person.split(/[ .]+/);
+      return isFirstName(words[0]) || isSurname(words.at(-1));
+    })],
+  // One initial and a surname: "Арендатор А. Петров", as in signature lines.
+  ['ИМЯ', (text) =>
+    findPersons(new RegExp(`${START}\\p{Lu}\\. ?${NAME}${END}`, 'gu'))(text).filter(([person]) => isSurname(person.split(/[ .]+/).at(-1)))],
   ['ИМЯ', findNamePairs],
   // "Адрес Поручителя: Костанайская обл." labels an address, not a name.
   ['ИМЯ', after(`${START}(?<!${LABEL_OF_ROLE} )${ROLE} ?(?:[:—–-]|_{2,})[ _/(«"\\t]*\\n?[ _/(«"\\t]*`, ROLE_NAME, nameOnly)],
@@ -442,6 +452,10 @@ const LATIN_NAME = `${LATIN_PART}(?:-${LATIN_PART})?`;
 const LATIN_SURNAME_END = '(?:ov|ev|yev|ova|eva|yeva|in|ina|yn|yna|sky|skiy|skaya|enko|chuk|uly|kyzy|OV|EV|OVA|EVA|IN|INA|SKY|SKAYA|ENKO|ULY|KYZY)';
 const LATIN_SURNAME = `(?:${LATIN_PART}-)?[A-Z][A-Za-z'’]{0,24}${LATIN_SURNAME_END}`;
 const LATIN_PERSON = `${LATIN_NAME}(?: ${LATIN_NAME}){1,2}`;
+// Kazakh and Russian patronymics written in Latin letters often start with two letters: "Aigerim Zh. Sadykova".
+const LATIN_INITIAL = '(?:Zh|Sh|Ch|Kh|Ts|Yu|Ya|Ye|Yo|[A-Z])\\.';
+const LETTERED_PART =
+  /(?:clause|section|article|annex|appendix|schedule|exhibit|part|version|option|item|paragraph|plan|class|category|level|type|grade|block|building)\s+$/i;
 const LATIN_STREET_WORD = "[A-Z][A-Za-z'’]{0,24}(?:-[A-Za-z'’]{1,24})?";
 const STREET = '(?:Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Lane|Boulevard|Blvd\\.?)';
 // Broader street types that only count after a leading house number ("18 Oak Drive", "900 Pine Way",
@@ -501,16 +515,23 @@ const ENGLISH_RULES = [
     return found;
   }],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_PERSON}(?=,? *\\(?(?:IIN|SSN\\b|ID\\b|born|passport|(?:hereinafter(?: referred to as)?(?: the)?|the [“"]|[“"]) ?[“"]?(?!Vehicle|Car|Property|Apartment|Premises|Goods|Equipment|Software|Product|Asset)))`)],
-  ['ИМЯ', findEnglishPersons(`${START}(?:${LATIN_FIRST_NAMES}) (?:[A-Z]\\. )?${LATIN_NAME}${END}`)],
+  ['ИМЯ', findEnglishPersons(`${START}(?:${LATIN_FIRST_NAMES}) (?:${LATIN_INITIAL} )?${LATIN_NAME}${END}`)],
+  ['ИМЯ', findEnglishPersons(`${START}${LATIN_NAME} ${LATIN_INITIAL} ${LATIN_SURNAME}${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_NAME} ${LATIN_SURNAME}(?: ${LATIN_SURNAME})?${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} ${LATIN_NAME}${END}`)],
-  ['ИМЯ', findEnglishPersons(`${START}(?:[A-Z]\\. ?){1,2}${LATIN_NAME}${END}`)],
-  ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} (?:[A-Z]\\. ?){1,2}(?![a-z])`)],
+  // Not "Clause B. Termination": the letter belongs to the heading, and the word after it must stay.
+  ['ИМЯ', (text) =>
+    findEnglishPersons(`${START}(?:${LATIN_INITIAL} ?){1,2}${LATIN_NAME}${END}`)(text).filter(
+      ({ index }) => !LETTERED_PART.test(text.slice(Math.max(0, index - 14), index)),
+    )],
+  ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} (?:${LATIN_INITIAL} ?){1,2}(?![a-z])`)],
 ];
 
 // High-signal English addresses, honorifics and known first-name + surname pairs
 // stay unambiguous even inside Cyrillic-heavy bilingual contracts.
-const ENGLISH_NUMBERED_STREET = new RegExp(`(?<![\\p{L}\\d/])\\d+(?:[\\/-]\\d+)?[A-Za-z]? (?:${LATIN_STREET_WORD} ){1,3}${STREET_NUMBERED}${FLAT}${POSTAL_TAIL}`, 'gu');
+// "Unit 9C, 3 Saryarka Avenue": the flat can come before the house, as it does in Australia and on many forms.
+const FLAT_FIRST = '(?:(?:Unit|Apt\\.?|Apartment|Flat|Suite|Ste\\.?) {0,2}\\d+[A-Za-z]?(?:\\/\\d+)?,? {0,2})?';
+const ENGLISH_NUMBERED_STREET = new RegExp(`(?<![\\p{L}\\d/])${FLAT_FIRST}\\d+(?:[\\/-]\\d+)?[A-Za-z]? (?:${LATIN_STREET_WORD} ){1,3}${STREET_NUMBERED}${FLAT}${POSTAL_TAIL}`, 'gu');
 RULES.push(
   ['АДРЕС', (text) => [...text.matchAll(ENGLISH_NUMBERED_STREET)].filter(([hit]) => !NON_ADDRESS_PHRASE.test(hit))],
   ['АДРЕС', new RegExp(`${START}(?:${LATIN_STREET_WORD} ){1,3}${STREET},? {0,2}\\d+(?:[\\/-]\\d+)?[A-Za-z]?${FLAT}${POSTAL_TAIL}`, 'gu')],

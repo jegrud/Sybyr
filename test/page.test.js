@@ -3045,6 +3045,49 @@ test('the page wraps the upload for the server key, sends again after a key chan
   assert.equal(resent.length, 1, 'once is enough');
 });
 
+test('a link with ?lang=kk opens the page in Kazakh, an unknown language is ignored', async (t) => {
+  const info = async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' }));
+  const kk = await openPage(t, { search: '?lang=kk', fetch: info });
+  assert.equal(document.documentElement.lang, 'kk');
+  assert.equal(kk.$('jump-to-form').textContent, TEXTS.kk.heroCheckBtn);
+});
+
+test('an unknown ?lang= falls back to the browser language', async (t) => {
+  const info = async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' }));
+  const page = await openPage(t, { search: '?lang=toString', fetch: info });
+  assert.equal(document.documentElement.lang, 'ru');
+  assert.equal(page.$('jump-to-form').textContent, TEXTS.ru.heroCheckBtn);
+});
+
+test('under the hero buttons the page says how many orders were paid on chain, once there are any', async (t) => {
+  const page = await openPage(t, { fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, {})) });
+  await page.waitUntil(() => !page.$('hero-proof').hidden, 'the proof line');
+  assert.equal(page.$('hero-proof-text').textContent, TEXTS.ru.heroProofTest.replace('{n}', '5'));
+  assert.equal(page.$('hero-proof-cheat').textContent, TEXTS.ru.heroProofCheat);
+  assert.match(HTML, /id="hero-proof-cheat"[^>]*href="#cheat"|href="#cheat"[^>]*id="hero-proof-cheat"/);
+  assert.match(HTML, /<section class="cheat" id="cheat">/);
+});
+
+test('with no paid order yet the proof line stays hidden', async (t) => {
+  const none = { ...INFO, stats: { completed: 0, earnedCents: 0, spentCents: 0, onChain: 0 } };
+  const page = await openPage(t, { fetch: async (url) => (url === '/api/info' ? json(200, none) : json(404, {})) });
+  await page.waitUntil(() => page.$('testnet').hidden === false, 'the info');
+  assert.equal(page.$('hero-proof').hidden, true);
+});
+
+test('the footer links a judge to the proof, a payment on chain and the failure list', () => {
+  for (const url of [
+    'https://github.com/jegrud/Sybyr#proof-that-it-works',
+    'https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6',
+    'https://github.com/jegrud/Sybyr/blob/main/docs/failures.md',
+  ]) {
+    assert.ok(HTML.includes(`href="${url}" target="_blank" rel="noreferrer"`), url);
+  }
+  // The transaction in the footer is one the README names, so verify:chain checks it too.
+  assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes('d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6'));
+  assert.ok(readFileSync(new URL('../docs/failures.md', import.meta.url), 'utf8').length > 0);
+});
+
 test('a document the server keeps refusing is not sent again for ever', async (t) => {
   const { TransitKeys } = await import('../src/server/memory-keys.js');
   const transit = new TransitKeys();
@@ -3076,4 +3119,46 @@ test('a document the server keeps refusing is not sent again for ever', async (t
   for (let i = 0; i < 60; i += 1) await page.fireTimers();
   assert.ok(resent >= 1, "it was tried");
   assert.ok(resent <= 3, `sent ${resent} times`);
+});
+
+test('the demo payment right after a restart brings the document back first, instead of failing', async (t) => {
+  const { TransitKeys } = await import('../src/server/memory-keys.js');
+  const transit = new TransitKeys();
+  let id = null;
+  let hasDocument = true;
+  const demo = [];
+  let resent = 0;
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      const body = options.body ? JSON.parse(options.body) : null;
+      if (url === '/api/info') return json(200, { ...INFO, demoPayment: true, transitKey: await transit.current() });
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        id = body.id;
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url === '/api/demo-payment') {
+        demo.push(body.id);
+        return hasDocument ? json(202, { demo: 'sending' }) : json(409, { error: 'needs_document' });
+      }
+      if (id && url === `/api/orders/${id}/document`) {
+        resent += 1;
+        hasDocument = true;
+        return json(200, { state: 'waiting', needsDocument: false });
+      }
+      if (id && url === `/api/orders/${id}`) return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0', needsDocument: !hasDocument });
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('price-pitch').hidden, 'info loaded');
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  page.setManualTimers(true);
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'payment step');
+  hasDocument = false; // The server restarted, and the visitor presses the button before the next look.
+  await page.$('demo-pay').click();
+  await page.waitUntil(() => demo.length === 2, 'asked again after sending the document');
+  assert.equal(resent, 1);
+  assert.deepEqual(demo, [id, id]);
 });

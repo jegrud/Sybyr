@@ -72,6 +72,10 @@
             <button type="button" class="primary" id="jump-to-form" data-i18n="heroCheckBtn"></button>
             <button type="button" id="hero-example" data-i18n="seeExample"></button>
           </div>
+          <p id="hero-proof" class="hero-proof" hidden>
+            <span id="hero-proof-text"></span>
+            <a href="#cheat" id="hero-proof-cheat" data-i18n="heroProofCheat"></a>
+          </p>
         </div>
 
         <aside id="four-views" class="four-views" data-view="you" data-i18n-label="fourViewsLabel">
@@ -411,7 +415,12 @@
       <p id="on-chain" hidden></p>
       <p id="totals" hidden></p>
       <p id="funding" hidden></p>
-      <p><a href="https://github.com/jegrud/Sybyr" target="_blank" rel="noreferrer" data-i18n="sourceCode"></a></p>
+      <p class="judge-links">
+        <a href="https://github.com/jegrud/Sybyr#proof-that-it-works" target="_blank" rel="noreferrer" data-i18n="linkProof"></a>
+        <a href="https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6" target="_blank" rel="noreferrer" data-i18n="linkPayment"></a>
+        <a href="https://github.com/jegrud/Sybyr/blob/main/docs/failures.md" target="_blank" rel="noreferrer" data-i18n="linkFailures"></a>
+        <a href="https://github.com/jegrud/Sybyr" target="_blank" rel="noreferrer" data-i18n="sourceCode"></a>
+      </p>
     </footer>
   </body>
 </html>

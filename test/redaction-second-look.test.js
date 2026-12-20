@@ -69,3 +69,19 @@ test('the longest roles stay in front of a name too', () => {
     assert.equal(text, `${role} [ИМЯ_1] подписала договор.`);
   }
 });
+
+test('a Kazakh flat or house number with a case ending is hidden with the street', () => {
+  assert.equal(redact('Жалға алушы Ақтөбе қаласы, Батыс-2 ш.а., 14-үй, 7-пәтерде тұрады.').text, 'Жалға алушы Ақтөбе қаласы, [АДРЕС_1] тұрады.');
+  assert.equal(redact('Пәтер Астана қ., Қабанбай батыр даңғылы, 48/2, 109-пәтерде орналасқан.').text, 'Пәтер Астана қ., [АДРЕС_1] орналасқан.');
+  assert.equal(redact('Жалға алушы Абай көшесі, 10-үйде тұрады.').text, 'Жалға алушы [АДРЕС_1] тұрады.');
+  // Words of the contract with the same endings stay.
+  assert.equal(redact('Пәтерде 3 бөлме бар.').text, 'Пәтерде 3 бөлме бар.');
+  assert.equal(redact('Шарттың 5-тармағында көрсетілген.').text, 'Шарттың 5-тармағында көрсетілген.');
+});
+
+test('a flat written before the house number is hidden with the street, a lone "Suite 200" is not', () => {
+  assert.equal(redact('The Borrower lives at Unit 9C, 3 Saryarka Avenue, Astana.').text, 'The Borrower lives at [АДРЕС_1], Astana.');
+  assert.equal(redact('Tenant lives at Apt 4, 12 Oak Street, Almaty.').text, 'Tenant lives at [АДРЕС_1], Almaty.');
+  assert.equal(redact('Suite 200 of the business centre is shared.').text, 'Suite 200 of the business centre is shared.');
+  assert.equal(redact('The Unit 3 price is fixed.').text, 'The Unit 3 price is fixed.');
+});

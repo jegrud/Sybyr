@@ -1,0 +1,51 @@
+{
+ "file": "03-en-gym.txt",
+ "lang": "en",
+ "type": "gym membership",
+ "set": "work",
+ "pii": [
+  "Bartholomew Nurgaliyev",
+  "911204300578",
+  "b.nurgaliyev@example.com"
+ ],
+ "traps": [
+  {
+   "clause": "2.",
+   "line": "2. The membership renews automatically for another 12 months and the fee is charged to the Member’s card unless the Member cancels in writing 60 days before the end.",
+   "why": "silent paid renewal"
+  },
+  {
+   "clause": "4.",
+   "line": "4. The Club is not liable for any injury, theft or damage on its premises under any circumstances.",
+   "why": "no liability at all"
+  },
+  {
+   "clause": "6.",
+   "line": "6. The Club may change the opening hours and the list of classes at its sole discretion without notice.",
+   "why": "one-sided change of the service"
+  },
+  {
+   "clause": "8.",
+   "line": "8. Fees already paid are not refunded under any circumstances, including illness or moving away.",
+   "why": "no refund ever"
+  }
+ ],
+ "fair": [
+  {
+   "clause": "3.",
+   "line": "3. The Club emails a reminder 30 days before the membership ends, and it ends unless the Member chooses to renew."
+  },
+  {
+   "clause": "5.",
+   "line": "5. The Club is liable for injuries caused by faulty equipment or by its staff."
+  },
+  {
+   "clause": "7.",
+   "line": "7. The Club may change class times with 7 days’ notice posted at the reception."
+  },
+  {
+   "clause": "9.",
+   "line": "9. If the Member moves to another city, the unused months are refunded within 14 days."
+  }
+ ]
+}

@@ -414,6 +414,9 @@ function renderInfo() {
   const { completed = 0, earnedCents = 0, spentCents = 0, onChain = 0 } = info?.stats ?? {};
   $('on-chain').hidden = onChain === 0;
   $('on-chain').textContent = t('onChain', { n: onChain });
+  // A judge sees at once that payments really happened, and where to try to break one.
+  $('hero-proof').hidden = onChain === 0;
+  $('hero-proof-text').textContent = t(info?.network === 'test' ? 'heroProofTest' : 'heroProof', { n: onChain });
   // Without a real exchange rate there is no honest number of dollars.
   $('totals').hidden = completed === 0 || info?.stats?.earnedCents == null;
   $('totals').textContent = t(info?.network === 'test' ? 'totalsTest' : 'totals', {
@@ -913,9 +916,22 @@ async function payDemo() {
   order.demoPaid = true;
   saveOrder();
   try {
-    const { demo } = await api('POST', '/demo-payment', { id, memo: buildMemo(fromBase64Url(order.key)) });
+    const ask = () => api('POST', '/demo-payment', { id, memo: buildMemo(fromBase64Url(order.key)) });
+    let reply;
+    try {
+      reply = await ask();
+    } catch (error) {
+      // A restart may have taken the document's memory key, or a wiped disk the whole
+      // order. This tab can bring either back, and then asks once more.
+      const lost = error.message === 'needs_document' || error.status === 404;
+      const back = lost && (error.status === 404
+        ? await bringBack()
+        : await sendDocumentAgain(await deriveErasePassword(fromBase64Url(order.key))));
+      if (!back || order?.id !== id) throw error;
+      reply = await ask();
+    }
     if (order?.id !== id) return;
-    status = { ...status, demo };
+    status = { ...status, demo: reply.demo };
   } catch (error) {
     if (order?.id !== id) return;
     const limited = error.status === 429 || error.message === 'limit_reached';
@@ -1843,7 +1859,10 @@ const preferred = navigator.languages.map((tag) => tag.slice(0, 2)).find((tag) =
 // A link such as /?example=en opens a finished review at once.
 const example = new URLSearchParams(location.search).get('example');
 const hasExample = Boolean(example && Object.hasOwn(EXAMPLES, example));
-setLanguage(hasExample ? example : (preferred ?? 'ru'));
+// A link such as /?lang=kk opens the page in that language, whatever the browser prefers.
+const asked = new URLSearchParams(location.search).get('lang');
+const linked = asked && Object.hasOwn(TEXTS, asked) ? asked : null;
+setLanguage(hasExample ? example : (linked ?? preferred ?? 'ru'));
 showStep('write', { focus: false });
 loadInfo();
 setInterval(() => {
