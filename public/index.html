@@ -117,6 +117,10 @@
       </nav>
 
       <p class="alert" id="alert" role="alert" hidden></p>
+      <div class="alert calm ai-down-bar" id="ai-down" role="status" hidden>
+        <span data-i18n="aiDown"></span>
+        <button type="button" id="ai-down-example" data-i18n="seeExample"></button>
+      </div>
 
       <section id="step-write">
         <h2 data-i18n="step1" tabindex="-1"></h2>
@@ -137,7 +141,6 @@
           <button type="button" id="see-example" data-i18n="seeExample"></button>
           <input type="file" id="file" accept=".pdf,.docx,.txt" hidden>
         </div>
-        <p class="note drop-hint" data-i18n="dropHint"></p>
         <details id="recover">
           <summary data-i18n="recover"></summary>
           <p data-i18n="recoverHelp"></p>
@@ -156,7 +159,6 @@
 
       <section id="step-review" hidden>
         <h2 data-i18n="step2" tabindex="-1"></h2>
-        <p class="alert calm" id="ai-down" data-i18n="aiDown" hidden></p>
         <p data-i18n="reviewHelp"></p>
         <div class="sheet-tools">
           <span id="hidden-count" class="count" aria-live="polite"></span>

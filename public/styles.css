@@ -472,7 +472,6 @@ textarea.sheet:focus { border-color: var(--accent); }
 }
 .live-redact[data-tone="good"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-strong); font-weight: 600; }
 .live-redact[data-tone="warn"] { border-color: var(--danger); color: var(--danger); font-weight: 600; }
-.drop-hint { margin: -.25rem 0 0; }
 .price-pitch { margin: .55rem 0 .1rem; color: var(--ink); font-size: .925rem; }
 .step-guide { margin: .35rem 0 .1rem; font-size: .90625rem; color: var(--muted); }
 .step-guide[data-tone="ready"] { color: var(--accent-strong); font-weight: 560; }
@@ -729,6 +728,9 @@ summary { width: fit-content; color: var(--accent); font-weight: 620; cursor: po
 
 .alert { margin: 1rem 0 0; padding: .7rem 1rem; border: 1px solid var(--danger); border-left: 4px solid var(--danger); border-radius: .4375rem; background: var(--paper); color: var(--danger); }
 .alert.calm { border-color: var(--accent); border-left-color: var(--accent); color: var(--ink); }
+.ai-down-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; font-size: .9375rem; }
+.ai-down-bar > span { flex: 1 1 18rem; }
+.ai-down-bar > button { flex: 0 0 auto; white-space: nowrap; padding: .45rem .8rem; font-size: .875rem; }
 
 .quick-check {
   margin: .625rem 0 0;
@@ -1016,7 +1018,7 @@ footer { padding-top: 1.25rem; padding-bottom: 2.5rem; color: var(--muted); font
 @media print {
   body { background: #fff; color: #000; }
   .top, main { max-width: none; padding: 0; }
-  .skip-link, .top .languages, .chain-tip, .testnet, #temporary, #no-script, #intro, .stepper, .compare, .economics, .who, .share, .version-diff, .diff-panel, .letter, .backup, .receipt, #proof, #cost, #alert, footer, .actions { display: none; }
+  .skip-link, .top .languages, .chain-tip, .testnet, #temporary, #no-script, #intro, .stepper, .compare, .economics, .who, .share, .version-diff, .diff-panel, .letter, .backup, .receipt, #proof, #cost, #alert, #ai-down, footer, .actions { display: none; }
   h2, h3 { break-after: avoid; }
   .sheet, #preview.sheet { max-height: none; overflow: visible; box-shadow: none; border-color: #999; }
   .tally-filter { border-color: #777; print-color-adjust: exact; -webkit-print-color-adjust: exact; }

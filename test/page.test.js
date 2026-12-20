@@ -1027,11 +1027,11 @@ test('payment journey reflects real order states and economics ratio uses net re
 
   serverState = { state: 'delayed', zatoshis: '160000', receivedZatoshis: '160000' };
   await page.fireTimers();
-  assert.equal(page.$('journey-4-note').textContent, TEXTS.ru.journey4Delayed);
+  await page.waitUntil(() => page.$('journey-4-note').textContent === TEXTS.ru.journey4Delayed, 'the delayed state');
 
   serverState = { state: 'underpaid', zatoshis: '160000', receivedZatoshis: '50000' };
   await page.fireTimers();
-  assert.equal(page.$('journey-2').dataset.state, 'problem');
+  await page.waitUntil(() => page.$('journey-2').dataset.state === 'problem', 'the underpaid state');
   assert.equal(page.$('journey-2-note').textContent, TEXTS.ru.journey2Problem);
   assert.equal(page.$('journey-3').dataset.state, 'todo');
 });
@@ -2087,16 +2087,16 @@ test('step 1 shows live tenge price pitch and #who states UFVK view-only wallet 
     fetch: async (url) => (url === '/api/info' ? json(200, { ...INFO, tenge: 650 }) : json(404, { error: 'not_found' })),
   });
   await page.waitUntil(() => !page.$('price-pitch').hidden, 'price pitch loaded');
-  assert.ok(page.$('price-pitch').textContent.includes('650 ₸'));
+  assert.ok(page.$('price-pitch').textContent.includes('650\u00a0₸'));
   assert.ok(page.$('who-wallet').textContent.includes('UFVK'));
   assert.ok(TEXTS.ru.seesServerText.includes('сопоставить'));
 
   await page.languageButton('kk').click();
-  assert.ok(page.$('price-pitch').textContent.includes('650 ₸'));
+  assert.ok(page.$('price-pitch').textContent.includes('650\u00a0₸'));
   assert.ok(page.$('who-wallet').textContent.includes('UFVK'));
 
   await page.languageButton('en').click();
-  assert.ok(page.$('price-pitch').textContent.includes('650 ₸'));
+  assert.ok(page.$('price-pitch').textContent.includes('650\u00a0₸'));
   assert.ok(page.$('who-wallet').textContent.includes('UFVK'));
   await page.close();
 
@@ -2106,6 +2106,7 @@ test('step 1 shows live tenge price pitch and #who states UFVK view-only wallet 
   });
   await offline.tick();
   assert.equal(offline.$('price-pitch').hidden, true);
+  assert.ok(!offline.$('to-payment').textContent.includes('('), 'no empty brackets before the price is known');
 });
 
 test('version diff works offline on step 1 and step 4 with zero network calls, zero storage, and safe textContent', async (t) => {
@@ -2375,4 +2376,58 @@ test('prototype keys in URL/placeholders, oversized share links, and insecure sh
   );
   assert.equal(findById(bigPage.$('share'), 'share-url').value, '', 'must not offer an undecodable URL');
   assert.equal(findById(bigPage.$('share'), 'share-copy').disabled, true, 'copy disabled for undecodable link');
+});
+
+test('first screen shows AI outage banner immediately with example button, multi-currency price, post-payment honesty, and demo wallet', async (t) => {
+  const sampleReview = JSON.parse(readFileSync(new URL('../samples/review-en.json', import.meta.url), 'utf8'));
+  const sampleEn = readFileSync(new URL('../samples/rental-en.txt', import.meta.url), 'utf8');
+  // 1. When AI is down, #ai-down is visible right on Step 1 with a button to open the saved review.
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, { ...INFO, aiDown: true, priceCents: 108, zatoshis: '160000', network: 'test' });
+      if (url === '/samples/rental-en.txt') return new Response(sampleEn, { status: 200 });
+      if (url === '/samples/review-en.json') return json(200, sampleReview);
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('ai-down').hidden, 'ai-down visible on step 1');
+  assert.equal(page.$('step-write').hidden, false);
+  assert.ok(HTML.indexOf('id="ai-down"') < HTML.indexOf('id="source"'), 'ai-down sits above step 1 form');
+
+  assert.equal(page.$('see-example').hidden, true, 'the warning has the same button');
+
+  // Switch to English: the pitch names tenge, dollars and coins, the button the first two.
+  await page.languageButton('en').click();
+  assert.ok(page.$('price-pitch').textContent.includes('500\u00a0₸'));
+  assert.ok(page.$('price-pitch').textContent.includes('~$1.08'));
+  assert.ok(page.$('price-pitch').textContent.includes('0.0016\u00a0TAZ'));
+  assert.ok(page.$('to-payment').textContent.includes('~$1.08'));
+  assert.ok(!page.$('to-payment').textContent.includes('TAZ'));
+
+  // First screen honestly states post-payment server decryption & erasure, and #who-wallet mentions demo wallet.
+  assert.ok(TEXTS.en.lead.includes('the server opens the contract without names'));
+  assert.ok(TEXTS.ru.lead.includes('После оплаты сервер открывает договор без имён'));
+  assert.ok(TEXTS.en.lead.includes('No account') && TEXTS.ru.lead.includes('Без аккаунта'));
+  assert.ok(!TEXTS.en.viewTitleServer.includes('blind'), 'must not claim server is blind forever');
+  assert.ok(!TEXTS.ru.viewTitleServer.includes('слепой'), 'must not claim server is blind forever');
+  assert.ok(page.$('who-wallet').textContent.includes('demo wallet'));
+  assert.ok(TEXTS.ru.seesWallet.includes('демо-кошелёк'));
+  assert.ok(TEXTS.kk.seesWallet.includes('демо-әмиян'));
+
+  // Clicking the button inside #ai-down opens the saved finished review and hides #ai-down on Step 4.
+  await page.$('ai-down-example').click();
+  await page.waitUntil(() => !page.$('step-result').hidden, 'example opened from ai-down button');
+  assert.equal(page.$('ai-down').hidden, true, 'ai-down hides on finished review step');
+  await page.close();
+
+  // 2. When priceCents/zatoshis are absent and aiDown is null (not checked yet), show tenge only and hide #ai-down.
+  const tengeOnly = await openPage(t, {
+    fetch: async (url) => (url === '/api/info' ? json(200, { ...INFO, aiDown: null, priceCents: null, zatoshis: null }) : json(404, { error: 'not_found' })),
+  });
+  await tengeOnly.waitUntil(() => !tengeOnly.$('price-pitch').hidden, 'tenge-only pitch');
+  assert.equal(tengeOnly.$('ai-down').hidden, true, 'aiDown: null must not raise a false outage banner');
+  assert.ok(tengeOnly.$('price-pitch').textContent.includes('500\u00a0₸'));
+  assert.ok(!tengeOnly.$('price-pitch').textContent.includes('$'));
+  assert.ok(!tengeOnly.$('price-pitch').textContent.includes('TAZ'));
+  assert.ok(!tengeOnly.$('to-payment').textContent.includes('$'));
 });

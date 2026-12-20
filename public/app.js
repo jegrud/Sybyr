@@ -83,6 +83,7 @@ let storageBlocked = false;
 let orderSourceText = ''; // Kept only in this tab's memory for offline version diff; never stored or sent.
 let writeDiff = null;
 let resultDiff = null;
+let currentStep = 'write';
 
 const t = (key, values = {}) =>
   TEXTS[language][key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
@@ -232,10 +233,17 @@ function showAlert(key, values) {
 function abandonLoads() {
   sourceSeq += 1;
   exampleSeq += 1;
-  for (const id of ['open-file', 'use-example', 'see-example', 'hero-example']) $(id).disabled = false;
+  for (const id of ['open-file', 'use-example', 'see-example', 'hero-example', 'ai-down-example']) $(id).disabled = false;
+}
+
+function updateAiDown() {
+  $('ai-down').hidden = !(info?.aiDown && (currentStep === 'write' || currentStep === 'review'));
+  // The warning brings the same button.
+  $('see-example').hidden = !$('ai-down').hidden;
 }
 
 function showStep(step, { focus = true } = {}) {
+  currentStep = step;
   if (step !== 'review') placing?.abort();
   if (step !== 'write') abandonLoads();
   showAlert(null);
@@ -249,6 +257,7 @@ function showStep(step, { focus = true } = {}) {
   });
   $('intro').hidden = step !== 'write';
   $('compare').hidden = step !== 'write';
+  updateAiDown();
   fourViews?.setVisible(step === 'write');
   if (focus) {
     const heading = $(`step-${step}`).querySelector('h2');
@@ -317,10 +326,25 @@ async function loadInfo() {
   if (order && review) renderReviewInfo();
 }
 
+// The coins are left out on buttons: there the payment step names the exact amount.
+function formatPrice(source = info, { coins = true } = {}) {
+  if (!source?.tenge) return '';
+  const parts = [`${source.tenge}\u00a0₸`];
+  if (typeof source.priceCents === 'number' && Number.isFinite(source.priceCents) && source.priceCents > 0) {
+    parts.push(`~$${(source.priceCents / 100).toFixed(2)}`);
+  }
+  const zats = safeBigInt(source.zatoshis, 0n);
+  if (coins && zats > 0n) {
+    parts.push(`${formatZec(zats)}\u00a0${source.network === 'main' ? 'ZEC' : 'TAZ'}`);
+  }
+  return parts.join(' · ');
+}
+
 function updatePaymentButton() {
   const isExample = Boolean(redacted && redacted.text === exampleText && info?.demoPayment);
-  const tenge = info?.tenge ?? '';
-  $('to-payment').textContent = t(isExample ? 'toPaymentDemo' : 'toPayment', { tenge });
+  const price = formatPrice(info, { coins: false });
+  // Until the server has named the price there is nothing to put in brackets.
+  $('to-payment').textContent = t(isExample ? 'toPaymentDemo' : 'toPayment', { price }).replace(/\s*\(\)$/, '');
   const note = $('payment-next-note');
   note.textContent = t(isExample ? 'paymentNextDemo' : 'paymentNextOwn');
   note.dataset.tone = isExample ? 'demo' : 'own';
@@ -342,10 +366,11 @@ function renderInfo() {
       $('chain-tip-text').textContent = full;
     }
   }
-  $('ai-down').hidden = !info?.aiDown;
+  updateAiDown();
   updatePaymentButton();
-  $('price-pitch').hidden = !info?.tenge;
-  $('price-pitch').textContent = info?.tenge ? t('pricePitch', { tenge: info.tenge }) : '';
+  const price = formatPrice(info);
+  $('price-pitch').hidden = !price;
+  $('price-pitch').textContent = price ? t('pricePitch', { price }) : '';
   $('testnet').hidden = info?.network !== 'test';
   $('testnet').textContent = t(info?.simulated ? 'simulated' : 'testnet');
   $('temporary').hidden = !info?.temporary;
@@ -1345,6 +1370,7 @@ async function showExample() {
   };
   $('see-example').disabled = true;
   $('hero-example').disabled = true;
+  $('ai-down-example').disabled = true;
   try {
     const [sourceResponse, reviewResponse] = await Promise.all([
       file(`${EXAMPLES[lang]}.txt`),
@@ -1365,6 +1391,7 @@ async function showExample() {
     if (seq === exampleSeq) {
       $('see-example').disabled = false;
       $('hero-example').disabled = false;
+      $('ai-down-example').disabled = false;
     }
   }
 }
@@ -1453,6 +1480,7 @@ $('jump-to-form').addEventListener('click', () => {
   $('source').focus();
 });
 $('hero-example').addEventListener('click', showExample);
+$('ai-down-example').addEventListener('click', showExample);
 $('source').addEventListener('input', () => {
   sourceSeq += 1;
   $('open-file').disabled = false;
