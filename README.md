@@ -83,7 +83,7 @@ The AI behind the site can be unreachable: for most of December 20 inference at 
 | --- | --- |
 | Myrzabek ([jegrud](https://github.com/jegrud)) | Team lead: idea, product decisions, testing, hosting, demo video |
 | Ilias ([Ilias-AK](https://github.com/Ilias-AK)) | PDF import, hiding of personal data, failure tests, Kazakh texts |
-| Mustafa | Independent check of the finished project with 9 contracts of their own |
+| Mustafa ([Mustiks07](https://github.com/Mustiks07)) | Independent check of the finished project with 9 contracts of their own |
 
 ## 2. Project description
 
@@ -178,27 +178,19 @@ The 9 contracts are known contracts now: after the fixes they give 115 of 115 va
 
 ## 7. Project limitations
 
-**Incomplete**
+**Incomplete features**
 
-- Files: .pdf with a text layer, .docx and plain text. Scans and photos are recognised as such, but not read.
-- Refunds have to be asked for, less the network fee, and they need a wallet that can spend: the public demo sends them from its small test wallet, up to 0.005 TAZ each, and with Docker's default setup, whose wallet only watches, they are off. Money that arrives after a refund was asked for, or on an address whose order is gone, is not returned.
-- A server that lost its disk does not remember that a customer deleted an order either. Whoever kept the ticket and the encrypted contract can bring the order back within a week; the AI call for it has the same name at Overpay and is not bought twice.
-- Checked in Chromium, and the whole path also in Firefox and in WebKit, the engine of Safari, with simulated payments; not on a real iPhone ([what passed](docs/testing.md#other-browsers)). Browsers from before 2023 cannot run the page. The Kazakh texts were written by one AI and corrected by another, and not yet reviewed by a native speaker.
-- Docker was checked on x86-64 only. The wallet program also has an ARM64 build, which the image would use.
-- It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
+- It runs on testnet; [what mainnet still needs](#8-business) is listed below.
+- It reads .pdf with a text layer, .docx and plain text, not scans or photos.
+- Checked in Chromium, Firefox and WebKit, the engine of Safari, not on a real iPhone. The Kazakh texts still need a native reader.
 
-**Known risks**
+**Known issues**
 
-- Hiding personal data is pattern matching. A rare name can be missed, which is why the customer sees the text before it is sent.
-- Whoever runs the server could change the page code to leak keys. This is true of every web app that encrypts in the browser.
-- Forward secrecy only in part. The memos stay in the wallet, so whoever has its viewing key has the keys of all past orders. Since the [memory keys](docs/memory-keys.md), an old copy of the disk or a recording of the upload no longer opens a contract with them, because that also needs a server key that lived only in memory. Not covered: the answer still opens with the memo alone while it is stored, up to a day after it is ready; a server taken over while it runs sees the keys in its memory; and a host that changes the page can change the key too.
-- Overpay keeps the orders placed with it, and its documentation says that long answers may be stored behind a link that needs no sign-in.
-- A backup service, where one is set, is a company we did not check: we do not know whether it keeps the texts it gets, or whether the model is the one it names. That is why it is asked only with permission, and never costs Overpay credit.
-- One confirmation is accepted, which is reasonable for this price but not for large sums.
+- After the payment the server and the AI see the text without the hidden data. Hiding is pattern matching, so you look the text over before it is sent.
+- As with every web app that encrypts in the browser, you trust the page we serve. The memo is a key: keep it like a password while the review is stored.
 - AI can be wrong. The page says so and recommends a lawyer before an important signature.
-- Smaller ones: the size of the ciphertext shows how long the contract is; a light server operator sees when our wallet fetches a transaction; the hidden data lives in one browser tab only; zecd 0.11.0-rc1 is a release candidate, the first version that can send since network upgrade NU8.
 
-**Simulated:** `npm run dev`, the automated tests, and automatic top-ups on testnet. **Recorded:** the review of our own example while no model can be reached, marked with its date. Everything else in `npm start` uses the real wallet, network and model.
+**Simulated:** `npm run dev`, the automated tests and automatic top-ups on testnet; a recorded review of our own example is shown, with its date, only while no model can be reached. The rest uses the real wallet, network and model. Every detail and smaller risk: [docs/limitations.md](docs/limitations.md).
 
 ## 8. Business
 
