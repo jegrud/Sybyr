@@ -45,6 +45,8 @@ The kept-aside texts turned out too easy: the old rules already passed them. Two
 
 Ten more short phrases with Kazakh and Russian addresses (ш/а, ш.а., шағын ауданы, даңғылы, мкр.) and rare names hid every value and kept every contract word, except one gap: a flat or house number with a Kazakh case ending, as in "7-пәтерде тұрады", stayed visible. It is hidden now, and words such as "Пәтерде" or "5-тармағында" stay.
 
+A third sweep of 18 lines (rare names, IIN and BIN written with spaces, Kazakh and Russian addresses) hid 28 of 30 values and kept all 25 contract words. One real gap: after a middle initial of two Latin letters, as Kazakh patronymics are often written ("Aigerim Zh. Sadykova"), the surname stayed visible. Looking closer, "Иван Ж. Петров" and "Арендатор А. Петров" (one initial before the surname, as in signature lines) were missed too. All three are hidden now ([`test/redaction-initials.test.js`](../test/redaction-initials.test.js)), and abbreviations such as "Ст." and "Ch. 5" stay. The other miss is the word "оглы" after an Azerbaijani patronymic, which stays visible; the name itself is hidden.
+
 ## The free check for traps
 
 **How well the free check works.** Before any payment the page also looks for common traps with fixed rules, in the browser and without AI ([`src/shared/quick-check.js`](../src/shared/quick-check.js)). Somebody other than the author of the rules wrote an exam for it: 48 sentences with a trap and 40 fair ones, in Russian, Kazakh and English. The author saw only the totals.
