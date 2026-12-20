@@ -3087,3 +3087,36 @@ test('the footer links a judge to the proof, a payment on chain and the failure 
   assert.ok(readFileSync(new URL('../README.md', import.meta.url), 'utf8').includes('d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6'));
   assert.ok(readFileSync(new URL('../docs/failures.md', import.meta.url), 'utf8').length > 0);
 });
+
+test('a document the server keeps refusing is not sent again for ever', async (t) => {
+  const { TransitKeys } = await import('../src/server/memory-keys.js');
+  const transit = new TransitKeys();
+  let id = null;
+  let resent = 0;
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      const body = options.body ? JSON.parse(options.body) : null;
+      if (url === '/api/info') return json(200, { ...INFO, transitKey: await transit.current() });
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        id = body.id;
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (id && url === `/api/orders/${id}/document`) {
+        resent += 1;
+        return json(422, { error: 'other_document' });
+      }
+      if (id && url === `/api/orders/${id}`) return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0', needsDocument: true });
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('price-pitch').hidden, 'info loaded');
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  page.setManualTimers(true);
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'payment step');
+  for (let i = 0; i < 60; i += 1) await page.fireTimers();
+  assert.ok(resent >= 1, "it was tried");
+  assert.ok(resent <= 3, `sent ${resent} times`);
+});

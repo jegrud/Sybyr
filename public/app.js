@@ -1250,12 +1250,26 @@ async function bringBack() {
 // A restart of the server took the memory key of our document, but kept the order.
 // This tab still has the sealed document, so it sends it again: the server checks
 // that it is the same one, and that we hold the erase password.
+// A server that refuses it three times will refuse it again: then we stop asking, and
+// the order takes the usual way to a refund. A lost connection does not count.
+const MAX_REFUSED_RESENDS = 3;
 let resending = null;
+const refusedResends = new Map(); // order id -> refusals
 async function sendDocumentAgain(password) {
   if (!order?.sent) return false;
   const { id, sent } = order;
+  if ((refusedResends.get(id) ?? 0) >= MAX_REFUSED_RESENDS) return false;
   resending ??= sendWrapped('POST', `/orders/${id}/document`, sent, { password })
-    .then(() => true, () => false)
+    .then(
+      () => {
+        refusedResends.delete(id);
+        return true;
+      },
+      (error) => {
+        if (error.status >= 400 && error.status < 500) refusedResends.set(id, (refusedResends.get(id) ?? 0) + 1);
+        return false;
+      },
+    )
     .finally(() => {
       resending = null;
     });

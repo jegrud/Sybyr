@@ -228,11 +228,14 @@ test('after the review, the memo, a copy of the disk from before it and the reco
   assert.equal(await opensWithOrderKey(key, new Uint8Array(onDisk)), false, 'the copy of the disk');
   // Nor does the recording, played back to the server, give anything away.
   const replayed = await s.request('POST', '/orders', recorded);
-  assert.deepEqual([replayed.status, replayed.body.error], [409, 'order_exists']);
-  // Once its customer erased it, the order does not come back from a recording either.
+  assert.deepEqual([replayed.status, replayed.body.error], [409, 'replayed']);
+  // Once its customer erased it, the order does not come back from a recording either,
+  // nor from the same upload wrapped anew by somebody who has the memo.
   assert.equal((await s.request('DELETE', `/orders/${me.id}`, { password: me.password })).status, 200);
   const again = await s.request('POST', '/orders', recorded);
-  assert.deepEqual([again.status, again.body.error], [409, 'order_deleted']);
+  assert.deepEqual([again.status, again.body.error], [409, 'replayed']);
+  const rewrapped = await s.request('POST', '/orders', await me.wire());
+  assert.deepEqual([rewrapped.status, rewrapped.body.error], [409, 'order_deleted']);
   // And after the road key's two hours nothing opens it any more, not even on our server.
   s.clock.now += 2 * ROTATE_MS + 1;
   await s.transitKey();

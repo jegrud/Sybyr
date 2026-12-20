@@ -35,6 +35,7 @@ memo = SYBYR1 orderKey ────────── shielded payment ───
 | Foreign document, foreign order id, flipped bits, garbage client keys, oversized documents | `memory-keys.test.js` (6) |
 | Old request form, documents stored by the old version | `memory-keys.test.js` (7) |
 | A failed order, or a refund once it is sent or uncertain, loses its document and memory key at once; money still goes back | `memory-keys.test.js`, `refunds.test.js` |
+| Replays, two sends at once, an erase during the AI call, nonsense in every field, nothing secret in the log, memory with thousands of orders | `test/memory-keys-attacks.test.js` |
 | Demo payment of our example; the memo attack in "Try to cheat us" | `memory-keys.test.js` (8), `cheat.test.js`, `npm run check:site` against `npm run dev` |
 
 ## What this does not protect
@@ -42,7 +43,7 @@ memo = SYBYR1 orderKey ────────── shielded payment ───
 - **The server sees the text after payment.** The AI has to read it. Hiding personal data in the browser is what protects the customer there.
 - **A server taken over while it runs sees the keys in memory**: the hour keys, the document keys of unfinished orders, and order keys while it works. Copying memory is not stopping it.
 - **The answer still opens with the memo alone** for as long as it is stored (24 hours after it is ready), and in the customer's own browser and copies. Only the contract is closed off.
-- **A recording plus the memo still works while the hour key lives**, up to two hours, for a thief who also has the server's memory, or who replays it after the server dropped an unpaid order on its own (a full server pushes out orders unpaid for an hour) and then pays with the memo.
+- **A recording plus the memo still works while the hour key lives**, up to two hours, for a thief who also has the server's memory. Played back to the server, the recording is refused: each browser key is accepted once per server key (`409 replayed`).
 - **A host that serves a changed page can serve a changed key** too, or skip the layer. The page and the key come from the same server; nothing here helps against that.
 - **Old pages that send the old form** get no road layer, only TLS.
 - Unfinished orders lose their document on every restart and need the tab, or the money goes back. That is the price of keys that never touch the disk.
