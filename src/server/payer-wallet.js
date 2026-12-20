@@ -54,7 +54,9 @@ export class PayerWallet {
     if (this.#process?.killed) await once(this.#process, 'exit');
     if (this.#process) return;
     const [program, ...args] = this.#command;
-    const child = spawn(program, args, { stdio: 'ignore' });
+    // The wallet has no use for our other secrets.
+    const { OVERPAY_TOKEN, TICKET_SECRET, ...env } = process.env;
+    const child = spawn(program, args, { stdio: 'ignore', env });
     const gone = () => {
       if (this.#process === child) this.#process = null;
     };

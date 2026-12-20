@@ -10,6 +10,7 @@ const EVERY_MS = 10 * 60_000;
 export function keepAwake({ url, until, fetch = globalThis.fetch, now = Date.now, everyMs = EVERY_MS, log = console.error }) {
   const end = Date.parse(until);
   if (Number.isNaN(end)) throw new Error(`KEEP_AWAKE_UNTIL is not a date: ${until}`);
+  const page = new URL('/icon.svg', url);
   let failed = false;
   const timer = setInterval(async () => {
     if (now() >= end) {
@@ -17,12 +18,13 @@ export function keepAwake({ url, until, fetch = globalThis.fetch, now = Date.now
       return;
     }
     try {
-      const response = await fetch(new URL('/icon.svg', url), { signal: AbortSignal.timeout(30_000) });
+      const response = await fetch(page, { signal: AbortSignal.timeout(30_000) });
       await response.arrayBuffer();
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       failed = false;
     } catch (error) {
       // The next visit may work, and one line about it is enough.
-      if (!failed) log(`Could not visit our own page: ${error.name}`);
+      if (!failed) log(`Could not visit our own page: ${error.message}`);
       failed = true;
     }
   }, everyMs);

@@ -31,7 +31,8 @@ if [ -n "${DEMO_SEED:-}" ]; then
   unset DEMO_SEED
 fi
 
-nice -n 5 scripts/wallet.sh run shop &
+# The wallet has no use for the key to the AI.
+env -u OVERPAY_TOKEN nice -n 5 scripts/wallet.sh run shop &
 WALLET_PID=$!
 
 export ZECD_URL=http://127.0.0.1:18234 ZECD_USER=sybyr
@@ -39,7 +40,10 @@ export ZECD_URL=http://127.0.0.1:18234 ZECD_USER=sybyr
 # the token, because it must stay the same after the disk is wiped.
 TICKET_SECRET=$(printf 'sybyr-tickets:%s' "$OVERPAY_TOKEN" | sha256sum | cut -d' ' -f1)
 export TICKET_SECRET
-until ZECD_PASSWORD=$(cat "$SYBYR_HOME/wallets/rpc-password" 2>/dev/null) && [ -n "$ZECD_PASSWORD" ]; do sleep 0.2; done
+until ZECD_PASSWORD=$(cat "$SYBYR_HOME/wallets/rpc-password" 2>/dev/null) && [ -n "$ZECD_PASSWORD" ]; do
+  kill -0 "$WALLET_PID" 2>/dev/null || { echo "The wallet did not start" >&2; exit 1; }
+  sleep 0.2
+done
 export ZECD_PASSWORD
 until (: < /dev/tcp/127.0.0.1/18234) 2>/dev/null; do
   kill -0 "$WALLET_PID" 2>/dev/null || { echo "The wallet did not start" >&2; exit 1; }

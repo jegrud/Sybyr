@@ -104,6 +104,13 @@ test('another model answers when the first one cannot be reached', async () => {
   assert.deepEqual(calls.map((call) => call.idempotencyKey), ['order:1', 'order:1:1']);
 });
 
+test('a model that fails or is too busy is replaced as well', async () => {
+  for (const code of ['failed', 'rate_limited']) {
+    const { client } = outage((model) => model === MODELS[0] && { code });
+    assert.equal((await review(client)).model, MODELS[1]);
+  }
+});
+
 test('when no model can be reached, each was asked once and the error says so', async () => {
   const { client, calls } = outage(() => ({}));
   await assert.rejects(review(client), { code: 'upstream_unavailable', costCents: 0 });

@@ -21,6 +21,8 @@ import { PaymentWatcher } from './payments.js';
 const MAX_UNUSABLE_ANSWERS = 3;
 // The service worked, and still there was nothing for the customer.
 const UNUSABLE = new Set(['bad_answer', 'empty_answer', 'rejected', 'cancelled']);
+// The AI itself is there, only its answer is of no use.
+const ANSWERED = new Set(['bad_answer', 'empty_answer']);
 // How often we ask for one unfinished call, and how many of them we give up on.
 const MAX_WAITS = 6;
 const MAX_ABANDONED = 10;
@@ -55,6 +57,7 @@ export class Worker {
   #now;
   #active = new Map();
   #aiDown = false;
+  #heard = 0; // How often an order has told us something about the AI.
 
   constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log, now = Date.now, readRefund }) {
     this.#store = store;
@@ -88,8 +91,16 @@ export class Worker {
     return this.#aiDown;
   }
 
+  #hearAi(down) {
+    this.#aiDown = down;
+    this.#heard += 1;
+  }
+
   async checkAi() {
-    this.#aiDown = !(await isAiReachable(this.#client));
+    const heard = this.#heard;
+    const down = !(await isAiReachable(this.#client));
+    // An order that ended meanwhile knows better than a check begun before it.
+    if (heard === this.#heard) this.#hearAi(down);
   }
 
   rescan(orderId) {
@@ -132,20 +143,23 @@ export class Worker {
       const run = order.run ?? 1;
       try {
         await this.#answer(order, orderKey, run);
-        this.#aiDown = false;
+        this.#hearAi(false);
         return;
       } catch (error) {
         // Only the error code is logged: messages could quote the document.
         const code = error.code ?? error.name;
         this.#log(`Order run ${run} failed: ${code}`);
-        if (!PERMANENT.has(code)) this.#aiDown = OUTAGES.has(code);
+        if (OUTAGES.has(code)) this.#hearAi(true);
+        else if (ANSWERED.has(code)) this.#hearAi(false);
         const latest = this.#store.get(id);
         if (!latest || FINAL.has(latest.state)) return;
-        // A run that is asked for again reports its whole cost when it is done.
-        const spentCents = (order.spentCents ?? 0) + (error.unfinished ? 0 : (error.costCents ?? 0));
-        const unusable = (order.unusable ?? 0) + (UNUSABLE.has(code) ? 1 : 0);
         const waits = error.unfinished ? (order.waits ?? 0) + 1 : 0;
         const giveUp = waits > MAX_WAITS;
+        const askAgain = waits > 0 && !giveUp;
+        // A run that is asked for again reports its cost and its answers once it ends.
+        const spentCents = (order.spentCents ?? 0) + (askAgain ? 0 : (error.costCents ?? 0));
+        const wasted = UNUSABLE.has(code) || error.unusable;
+        const unusable = (order.unusable ?? 0) + (wasted && !askAgain ? 1 : 0);
         const abandoned = (order.abandoned ?? 0) + (giveUp ? 1 : 0);
         const refusals = (order.refusals ?? 0) + (OUTAGES.has(code) ? 0 : 1);
         const hopeless = unusable >= MAX_UNUSABLE_ANSWERS || abandoned >= MAX_ABANDONED || refusals >= MAX_REFUSALS;
@@ -153,11 +167,11 @@ export class Worker {
           this.#store.update(id, { state: 'failed', reason: code, spentCents });
           return;
         }
-        const askAgain = waits > 0 && !giveUp;
         this.#store.update(id, {
           state: 'delayed',
           run: askAgain ? run : run + 1,
           waits: askAgain ? waits : 0,
+          taken: askAgain ? error.taken : undefined,
           spentCents,
           unusable,
           abandoned,
@@ -184,6 +198,7 @@ export class Worker {
       document,
       language: order.language,
       orderId: await callName(order.id, run),
+      taken: order.taken,
     });
     const spentCents = (order.spentCents ?? 0) + costCents;
     // The customer sees what the review cost us, so the price can be judged.

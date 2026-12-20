@@ -170,7 +170,7 @@ export function createApp({
       // No dollars on the page when the rate is only our estimate.
       priceCents: estimated ? null : priceCents,
       maxDocumentChars: MAX_DOCUMENT_CHARS,
-      stats: { completed, earnedCents, spentCents, onChain: countOrders((zatoshis * 4n) / 5n) },
+      stats: { completed, earnedCents: estimated ? null : earnedCents, spentCents, onChain: countOrders((zatoshis * 4n) / 5n) },
       funding: treasury?.summary ?? null,
     };
   }

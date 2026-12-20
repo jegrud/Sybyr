@@ -215,7 +215,8 @@ function renderInfo() {
   const { completed = 0, earnedCents = 0, spentCents = 0, onChain = 0 } = info?.stats ?? {};
   $('on-chain').hidden = onChain === 0;
   $('on-chain').textContent = t('onChain', { n: onChain });
-  $('totals').hidden = completed === 0;
+  // Without a real exchange rate there is no honest number of dollars.
+  $('totals').hidden = completed === 0 || info.stats.earnedCents === null;
   $('totals').textContent = t(info?.network === 'test' ? 'totalsTest' : 'totals', {
     n: completed,
     earned: (earnedCents / 100).toFixed(2),

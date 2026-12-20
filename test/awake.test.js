@@ -48,9 +48,24 @@ test('a failed visit is reported once and the visits go on', async (t) => {
   });
   t.after(stop);
   await until(() => visits >= 3);
-  assert.deepEqual(lines, ['Could not visit our own page: TypeError']);
+  assert.deepEqual(lines, ['Could not visit our own page: fetch failed']);
 });
 
-test('a mistake in the date is noticed at the start', () => {
+test('an error page of the host counts as a failed visit', async (t) => {
+  const lines = [];
+  const stop = keepAwake({
+    url: 'https://example.test',
+    until: '2999-01-01',
+    everyMs: 5,
+    log: (line) => lines.push(line),
+    fetch: async () => new Response('Bad Gateway', { status: 502 }),
+  });
+  t.after(stop);
+  await until(() => lines.length > 0);
+  assert.deepEqual(lines, ['Could not visit our own page: HTTP 502']);
+});
+
+test('a mistake in the settings is noticed at the start', () => {
   assert.throws(() => keepAwake({ url: 'https://example.test', until: 'soon' }), /not a date/);
+  assert.throws(() => keepAwake({ url: 'sybyr', until: '2999-01-01' }), { code: 'ERR_INVALID_URL' });
 });

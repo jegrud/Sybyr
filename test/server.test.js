@@ -37,7 +37,7 @@ const eraseHashOf = async (orderKey) => fingerprint(await deriveErasePassword(or
 
 // A real HTTP server and real files. The wallet, the model and the exchange
 // rate are simulated; live versions are in scripts/.
-async function start(t, { replies = [], retryMs = 0, options = {}, price } = {}) {
+async function start(t, { replies = [], retryMs = 0, options = {}, price, complete } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'sybyr-'));
   let payments = [];
   let addresses = 0;
@@ -49,12 +49,12 @@ async function start(t, { replies = [], retryMs = 0, options = {}, price } = {})
     receivedSince: async () => ({ payments, cursor: 'tip' }),
   };
   const client = {
-    complete: async (call) => {
+    complete: complete ?? (async (call) => {
       calls.push(call);
       const reply = replies.shift() ?? REVIEW;
       if (reply instanceof Error) throw reply;
       return { text: reply, model: 'm', chargedCents: 3 };
-    },
+    }),
   };
   const boot = () => {
     const store = new OrderStore(directory);
@@ -319,6 +319,92 @@ test('a check finds an outage, and its end, without any order', async (t) => {
   // As long an answer as a review needs: shorter ones got through in a real outage.
   assert.ok(s.calls.every((call) => call.maxTokens >= 6_000));
   assert.equal(new Set(s.calls.map((call) => call.idempotencyKey)).size, s.calls.length);
+});
+
+// A ledger like Overpay's: every new payment key costs money, a known one is free.
+async function withLedger(t, answer) {
+  const ledger = new Map();
+  const s = await start(t, {
+    complete: async (call) => {
+      const { code, unfinished = false, text } = answer(call, ledger);
+      const paid = () => ledger.set(call.idempotencyKey, 5);
+      if (text !== undefined || unfinished) paid();
+      if (text === undefined) throw Object.assign(new Error('x'), { code, unfinished });
+      return { text, model: call.model, chargedCents: 5 };
+    },
+  });
+  const order = await s.order();
+  s.pay(order);
+  await s.worker.poll();
+  await s.worker.idle();
+  return { ...s, ledger, order: s.store.get(order.id) };
+}
+const sum = (ledger) => [...ledger.values()].reduce((total, cents) => total + cents, 0);
+
+test('a second model that has taken the call keeps it when the first one is back', async (t) => {
+  let firstIsBack = false;
+  const { order, ledger } = await withLedger(t, ({ model, idempotencyKey }, known) => {
+    if (model === MODELS[0]) return firstIsBack ? { text: REVIEW } : { code: 'upstream_unavailable' };
+    if (known.has(idempotencyKey)) return { text: REVIEW };
+    firstIsBack = true;
+    return { code: 'timeout', unfinished: true };
+  });
+  assert.deepEqual([order.state, ledger.size, order.spentCents], ['done', 1, 5]);
+});
+
+test('useless answers between refusals do not buy new ones for ever', async (t) => {
+  const { order, ledger } = await withLedger(t, ({ idempotencyKey }) =>
+    /^[^:]+:\d+:1$/.test(idempotencyKey) ? { text: 'not json' } : { code: 'rate_limited' });
+  assert.deepEqual([order.state, ledger.size, order.spentCents], ['failed', 3, 15]);
+});
+
+test('what was paid before a call that never ended is not forgotten', async (t) => {
+  const { order, ledger } = await withLedger(t, ({ idempotencyKey }) => {
+    const [, run, attempt] = idempotencyKey.split(':');
+    if (run !== '1') return { text: REVIEW };
+    return attempt === '1' ? { text: 'not json' } : { code: 'timeout', unfinished: true };
+  });
+  assert.equal(order.state, 'done');
+  // The call that never ended may have cost something too, but nobody told us how much.
+  assert.equal(order.spentCents, sum(ledger) - 5);
+});
+
+test('a check of the AI does not overrule an order that ended after it began', async (t) => {
+  for (const down of [true, false]) {
+    let finish;
+    const begun = new Promise((resolve) => (finish = resolve));
+    const s = await start(t, {
+      retryMs: 50,
+      complete: async ({ idempotencyKey }) => {
+        const isCheck = idempotencyKey.startsWith('check:');
+        if (isCheck) await begun;
+        if (isCheck === down) throw Object.assign(new Error('x'), { code: 'upstream_unavailable' });
+        return { text: REVIEW, model: 'm', chargedCents: 1 };
+      },
+    });
+    const check = s.worker.checkAi();
+    const order = await s.order();
+    s.pay(order);
+    await s.worker.poll();
+    while (!['done', 'delayed'].includes(s.store.get(order.id).state)) await new Promise((resolve) => setTimeout(resolve, 2));
+    finish();
+    await check;
+    assert.equal(s.worker.aiDown, !down);
+    s.store.remove(order.id);
+    await s.worker.idle();
+  }
+});
+
+test('a refusal that says nothing about the AI does not clear the warning', async (t) => {
+  const s = await start(t, { complete: async () => {
+    throw Object.assign(new Error('x'), { code: 'unauthorized' });
+  } });
+  await s.worker.checkAi();
+  const order = await s.order();
+  s.pay(order);
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.deepEqual([s.store.get(order.id).state, s.worker.aiDown], ['failed', true]);
 });
 
 test('a call that did not finish is asked for again and not bought again', async (t) => {
@@ -624,6 +710,7 @@ test('on testnet an order can be placed while no rate service answers', async (t
 
   // A real rate replaces the estimate, and an old real rate is better than it.
   down = false;
+  clock.now = 60_000;
   assert.deepEqual([(await feed.quote()).estimated, (await feed.quote()).tengePerZec], [false, 250_000]);
   down = true;
   clock.now = 3 * 60 * 60_000;
@@ -632,8 +719,29 @@ test('on testnet an order can be placed while no rate service answers', async (t
 
   // The page then names no dollars.
   const s = await start(t, { price: feed });
-  assert.equal((await s.request('GET', '/api/info')).body.priceCents, null);
+  const { priceCents, stats } = (await s.request('GET', '/api/info')).body;
+  assert.deepEqual([priceCents, stats.earnedCents], [null, null]);
   assert.equal((await s.order()).created.status, 201);
+});
+
+test('rate services that refuse are left alone for a while', async () => {
+  const clock = { now: 0 };
+  let asked = 0;
+  const feed = new PriceFeed({
+    tenge: 500,
+    now: () => clock.now,
+    fetch: async () => {
+      asked += 1;
+      throw new Error('offline');
+    },
+  });
+  await assert.rejects(feed.quote(), /offline/);
+  const once = asked;
+  await assert.rejects(feed.quote(), /offline/);
+  assert.equal(asked, once);
+  clock.now = 31_000;
+  await assert.rejects(feed.quote(), /offline/);
+  assert.equal(asked, 2 * once);
 });
 
 test('simultaneous rate lookups share one upstream request', async () => {

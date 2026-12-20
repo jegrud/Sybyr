@@ -22,6 +22,8 @@ const USABLE_MS = 60 * 60 * 1000;
 // About the rate of December 2026. Good enough for test coins, which are worth
 // nothing: there a refused order would be worse than an inexact amount.
 export const TESTNET_ESTIMATE = { kzt: 320_000, usd: 690 };
+// After a failure the rate services are left alone for this long.
+const REST_MS = 30 * 1000;
 const ROUND_TO = 1_000n;
 
 // Rounded up to 0.00001 ZEC, so the amount is short enough to type by hand.
@@ -37,6 +39,7 @@ export class PriceFeed {
   #rate = null;
   #refreshing = null;
   #estimate;
+  #failure = null;
 
   // `estimate` is used when no fresh rate can be had. Never for real money.
   constructor({ tenge, estimate = null, fetch = globalThis.fetch, now = Date.now }) {
@@ -73,12 +76,15 @@ export class PriceFeed {
     const age = () => (this.#rate ? this.#now() - this.#rate.at : Infinity);
     if (age() > FRESH_MS) {
       try {
+        if (this.#failure && this.#now() - this.#failure.at < REST_MS) throw this.#failure.error;
         // One refresh at a time so simultaneous visitors do not trigger rate limits.
         this.#refreshing ??= this.#refresh().finally(() => {
           this.#refreshing = null;
         });
         await this.#refreshing;
+        this.#failure = null;
       } catch (error) {
+        if (this.#failure?.error !== error) this.#failure = { error, at: this.#now() };
         if (age() > USABLE_MS) {
           if (!this.#estimate) throw error;
           estimated = true;

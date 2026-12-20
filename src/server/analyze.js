@@ -9,6 +9,8 @@ export const MAX_DOCUMENT_CHARS = 60_000;
 // reach it, as it happened on December 20: a customer who has paid should not
 // wait for one company. The page names the model that really answered.
 export const MODELS = ['~anthropic/claude-sonnet-latest', '~anthropic/claude-haiku-latest', '~openai/gpt-luna-latest'];
+// The call was turned down and nothing was bought, so another model may answer.
+const REFUSALS = new Set(['upstream_unavailable', 'failed', 'rate_limited']);
 const MAX_OUTPUT_TOKENS = 6_000;
 // The most one call may cost. A full-size document stays well below it.
 const AUTHORIZATION_CENTS = 40;
@@ -126,14 +128,18 @@ export function readAnswer(raw, document) {
 // Asks the models in turn until one can be reached. Overpay refuses a call it
 // cannot pass on without charging for it. Each model has its own payment key,
 // because the same key with another request would return the earlier order.
-async function askAny(client, models, idempotencyKey, request) {
-  for (const [i, model] of models.entries()) {
+//
+// `first` is the model that already took this call. Asking from the top again
+// could buy the same answer twice, once the better model is back.
+async function askAny(client, models, idempotencyKey, request, first = 0) {
+  for (let i = first; ; i += 1) {
     try {
-      return await client.complete({ ...request, model, idempotencyKey: i === 0 ? idempotencyKey : `${idempotencyKey}:${i}` });
+      const key = i === 0 ? idempotencyKey : `${idempotencyKey}:${i}`;
+      return { reply: await client.complete({ ...request, model: models[i], idempotencyKey: key }), index: i };
     } catch (error) {
-      // An unfinished call may still be answered, and must not be bought twice.
-      const refused = error.code === 'upstream_unavailable' && !error.unfinished;
-      if (!refused || i === models.length - 1) throw error;
+      // An unfinished call may still be answered, so it stays with its model.
+      if (error.unfinished) error.modelIndex = i;
+      if (error.unfinished || !REFUSALS.has(error.code) || i >= models.length - 1) throw error;
     }
   }
 }
@@ -153,8 +159,9 @@ export async function isAiReachable(client) {
   }
 }
 
-// `orderId` makes retries safe: the same attempt is never paid for twice.
-export async function analyzeContract({ client, document, language, orderId, models = MODELS }) {
+// `orderId` makes retries safe: the same attempt is never paid for twice. `taken`
+// comes from the error of an earlier try and says which model took which attempt.
+export async function analyzeContract({ client, document, language, orderId, models = MODELS, taken = {} }) {
   if (!Object.hasOwn(LANGUAGES, language)) {
     throw new AnalysisError(`Unsupported language: ${language}`, 'bad_language');
   }
@@ -167,16 +174,16 @@ export async function analyzeContract({ client, document, language, orderId, mod
     { role: 'system', content: systemPrompt(language) },
     { role: 'user', content: `<document>\n${document}\n</document>` },
   ];
+  const request = { messages, maxTokens: MAX_OUTPUT_TOKENS, authorizationCents: AUTHORIZATION_CENTS };
+  const takenBy = { ...taken };
   let costCents = 0;
   for (let attempt = 1; ; attempt += 1) {
-    const reply = await askAny(client, models, `${orderId}:${attempt}`, {
-      messages,
-      maxTokens: MAX_OUTPUT_TOKENS,
-      authorizationCents: AUTHORIZATION_CENTS,
-    }).catch((error) => {
-      // An earlier attempt may have cost something already.
-      throw Object.assign(error, { costCents });
+    const { reply, index } = await askAny(client, models, `${orderId}:${attempt}`, request, takenBy[attempt]).catch((error) => {
+      if (error.modelIndex !== undefined) takenBy[attempt] = error.modelIndex;
+      // An earlier attempt may have been paid for already and been of no use.
+      throw Object.assign(error, { costCents, taken: takenBy, unusable: attempt > 1 });
     });
+    takenBy[attempt] = index;
     costCents += reply.chargedCents;
     try {
       return { ...readAnswer(reply.text, document), costCents, model: reply.model };
