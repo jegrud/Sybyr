@@ -115,7 +115,7 @@ async function start(t, { complete, price, ticketSecret = null } = {}) {
     const fields = { id, document, language: 'ru', eraseHash: await fingerprint(password) };
     const created = await request('POST', '/orders', fields);
     return {
-      key, id, password, created, memo: buildMemo(key), address: created.body.address,
+      key, id, password, created, document, memo: buildMemo(key), address: created.body.address,
       look: async () => request('GET', `/orders/${id}`, undefined, { Authorization: `Sybyr ${password}` }),
       refund: (address = HOME) => request('POST', `/orders/${id}/refund`, { password, address }),
       erase: () => request('DELETE', `/orders/${id}`, { password }),
@@ -194,6 +194,15 @@ test('a restart in the middle of an AI call asks for the same call again and pay
 
   hang = false;
   const restarted = s.boot();
+  await restarted.worker.poll();
+  await restarted.worker.idle();
+  // The memory key of the document died with the process: the order waits, delayed, and is not called unreadable.
+  assert.equal(restarted.store.get(order.id).state, 'delayed');
+  assert.equal(restarted.store.hasDocument(order.id), false);
+  assert.equal(keys.length, 1);
+  // The customer's open tab sends the same document again (over HTTP in memory-keys.test.js).
+  restarted.store.save({ ...restarted.store.get(order.id), document: order.document });
+  restarted.worker.rescan(order.id);
   await restarted.worker.poll();
   await restarted.worker.idle();
   assert.equal(restarted.store.get(order.id).state, 'done');

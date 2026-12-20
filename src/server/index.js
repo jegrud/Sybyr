@@ -8,6 +8,7 @@ import { keepAwake } from './awake.js';
 import { createBackupAi } from './backup-ai.js';
 import { DemoPayer } from './demo-payer.js';
 import { folders } from './folders.js';
+import { TransitKeys } from './memory-keys.js';
 import { OrderStore } from './orders.js';
 import { OverpayClient } from './overpay.js';
 import { PayerWallet } from './payer-wallet.js';
@@ -140,8 +141,12 @@ const addresses = new AddressBook({
   prepared: env.ADDRESS_FILE ? readFileSync(env.ADDRESS_FILE, 'utf8').split('\n') : [],
 });
 
+// The server's keys for the road from the browser: in memory only, a new one every hour.
+const transit = new TransitKeys();
+
 const app = createApp({
   store,
+  transit,
   wallet: addresses,
   network,
   price,
@@ -197,6 +202,7 @@ async function watchPayments() {
       walletDown = true;
     }
     store.removeExpired();
+    transit.prune();
     await sleep(POLL_MS);
   }
 }

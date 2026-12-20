@@ -15,7 +15,7 @@ import { tryToCheat } from '../src/shared/cheat.js';
 
 const CONTRACT = readFileSync(new URL('../samples/rental-en.txt', import.meta.url), 'utf8').trim();
 const ATTACKS = [
-  'keyInRequest', 'otherKey', 'forgedContract', 'freeAnswer', 'whichPayment',
+  'keyInRequest', 'otherKey', 'forgedContract', 'memoOpensRecording', 'freeAnswer', 'whichPayment',
   'deleteByStranger', 'sameOrderTwice', 'payForMine', 'erased',
 ];
 
@@ -64,6 +64,8 @@ test('every attack fails on the real server, and nothing is left behind or paid'
 test('a server that gives in is caught', async (t) => {
   const { request } = await serve(t);
   const dishonest = {
+    // A server that offers no key for the road gets the inner layer only, and the memo opens a recording of it.
+    memoOpensRecording: (method, path, reply) => (path === '/info' ? { ...reply, body: { ...reply.body, transitKey: undefined } } : reply),
     freeAnswer: (method, path, reply) => (method === 'GET' && reply.status === 200 ? { ...reply, body: { ...reply.body, answer: 'x' } } : reply),
     whichPayment: (method, path, reply) => (method === 'GET' && reply.status === 200 ? { ...reply, body: { ...reply.body, txids: ['t'] } } : reply),
     sameOrderTwice: (method, path, reply) => (reply.status === 409 ? { status: 201, body: {} } : reply),

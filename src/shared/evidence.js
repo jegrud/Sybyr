@@ -45,6 +45,16 @@ export async function tryTampered(sent, key) {
   return unseal(fromBase64Url(key), 'document', copy).catch(() => null);
 }
 
+// Tries to open the request as it really went out, with the order key alone: what a thief
+// could do with the memo from the wallet and a recording of the upload. It must fail,
+// because the outer layer needs the server's key from memory too (see transit.js).
+// Returns null when it held, the opened text when it did not, undefined with no outer layer.
+export async function tryMemoAlone(wire, key) {
+  const sealed = wire?.wrapped?.sealed;
+  if (typeof sealed !== 'string') return undefined;
+  return unseal(fromBase64Url(key), 'document', fromBase64Url(sealed)).catch(() => null);
+}
+
 // Extracts an order key from either a SYBYR1 memo (including pasted wallet notes)
 // or a full ZIP-321 zcash: payment URI carrying that memo.
 export function extractAccessKey(input) {

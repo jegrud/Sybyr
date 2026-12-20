@@ -15,6 +15,7 @@ import { createInterface } from 'node:readline';
 
 import { createApp } from '../src/server/app.js';
 import { folders } from '../src/server/folders.js';
+import { TransitKeys } from '../src/server/memory-keys.js';
 import { OrderStore } from '../src/server/orders.js';
 import { Refunder } from '../src/server/refunds.js';
 import { Worker } from '../src/server/worker.js';
@@ -66,7 +67,8 @@ const client = {
   },
 };
 
-const store = new OrderStore(mkdtempSync(join(tmpdir(), 'sybyr-dev-')));
+// DEV_DATA keeps orders across restarts, to try what a restart does to an open order.
+const store = new OrderStore(process.env.DEV_DATA || mkdtempSync(join(tmpdir(), 'sybyr-dev-')));
 const worker = new Worker({ store, wallet, client, minConfirmations: 1 });
 const price = {
   quote: async () => ({ tenge: 500, zatoshis: 157_000n, tengePerZec: 319_000, usdPerZec: 686 }),
@@ -82,7 +84,9 @@ const refunder = new Refunder({
   },
 });
 
-createApp({ store, refunder, wallet, price, network: 'test', simulated: true, folders, block: () => block }).listen(PORT, '127.0.0.1', () => {
+const transit = new TransitKeys();
+const onRestore = (id) => worker.rescan(id);
+createApp({ store, refunder, wallet, price, network: 'test', simulated: true, folders, block: () => block, transit, onRestore }).listen(PORT, '127.0.0.1', () => {
   console.log(`SIMULATED wallet and AI. The page is at http://localhost:${PORT}`);
   console.log('To pay, paste a payment link here and press Enter.');
 });
@@ -97,4 +101,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   }
 });
 
-setInterval(() => worker.poll(), 1_000);
+setInterval(() => {
+  transit.prune();
+  worker.poll();
+}, 1_000);

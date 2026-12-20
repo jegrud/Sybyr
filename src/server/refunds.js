@@ -121,6 +121,8 @@ export class Refunder {
     if (!this.available) throw new RefundError('limit_reached');
     this.#times.push(this.#now());
     const refund = { zatoshis: String(zatoshis), status: 'sending' };
+    // The contract stays while the money is on its way: if nothing could be sent, the
+    // customer may pay the rest instead and still get the review.
     this.#store.update(id, { state: 'refund', refund });
     const work = this.#send(order, refund, { address, zatoshis }).finally(() => this.#working.delete(work));
     this.#working.add(work);
@@ -136,7 +138,8 @@ export class Refunder {
     } catch (error) {
       this.#log(`Refund failed: ${error.code ?? error.name}`);
       if (!error.notSent) {
-        this.#store.update(id, { refund: { ...refund, status: 'unknown' } });
+        // Never sent again and never reviewed: the contract and its memory key go now.
+        this.#store.update(id, { refund: { ...refund, status: 'unknown' }, document: null });
         return;
       }
       this.#store.update(id, { state, refund: { ...refund, status: 'failed' } });
