@@ -146,7 +146,7 @@ Expected: all tests pass in about ten seconds, without keys, coins or network. T
 | Paid AI review, 8 invented contracts | 33 of 33 planted traps, 0 high or medium warnings on the 2 fair ones, 0.6 to 3.2 cents a review | [eval/results.md](eval/results.md) |
 | Payments on testnet | 8 transactions; `npm run verify:chain` asks a public server about each | [docs/testing.md](docs/testing.md#payments-on-testnet) |
 
-The 9 contracts are known contracts now: after the fixes they give 115 of 115 values and 35 of 45 traps, still without a false alarm, which shows repair and not skill. On 12 more invented contracts written on December 20 the free check first found 14 of 25 and 15 of 24 traps; after the repairs it finds 25 of 25 and 21 of 24, with no false alarm. Live checks, all tables and what they cost: [docs/testing.md](docs/testing.md).
+The 9 contracts are known contracts now: after the fixes they give 115 of 115 values and 35 of 45 traps, still without a false alarm, which shows repair and not skill. On 12 more invented contracts written on December 20 the free check first found 14 of 25 and 15 of 24 traps; after the repairs it finds 25 of 25 and 22 of 24, with no false alarm. Live checks, all tables and what they cost: [docs/testing.md](docs/testing.md).
 
 ## 7. Project limitations
 

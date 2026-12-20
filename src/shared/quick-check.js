@@ -631,7 +631,18 @@ const AUTO_RENEW_FAIR =
 const PAID_EXTRA =
   /(?:(?<!\d)\d[\d\s]*\s*(?:тенге|теңге|тг|₸|tenge|kzt|\$)\s*(?:в|за|per|a|жылына|айына)\s*(?:год|месяц|year|month)|включа[а-я]*\s+в\s+(?:платеж|ежемесячн|стоимост|сумм)|төлемге\s+қосыла|added\s+to\s+(?:the\s+)?(?:payments?|bill|price))/;
 
+// Monthly charges that only stop by a letter brought to the office: the same trap without the word "renewal".
+const AUTO_DEBIT =
+  /(?:автоматическ[а-я]*\s+(?:ежемесячн[а-я]*\s+)?списани|ежемесячн[а-я]*\s+автоматическ[а-я]*\s+списани|автоматты\s+түрде\s+(?:ай\s+сайын\s+)?(?:ақша\s+)?(?:шешіл|алын)|\b(?:debited|charged|withdrawn)\s+automatically|\bauto[- ]?debit|\bautomatic(?:ally)?\s+(?:monthly\s+)?(?:debit|charg))/;
+const HARD_TO_STOP =
+  /(?:(?:отказ|отмен|прекращени)[а-я]*\s+.{0,40}(?:только\s+)?(?:лично|в\s+офисе|в\s+отделении|письменн[а-я]*\s+.{0,20}в\s+офисе)|до\s+(?:письменного\s+)?отказа\s+.{0,30}в\s+офисе|кеңсесіне\s+(?:келіп|барып)|тек\s+кеңседе|(?:cancel|stop)[a-z]*\s+.{0,40}only\s+(?:in\s+person|at\s+(?:the|our)\s+office)|in\s+person\s+at\s+(?:the|our)\s+office)/;
+
+function hasHardToStopDebit(s) {
+  return AUTO_DEBIT.test(s) && HARD_TO_STOP.test(s);
+}
+
 function hasAutoRenewal(s) {
+  if (hasHardToStopDebit(s)) return true;
   if (!AUTO_RENEW_ACT.test(s) || !(AUTO_RENEW_TRAP.test(s) || PAID_EXTRA.test(s))) return false;
   if (AUTO_RENEW_FAIR.test(s) || MUTUAL_CONSENT.test(s)) return false;
   if (!/(?:автомат|автопродл|автопролон|счита[а-я]*\s+продл|сам[ао]?(?![a-zа-яәғқңөұүһі])|по\s+умолчанию|өздігінен|автоұзарту|ұзартылған|auto|deemed|tacit|если\s+.{0,45}не\s+|бас\s+тартпаса|хабарламаса|жазбаса|unless|don't\s+cancel|do\s+not\s+cancel|списыва|спиш|картадан|charg|debit|без\s+уведомл|ескертусіз|without\s+notice)/.test(s)) {
