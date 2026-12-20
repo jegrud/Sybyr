@@ -4,48 +4,97 @@
 // phrasings are caught without raising alarms on fair agreements.
 
 const NORMALIZE_SPACES = /[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g;
-const INVISIBLE = /[\u00ad\u200b-\u200d\u2060\ufeff]/g;
-// Cap each scanned clause so malformed input without punctuation cannot slow regexes.
+// Zero-width, soft-hyphen, and BiDi formatting marks that can disguise words or split tokens.
+const INVISIBLE = /[\u00ad\u034f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+// Cap each scanned chunk so malformed input without punctuation cannot slow regexes,
+// while sliding over long comma-separated sentences instead of dropping their tail.
 const MAX_CLAUSE_CHARS = 500;
+const CHUNK_STEP = 380;
+const MAX_CHUNKS_PER_PARAGRAPH = 350;
 const MIN_CLAUSE_CHARS = 10;
 
-// Confusable single-letter swaps used to disguise words across Cyrillic and Latin.
-const LATIN_TO_CYRILLIC = {
+// Confusable single-letter swaps across Cyrillic, Latin, and Greek.
+const TO_CYRILLIC = {
   a: 'а', A: 'А', b: 'в', B: 'В', c: 'с', C: 'С', e: 'е', E: 'Е',
   h: 'н', H: 'Н', i: 'і', I: 'І', k: 'к', K: 'К', m: 'м', M: 'М',
   o: 'о', O: 'О', p: 'р', P: 'Р', t: 'т', T: 'Т', x: 'х', X: 'Х',
   y: 'у', Y: 'У',
+  α: 'а', Α: 'А', β: 'в', Β: 'В', ε: 'е', Ε: 'Е', Η: 'Н', ι: 'і', Ι: 'І',
+  κ: 'к', Κ: 'К', μ: 'м', Μ: 'М', Ν: 'Н', ο: 'о', Ο: 'О', ρ: 'р', Ρ: 'Р',
+  τ: 'т', Τ: 'Т', υ: 'у', χ: 'х', Χ: 'Х',
 };
-const CYRILLIC_TO_LATIN = {
+const TO_LATIN = {
   а: 'a', А: 'A', в: 'B', В: 'B', е: 'e', Е: 'E', і: 'i', І: 'I',
   к: 'k', К: 'K', м: 'm', М: 'M', н: 'h', Н: 'H', о: 'o', О: 'O',
   р: 'p', Р: 'P', с: 'c', С: 'C', т: 't', Т: 'T', у: 'y', У: 'Y',
   х: 'x', Х: 'X',
+  α: 'a', Α: 'A', β: 'B', Β: 'B', ε: 'e', Ε: 'E', Η: 'H', ι: 'i', Ι: 'I',
+  κ: 'k', Κ: 'K', μ: 'm', Μ: 'M', Ν: 'N', ο: 'o', Ο: 'O', ρ: 'p', Ρ: 'P',
+  τ: 't', Τ: 'T', υ: 'y', χ: 'x', Χ: 'X',
 };
+// Whole-word Latin/Greek lookalikes that visually pass for Cyrillic inside Russian/Kazakh text.
+const WHOLE_LOOKALIKE_CYR =
+  /(?<=\p{Script=Cyrillic}[\s,(«"]{1,3})(?:[ABCEHKMOPTXYΑΒΕΗΙΚΜΝΟΡΤΧ]{2,8}|[ABCEHKMOPTXYΑΒΕΗΙΚΜΝΟΡΤΧ][aceikopxyαβεικμορτυχ]{1,7}|[aceikopxyαβεικμορτυχ]{1,8})(?=[\s,.;)»"]{1,3}\p{Script=Cyrillic})/gu;
+const HARMLESS_LATIN_SHORT =
+  /^(?:[IVX]+|IT|IP|AI|OK|API|KPI|BI|HR|PR|PM|AM|KM|CM|MM|TV|PC|MB|GB|TB|CO|TO|AT|BY|OR|IN|ON|OF|NO|ME|MY|WE|UP|US|UK|EU|KZ)$/;
 
-// Rewrites mixed-alphabet words to their dominant script so lookalike letters
-// (such as Latin "e" inside "Дeпозит") cannot bypass rules.
+function dominantScript(text) {
+  const cyr = text.match(/\p{Script=Cyrillic}/gu)?.length ?? 0;
+  const lat = text.match(/[A-Za-z]/g)?.length ?? 0;
+  if (cyr > lat * 2) return 'cyr';
+  if (lat > cyr * 2) return 'lat';
+  return null;
+}
+
+// Rewrites mixed-alphabet and disguised lookalike words to their surrounding script
+// so Latin/Greek lookalikes or zero-width splits cannot bypass rules.
 export function foldHomoglyphs(text) {
-  // A whole word can be disguised too: Latin "HE" between Cyrillic words is "НЕ".
-  const whole = String(text ?? '').replace(
-    /(?<=\p{Script=Cyrillic}[\s,(«"]{1,3})(?:[aceopxy]{1,6}|[ABCEHKMOPTXY]{1,6})(?=[\s,.;)»"]{1,3}\p{Script=Cyrillic})/gu,
-    (word) => [...word].map((ch) => LATIN_TO_CYRILLIC[ch]).join(''),
+  const cleaned = String(text ?? '').replace(INVISIBLE, '');
+  const dominant = dominantScript(cleaned);
+  // A whole word can be disguised too: Latin "HE" or "He" between Cyrillic words is "НЕ"/"Не".
+  const whole = cleaned.replace(WHOLE_LOOKALIKE_CYR, (word) =>
+    HARMLESS_LATIN_SHORT.test(word) ? word : [...word].map((ch) => TO_CYRILLIC[ch] ?? ch).join(''),
   );
   return whole.replace(/\p{L}+/gu, (word) => {
     const cyr = word.match(/\p{Script=Cyrillic}/gu)?.length ?? 0;
     const lat = word.match(/[A-Za-z]/g)?.length ?? 0;
-    if (cyr === 0 || lat === 0) return word;
-    const map = cyr >= lat ? LATIN_TO_CYRILLIC : CYRILLIC_TO_LATIN;
+    const grk = word.match(/\p{Script=Greek}/gu)?.length ?? 0;
+    const scripts = Number(cyr > 0) + Number(lat > 0) + Number(grk > 0);
+    if (scripts < 2) {
+      if (grk > 0 && dominant) {
+        const map = dominant === 'cyr' ? TO_CYRILLIC : TO_LATIN;
+        return [...word].map((ch) => map[ch] ?? ch).join('');
+      }
+      return word;
+    }
+    const target = dominant ?? (cyr >= lat ? 'cyr' : 'lat');
+    const map = target === 'cyr' ? TO_CYRILLIC : TO_LATIN;
     return [...word].map((ch) => map[ch] ?? ch).join('');
   });
 }
 
-// Lists unique words that mix Cyrillic and Latin letters (e.g. "Дeпозит").
+// Lists unique words that mix alphabets (Cyrillic/Latin/Greek) or disguise a whole
+// Cyrillic word in lookalike letters (e.g. "Дeпозит", "Д\u200Beпозит", "He", "HE").
 export function findMixedScriptWords(text, limit = 12) {
+  const cleaned = String(text ?? '').replace(INVISIBLE, '');
   const found = new Set();
-  for (const [word] of String(text ?? '').matchAll(/\p{L}+/gu)) {
-    if (/\p{Script=Cyrillic}/u.test(word) && /[A-Za-z]/.test(word)) {
-      found.add(word);
+  const add = (word) => {
+    if (found.size < limit) found.add(word);
+  };
+  for (const [word] of cleaned.matchAll(/\p{L}+/gu)) {
+    const scripts =
+      Number(/\p{Script=Cyrillic}/u.test(word)) +
+      Number(/[A-Za-z]/.test(word)) +
+      Number(/\p{Script=Greek}/u.test(word));
+    if (scripts >= 2) {
+      add(word);
+      if (found.size >= limit) return [...found];
+    }
+  }
+  if (dominantScript(cleaned) === 'cyr') {
+    for (const [word] of cleaned.matchAll(WHOLE_LOOKALIKE_CYR)) {
+      if (HARMLESS_LATIN_SHORT.test(word)) continue;
+      add(word);
       if (found.size >= limit) break;
     }
   }
@@ -54,9 +103,11 @@ export function findMixedScriptWords(text, limit = 12) {
 
 // A new clause starts here even in the middle of a sentence. Numbers of the sentence itself
 // ("1.5 percent", "01.09.2026") and references ("see п. 4.2") only happen to start a line.
+const AMOUNT_UNIT =
+  '(?:Тенге|Теңге|Тг|Руб|Доллар|Евро|Процент|Пайыз|Дн|День|Күн|Недел|Апта|Месяц|Ай|Год|Лет|Жыл|Час|Сағат|Tenge|Dollar|Percent|Day|Week|Month|Year|Hour)';
 const CLAUSE_LINE_STARTS = [
   /^\d{1,3}(?:\.\d{1,3})*[.)](?!\d)/u,
-  /^[1-9]\d?(?:\.[1-9]\d?){1,3}\s+["«(]?\p{Lu}(?:\p{Ll}|\s)/u,
+  new RegExp(`^[1-9]\\d?(?:\\.[1-9]\\d?){1,3}\\s+(?!${AMOUNT_UNIT})["«(]?\\p{Lu}(?:\\p{Ll}|\\s)`, 'u'),
   /^(?:[-–—•·]|\p{L}\))\s+/u,
   /^(?:П\.|Пункт|ПУНКТ|Ст\.|Статья|СТАТЬЯ|Раздел|РАЗДЕЛ|Тармақ|ТАРМАҚ|Бөлім|БӨЛІМ|Clause|CLAUSE|Section|SECTION|Article|ARTICLE)\s*\d/u,
 ];
@@ -123,6 +174,29 @@ function normalizeForMatch(text) {
     .replace(/ё/g, 'е');
 }
 
+// Adds a sentence to `out`, sliding overlapping 500-char windows for very long
+// comma-separated sentences so traps past character 500 are never silently dropped.
+function pushClauseChunks(out, piece) {
+  if (piece.length <= MAX_CLAUSE_CHARS) {
+    out.push({ quote: piece, norm: normalizeForMatch(piece) });
+    return;
+  }
+  let added = 0;
+  for (let offset = 0; offset < piece.length && added < MAX_CHUNKS_PER_PARAGRAPH; offset += CHUNK_STEP) {
+    let from = offset;
+    if (from > 0) {
+      const space = piece.indexOf(' ', from);
+      if (space !== -1 && space - from < 40) from = space + 1;
+    }
+    const quote = piece.slice(from, from + MAX_CLAUSE_CHARS).trim();
+    if (quote.length >= MIN_CLAUSE_CHARS) {
+      out.push({ quote, norm: normalizeForMatch(quote) });
+      added += 1;
+    }
+    if (from + MAX_CLAUSE_CHARS >= piece.length) break;
+  }
+}
+
 // Splits text into { quote, norm } clauses after rejoining PDF/Word line wraps.
 function splitClauses(raw) {
   const out = [];
@@ -143,16 +217,12 @@ function splitClauses(raw) {
       const isShortAbbrev =
         /(?:^|\s)(?:г|ул|д|кв|пр|ст|п|ч|р|ж|т|көш|Mr|Mrs|Ms|Dr|No|Apt|St|Ave|etc|e\.g|i\.e)\.$/i.test(piece);
       if (!isNumberPrefix && !isShortAbbrev && piece.length >= MIN_CLAUSE_CHARS) {
-        const quote = piece.slice(0, MAX_CLAUSE_CHARS);
-        out.push({ quote, norm: normalizeForMatch(quote) });
+        pushClauseChunks(out, piece);
         start = i + 1;
       }
     }
     const tail = trimmed.slice(start).trim();
-    if (tail.length >= MIN_CLAUSE_CHARS) {
-      const quote = tail.slice(0, MAX_CLAUSE_CHARS);
-      out.push({ quote, norm: normalizeForMatch(quote) });
-    }
+    if (tail.length >= MIN_CLAUSE_CHARS) pushClauseChunks(out, tail);
   }
   return out;
 }

@@ -18,7 +18,13 @@ const LIMITS = { findings: 12, missing: 8, type: 200, summary: 1_500, quote: 600
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
-const isCleanText = (value, max) => typeof value === 'string' && value.trim() !== '' && value.length <= max;
+// Control characters (excluding tab/CR/LF) and BiDi overrides/isolates that can spoof displayed text.
+const UNSAFE_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/;
+const UNSAFE_CHARS_GLOBAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g;
+
+const isCleanText = (value, max) =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= max && !UNSAFE_CHARS.test(value);
+const stripUnsafe = (value) => String(value ?? '').replace(UNSAFE_CHARS_GLOBAL, '');
 
 async function compressDeflateRaw(bytes) {
   const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
@@ -55,9 +61,9 @@ async function decompressDeflateRaw(bytes, maxBytes) {
   return out;
 }
 
-// Builds a compact, key-free share fragment for selected findings.
+// Builds a compact, key-free share fragment plus decodability metadata.
 // `formatText(raw)` either keeps redaction bars or restores personal values.
-export async function encodeShareFragment({
+export async function encodeShareDetails({
   review,
   selectedIndexes,
   formatText,
@@ -74,9 +80,9 @@ export async function encodeShareFragment({
       const f = review.findings[i];
       return {
         s: f.severity,
-        q: formatText(f.quote).slice(0, LIMITS.quote),
-        p: formatText(f.problem).slice(0, LIMITS.text),
-        a: formatText(f.suggestion).slice(0, LIMITS.text),
+        q: stripUnsafe(formatText(f.quote)).slice(0, LIMITS.quote),
+        p: stripUnsafe(formatText(f.problem)).slice(0, LIMITS.text),
+        a: stripUnsafe(formatText(f.suggestion)).slice(0, LIMITS.text),
       };
     });
 
@@ -88,23 +94,38 @@ export async function encodeShareFragment({
   const payload = {
     v: 1,
     l: VALID_LANGUAGES.has(language) ? language : 'ru',
-    t: formatText(review.documentType).slice(0, LIMITS.type),
-    m: formatText(review.summary).slice(0, LIMITS.summary),
+    t: stripUnsafe(formatText(review.documentType)).slice(0, LIMITS.type),
+    m: stripUnsafe(formatText(review.summary)).slice(0, LIMITS.summary),
     f: chosen,
+    ...(review.isContract === false ? { c: false } : {}),
     ...(total > chosen.length ? { n: total } : {}),
-    x: (review.missing ?? []).slice(0, LIMITS.missing).map((item) => formatText(item).slice(0, LIMITS.text)),
+    x: (review.missing ?? []).slice(0, LIMITS.missing).map((item) => stripUnsafe(formatText(item)).slice(0, LIMITS.text)),
     r: Boolean(namesHidden),
   };
 
   const rawBytes = encoder.encode(JSON.stringify(payload));
   let encoded;
   if (compress) {
-    const zipped = await compressDeflateRaw(rawBytes);
-    encoded = `z.${toBase64Url(zipped)}`;
+    try {
+      const zipped = await compressDeflateRaw(rawBytes);
+      encoded = `z.${toBase64Url(zipped)}`;
+    } catch {
+      encoded = `u.${toBase64Url(rawBytes)}`;
+    }
   } else {
     encoded = `u.${toBase64Url(rawBytes)}`;
   }
-  return `${SHARE_PREFIX}${encoded}`;
+  const tooLarge = rawBytes.byteLength > MAX_DECOMPRESSED_BYTES || encoded.length > MAX_ENCODED_CHARS;
+  return {
+    fragment: `${SHARE_PREFIX}${encoded}`,
+    rawBytes: rawBytes.byteLength,
+    encodedChars: encoded.length,
+    tooLarge,
+  };
+}
+
+export async function encodeShareFragment(options) {
+  return (await encodeShareDetails(options)).fragment;
 }
 
 export function buildShareUrl(baseUrl, fragment) {
@@ -145,6 +166,7 @@ export async function decodeShareFragment(hash) {
     return null;
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.v !== 1) return null;
+  if (parsed.c !== undefined && typeof parsed.c !== 'boolean') return null;
   if (!isCleanText(parsed.t, LIMITS.type) || !isCleanText(parsed.m, LIMITS.summary)) return null;
   if (!Array.isArray(parsed.f) || parsed.f.length > LIMITS.findings) return null;
   if (
@@ -166,13 +188,13 @@ export async function decodeShareFragment(hash) {
     ) {
       return null;
     }
-    findings.push({ severity: item.s, quote: item.q, problem: item.p, suggestion: item.a });
+    findings.push({ severity: item.s, quote: item.q.trim(), problem: item.p.trim(), suggestion: item.a.trim() });
   }
 
   const missing = [];
   for (const item of parsed.x ?? []) {
     if (!isCleanText(item, LIMITS.text)) return null;
-    missing.push(item);
+    missing.push(item.trim());
   }
 
   return {
@@ -180,7 +202,7 @@ export async function decodeShareFragment(hash) {
     namesHidden: parsed.r !== false,
     totalFindings: parsed.n ?? findings.length,
     review: {
-      isContract: true,
+      isContract: parsed.c !== false,
       documentType: parsed.t.trim(),
       summary: parsed.m.trim(),
       findings,

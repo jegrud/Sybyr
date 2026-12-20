@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { TEXTS } from '../public/i18n.js';
 import { buildMemo, createOrderKey, deriveOrderId, seal, toBase64Url } from '../src/shared/envelope.js';
 import { redact } from '../src/shared/redact.js';
-import { decodeShareFragment } from '../src/shared/share.js';
+import { decodeShareFragment, encodeShareFragment } from '../src/shared/share.js';
 import { buildPaymentUri } from '../src/shared/zip321.js';
 
 // The server maps /shared/ and /vendor/ onto other folders (see folders.js).
@@ -149,7 +149,7 @@ const NATIVE_CLEAR_TIMEOUT = globalThis.clearTimeout;
 const NATIVE_FETCH = globalThis.fetch;
 
 // Boots a fresh copy of public/app.js against the ids declared in index.html.
-async function openPage(t, { fetch: handleFetch, initialStorage = null, blockStorage = false, clipboardWrite = null, search = '', hash = '' }) {
+async function openPage(t, { fetch: handleFetch, initialStorage = null, blockStorage = false, clipboardWrite = null, search = '', hash = '', isSecureContext = true }) {
   const elements = new Map();
   const byAttr = { i18n: [], i18nLabel: [], language: [] };
   for (const [, tag, raw] of HTML.matchAll(/<([a-z0-9]+)\b([^>]*)>/gi)) {
@@ -230,7 +230,7 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, blockSto
     },
   });
   setGlobal('location', { search, hash, pathname: '/', href: `https://sybyr.onrender.com/${search}${hash}` });
-  setGlobal('isSecureContext', true);
+  setGlobal('isSecureContext', isSecureContext);
   const listeners = new Map();
   setGlobal('addEventListener', (event, handler) => listeners.set(event, handler));
   const intervals = [];
@@ -1788,13 +1788,18 @@ test('share panel creates a zero-server #share link with redacted names by defau
   assert.ok(page.$('report').textContent.includes(person), 'the owner sees the name');
   assert.ok(!(await inside()).includes(person), 'the link does not');
   const closed = urlNode.value;
+  const copyBtn = findById(page.$('share'), 'share-copy');
   namesToggle.checked = true;
   await namesToggle.dispatch('change');
-  await page.waitUntil(() => urlNode.value !== closed, 'a link with names');
+  await page.waitUntil(() => Boolean(urlNode.value) && urlNode.value !== closed, 'a link with names');
   assert.ok((await inside()).includes(person), 'only after the owner opened it');
+  // Unchecking names immediately clears the link and disables copy before async re-encoding finishes.
   namesToggle.checked = false;
-  await namesToggle.dispatch('change');
+  namesToggle.dispatch('change');
+  assert.equal(urlNode.value, '', 'stale link with real names must clear immediately on uncheck');
+  assert.equal(copyBtn.disabled, true, 'copy button must disable while re-encoding');
   await page.waitUntil(() => urlNode.value === closed, 'the first link again');
+  assert.equal(copyBtn.disabled, false);
   assert.equal(lengthNode.dataset.tone, 'good');
   const fullShareUrl = urlNode.value;
   assert.ok(fullShareUrl.includes('#share=z.'));
@@ -2292,4 +2297,82 @@ test('first-visit guidance clarifies local step 2 and free demo payment vs own-c
 
   await page.languageButton('en').click();
   assert.equal(page.$('payment-next-note').textContent, TEXTS.en.paymentNextOwn);
+});
+
+test('prototype keys in URL/placeholders, oversized share links, and insecure shared discard fail safely', async (t) => {
+  // 1. ?example=toString or ?example=constructor must not crash boot.
+  const protoPage = await openPage(t, {
+    search: '?example=toString',
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+  assert.equal(protoPage.$('step-write').hidden, false);
+  assert.equal(protoPage.$('alert').hidden, true);
+  await protoPage.close();
+
+  // 2. [toString_1] inside a shared review must render literally, never as Object.prototype.toString.
+  const tricky = {
+    isContract: true,
+    documentType: 'Договор [toString_1]',
+    summary: 'Проверка [constructor_2] без утечки прототипа.',
+    findings: [
+      { severity: 'high', quote: 'Пункт [valueOf_3] штрафа', problem: 'Риск [toString_1].', suggestion: 'Убрать.' },
+    ],
+    missing: [],
+  };
+  const frag = await encodeShareFragment({ review: tricky, selectedIndexes: [0], formatText: (s) => s, language: 'ru' });
+  // Also verify insecure context re-disables Step 1 after discarding a shared review.
+  const insecurePage = await openPage(t, {
+    hash: frag,
+    isSecureContext: false,
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+  await insecurePage.waitUntil(() => !insecurePage.$('step-result').hidden, 'shared review on http');
+  assert.ok(insecurePage.$('report').textContent.includes('[toString_1]'));
+  assert.ok(!insecurePage.$('report').textContent.includes('native code'), 'must not leak prototype function');
+  await insecurePage.$('new-order').click();
+  assert.equal(insecurePage.$('step-write').hidden, false);
+  assert.equal(insecurePage.$('to-review').disabled, true, 'insecure context must stay blocked after discard');
+  assert.equal(insecurePage.$('alert').textContent, TEXTS.ru.errorInsecure);
+  await insecurePage.close();
+
+  // 3. Oversized > 32 KB Cyrillic review in share panel disables Copy and shows honest shareTooLarge warning.
+  const bigFinding = {
+    severity: 'high',
+    quote: 'Арендодатель вправе расторгнуть договор в одностороннем порядке без возврата депозита. '.repeat(4),
+    problem: 'Это крайне опасное условие для арендатора: при любом споре вы теряете всю сумму залога. '.repeat(10),
+    suggestion: 'Закрепите возврат депозита в течение 5 рабочих дней за вычетом подтверждённого ущерба. '.repeat(10),
+  };
+  const bigReview = {
+    isContract: true,
+    documentType: 'Договор аренды жилого помещения',
+    summary: 'Краткий вывод по договору аренды квартиры с множеством односторонних условий. '.repeat(5),
+    findings: Array.from({ length: 12 }, (_, i) => ({ ...bigFinding, quote: `${i + 1}. ${bigFinding.quote}` })),
+    missing: Array.from({ length: 6 }, (_, i) => `Отсутствует гарантия номер ${i + 1} для защиты арендатора. `.repeat(4)),
+  };
+  const bigPage = await openPage(t, {
+    search: '?example=ru',
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/samples/review-ru.json') return json(200, bigReview);
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await bigPage.waitUntil(() => !bigPage.$('step-result').hidden, 'big example opened');
+  await bigPage.$('to-share').click();
+  const findById = (root, id) => {
+    if (!root || typeof root !== 'object') return null;
+    if (root.id === id) return root;
+    for (const child of root.children ?? []) {
+      const hit = findById(child, id);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  await bigPage.waitUntil(
+    () => findById(bigPage.$('share'), 'share-length')?.textContent === TEXTS.ru.shareTooLarge,
+    'shareTooLarge warning shown',
+  );
+  assert.equal(findById(bigPage.$('share'), 'share-url').value, '', 'must not offer an undecodable URL');
+  assert.equal(findById(bigPage.$('share'), 'share-copy').disabled, true, 'copy disabled for undecodable link');
 });

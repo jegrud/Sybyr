@@ -13,6 +13,9 @@ const MAX_WORD_DP_CELLS = 25_000;
 // What counts as the number of a clause, and so may change unnoticed. A number that
 // belongs to the sentence ("30 days", "5 000 tenge", "1.5 MCI", a date) must not match:
 // dropping it would hide the very change the customer has to see.
+// Units that turn a leading "12.50 Тенге" or "15.5 Процентов" into an amount, not a clause number.
+const AMOUNT_UNIT =
+  '(?:Тенге|Теңге|Тг|Руб|Доллар|Евро|Процент|Пайыз|Дн|День|Күн|Недел|Апта|Месяц|Ай|Год|Лет|Жыл|Час|Сағат|Tenge|Dollar|Percent|Day|Week|Month|Year|Hour)';
 const CLAUSE_MARKERS = [
   /^(?:п\.|пункт|ст\.|статья|раздел|тармақ|бөлім|clause|section|article)\s*\d{1,3}(?:\.\d{1,3})*[.):]?\s+/iu,
   /^\d{1,3}(?:\.\d{1,3})*-?(?:тармақ|бөлім)[.:]?\s+/iu,
@@ -20,7 +23,7 @@ const CLAUSE_MARKERS = [
   /^\p{L}\)\s+/u,
   /^\d{1,3}[.)]\s+/u,
   /^[1-9]\d?(?:\.\d{1,2}){1,3}[.)]\s+/u,
-  /^[1-9]\d?(?:\.[1-9]\d?){1,3}\s+(?=["«(]?\p{Lu}(?:\p{Ll}|\s))/u,
+  new RegExp(`^[1-9]\\d?(?:\\.[1-9]\\d?){1,3}\\s+(?!${AMOUNT_UNIT})(?=["«(]?\\p{Lu}(?:\\p{Ll}|\\s))`, 'u'),
 ];
 const SENTENCE_BREAK = /(?<=[\p{L}\p{N}]{3}[.!?;]|[)%"»][.!?;])\s+(?=["«(]?[\p{Lu}\p{N}])/u;
 
@@ -28,7 +31,7 @@ function normalizeClause(text, { fold = false } = {}) {
   const base = fold ? foldHomoglyphs(text) : text;
   return base
     .replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ')
-    .replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '')
+    .replace(/[\u00ad\u034f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '')
     .replace(/[«»“”„‟]/g, '"')
     .replace(/[’‘`´]/g, "'")
     .replace(/[‐–—−]/g, '-')
@@ -319,11 +322,22 @@ export function compareVersions(oldRaw, newRaw) {
   const oldById = new Map(oldTraps.map((item) => [item.id, item]));
   const newById = new Map(newTraps.map((item) => [item.id, item]));
 
+  const unmatchedNewByNum = new Map();
+  newUnits.forEach((unit, at) => {
+    if (!pairedNew.has(at) && unit.num && !unmatchedNewByNum.has(unit.num)) {
+      unmatchedNewByNum.set(unit.num, unit.raw);
+    }
+  });
+
   // The old text of the trap, if it is not in the new version word for word.
+  // Also falls back to an unmatched clause at the exact same clause number, so a complete
+  // synonym rewrite of clause 2.2 shows the new clause 2.2 instead of claiming "removed".
   const findReplacement = (quote) => {
     const wanted = normalizeClause(splitMarker(quote).body, { fold: true });
-    const unit = wanted && oldUnits.find(({ foldedNorm }) => foldedNorm.includes(wanted) || wanted.includes(foldedNorm));
-    return (unit && oldToNew.get(unit)) ?? null;
+    if (!wanted) return null;
+    const unit = oldUnits.find(({ foldedNorm }) => foldedNorm.includes(wanted) || wanted.includes(foldedNorm));
+    if (!unit) return null;
+    return oldToNew.get(unit) ?? (unit.num ? unmatchedNewByNum.get(unit.num) ?? null : null);
   };
 
   const gone = oldTraps

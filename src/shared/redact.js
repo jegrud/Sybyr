@@ -321,10 +321,10 @@ const RULES = [
   ['СЧЁТ', /(?<![\p{L}\d])(?=(?:[ -]?[A-Z\d]){2}(?:[ -]?[A-Z]*[ -]?\d){10})[A-Z]{2}\d{2}(?:[ -]?[A-Z\d]{4}){2,7}(?:[ -]?[A-Z\d]{1,3})?(?![\p{L}\d])/gu],
   // A Russian account has 20 digits.
   ['СЧЁТ', /(?<!\d)(?:[1-9]\d{19}|(?:\d{4} ){4}\d{4}|\d{5} \d{3} \d \d{4} \d{7})(?!\d)/gu],
-  ['ИИН', after('(?<![\\p{L}])(?:ИИН|ЖСН|БИН|БСН|IIN|BIN)(?![\\p{L}])[^\\d\\n]{0,25}', '\\d(?:[ \\u00a0–—-]?\\d){11}(?!\\d)')],
+  ['ИИН', after('(?<![\\p{L}])(?:ИИН|ЖСН|БИН|БСН|IIN|BIN)(?![\\p{L}])[^\\d\\n]{0,25}(?:\\n[ \\t]*)?', '\\d(?:[ \\u00a0–—-]?\\d){11}(?!\\d)')],
   // Kazakhstan cadastral number uniquely identifies an apartment/plot and its owner via eGov.
   ['КАДАСТР', /(?<![\p{L}\d:])\d{2}:\d{3}:\d{3}:\d{3,4}(?::\d{1,4}(?:\/\d{1,3})?)?(?![\p{L}\d:])/gu],
-  ['КАДАСТР', after('(?<![\\p{L}])(?:кадастр\\p{L}*(?:\\s+(?:номер\\p{L}*|нөмір\\p{L}*))?|кад\\.?\\s*№|cadastral(?:\\s+(?:number|no\\.?|id))?)[^\\d\\n]{0,20}', '\\d{2}[:-]\\d{3}[:-]\\d{3}[:-]\\d{3,4}(?:[:-]\\d{1,4}(?:/\\d{1,3})?)?(?![\\p{L}\\d])')],
+  ['КАДАСТР', after('(?<![\\p{L}])(?:кадастр\\p{L}*(?:\\s+(?:номер\\p{L}*|нөмір\\p{L}*))?|кад\\.?\\s*№|cadastral(?:\\s+(?:number|no\\.?|id))?)[^\\d\\n]{0,40}(?:\\n[ \\t]*)?', '\\d{2}[:-]\\d{3}[:-]\\d{3}[:-]\\d{3,4}(?:[:-]\\d{1,4}(?:/\\d{1,3})?)?(?![\\p{L}\\d])')],
   ['КАРТА', /(?<!\d)(?:\d{4}[ -]?){3}\d{4}(?!\d)/gu],
   // Starts with a date: year, month, day for a person, year, month and 4 to 6 for
   // a company. Other numbers of 12 digits are contracts and invoices.
@@ -561,7 +561,9 @@ function findAllSpans(text, rules, keep) {
 // invisible characters inside words. They are evened out first, because a rule
 // that does not expect them would miss the value.
 export function redact(source, { extraTerms = [], keep = [] } = {}) {
-  const text = source.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ').replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '');
+  const text = source
+    .replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, ' ')
+    .replace(/[\u00ad\u034f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, '');
   const tokens = new Map();
   const counters = new Map();
 

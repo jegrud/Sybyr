@@ -6,7 +6,9 @@ import { toBase64Url } from '../src/shared/envelope.js';
 import {
   buildShareUrl,
   decodeShareFragment,
+  encodeShareDetails,
   encodeShareFragment,
+  MAX_DECOMPRESSED_BYTES,
   MAX_ENCODED_CHARS,
   MAX_SHARE_URL_CHARS,
   SHARE_PREFIX,
@@ -123,4 +125,62 @@ test('oversized, corrupt, and schema-invalid untrusted fragments return null', a
     await decodeShareFragment(wrap({ v: 1, t: 'A', m: 'B', f: [], n: 13 })),
     null,
   );
+  // BiDi overrides (RLO U+202E) and ASCII control characters in untrusted links are rejected.
+  assert.equal(
+    await decodeShareFragment(wrap({ v: 1, t: 'Договор\u202Eаренды', m: 'B', f: [] })),
+    null,
+  );
+  assert.equal(
+    await decodeShareFragment(wrap({ v: 1, t: 'A', m: 'B\x00hidden', f: [] })),
+    null,
+  );
+  assert.equal(
+    await decodeShareFragment(wrap({ v: 1, t: 'A', m: 'B', f: [{ s: 'high', q: 'q', p: 'p\u202E', a: 'a' }] })),
+    null,
+  );
+  assert.equal(
+    await decodeShareFragment(wrap({ v: 1, t: 'A', m: 'B', f: [], c: 'yes' })),
+    null,
+  );
+});
+
+test('oversized Cyrillic payload reports tooLarge instead of issuing a broken link, and non-contract flag survives', async () => {
+  const bigFinding = {
+    severity: 'high',
+    quote: 'Арендодатель вправе расторгнуть договор в одностороннем порядке без возврата депозита. '.repeat(4),
+    problem: 'Это крайне опасное условие для арендатора: при любом споре вы теряете всю сумму залога. '.repeat(10),
+    suggestion: 'Закрепите возврат депозита в течение 5 рабочих дней за вычетом подтверждённого ущерба. '.repeat(10),
+  };
+  const bigReview = {
+    isContract: true,
+    documentType: 'Договор аренды жилого помещения',
+    summary: 'Краткий вывод по договору аренды квартиры с множеством односторонних условий. '.repeat(5),
+    findings: Array.from({ length: 12 }, (_, i) => ({ ...bigFinding, quote: `${i + 1}. ${bigFinding.quote}` })),
+    missing: Array.from({ length: 6 }, (_, i) => `Отсутствует гарантия номер ${i + 1} для защиты арендатора. `.repeat(4)),
+  };
+  const details = await encodeShareDetails({
+    review: bigReview,
+    selectedIndexes: bigReview.findings.map((_, i) => i),
+    formatText: (s) => s,
+    language: 'ru',
+  });
+  assert.ok(details.rawBytes > MAX_DECOMPRESSED_BYTES, 'fixture exceeds 32 KB decompressed cap');
+  assert.equal(details.tooLarge, true, 'must flag as undecodable even if compressed URL is short');
+  assert.equal(await decodeShareFragment(details.fragment), null);
+
+  // Non-contract review keeps isContract=false and strips stray control chars on encode.
+  const nonContract = {
+    isContract: false,
+    documentType: 'Рецепт\u202E борща',
+    summary: 'Это не договор\x07.',
+    findings: [],
+    missing: [],
+  };
+  const clean = await encodeShareDetails({ review: nonContract, selectedIndexes: [], formatText: (s) => s, language: 'ru' });
+  assert.equal(clean.tooLarge, false);
+  const decoded = await decodeShareFragment(clean.fragment);
+  assert.ok(decoded);
+  assert.equal(decoded.review.isContract, false);
+  assert.equal(decoded.review.documentType, 'Рецепт борща');
+  assert.equal(decoded.review.summary, 'Это не договор.');
 });

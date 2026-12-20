@@ -74,6 +74,7 @@ let reportCopyTimer = null;
 let inspectSeq = 0;
 let sourceSeq = 0;
 let exampleSeq = 0;
+let shareSeq = 0;
 let seenSince = null; // When this page first saw the payment wait for a block.
 let shownAlert = null;
 let placing = null; // AbortController for an order waiting for the server to wake up.
@@ -88,7 +89,7 @@ const t = (key, values = {}) =>
 
 // Placeholders are always written in Russian inside the text. People see them in
 // the language of the page.
-const kindLabel = (kind) => TEXTS[language].kinds[kind] ?? kind;
+const kindLabel = (kind) => (Object.hasOwn(TEXTS[language].kinds, kind) ? TEXTS[language].kinds[kind] : kind);
 
 // Immune to wall-clock adjustments (NTP or manual clock rewind).
 const monotonicNow = () => globalThis.performance?.now?.() ?? Date.now();
@@ -500,7 +501,7 @@ function renderQuickCheck() {
       element(
         'li',
         {},
-        element('strong', { className: 'quick-reason', textContent: reasons[id] ?? id }),
+        element('strong', { className: 'quick-reason', textContent: Object.hasOwn(reasons, id) ? reasons[id] : id }),
         element('blockquote', { className: 'quick-quote', textContent: quote }),
       ),
     ),
@@ -687,6 +688,7 @@ async function createOrder() {
 }
 
 function openPayment() {
+  shareSeq += 1;
   renderPayment();
   renderStatus();
   showStep('pay');
@@ -897,7 +899,7 @@ async function askRefund() {
   } catch (error) {
     if (order?.id !== id) return;
     const alerts = { bad_address: 'refundBadAddress', limit_reached: 'refundLimit', too_large: 'refundTooLarge' };
-    showAlert(alerts[error.message] ?? 'errorServer');
+    showAlert(Object.hasOwn(alerts, error.message) ? alerts[error.message] : 'errorServer');
   } finally {
     $('refund-send').disabled = false;
   }
@@ -1075,6 +1077,7 @@ async function recoverOrder() {
   if (!extracted) return showAlert('errorMemo');
   const { key } = extracted;
   exampleSeq += 1;
+  shareSeq += 1;
   $('recover-open').disabled = true;
   try {
     clearOrder();
@@ -1145,7 +1148,7 @@ async function poll({ showPay = false } = {}) {
 
 const formatPlaceholders = (text) =>
   text.replace(/\[(\p{L}+)_(\d+)\]/gu, (token, kind, number) =>
-    kind in TEXTS[language].kinds ? `[${kindLabel(kind)} ${number}]` : token,
+    Object.hasOwn(TEXTS[language].kinds, kind) ? `[${kindLabel(kind)} ${number}]` : token,
   );
 
 const showRedacted = (text) => formatPlaceholders(text);
@@ -1326,6 +1329,7 @@ function renderReviewInfo() {
 // A review of our example that the AI wrote earlier, for a look without paying.
 async function showExample() {
   const seq = ++exampleSeq;
+  shareSeq += 1;
   const lang = language;
   const file = async (name) => {
     const response = await fetch(`/samples/${name}`);
@@ -1359,11 +1363,14 @@ async function showExample() {
 }
 
 async function openShared(hash) {
+  const seq = ++shareSeq;
   const decoded = await decodeShareFragment(hash);
+  if (seq !== shareSeq) return false;
   if (!decoded) {
     showAlert('shareInvalid');
     return false;
   }
+  placing?.abort();
   clearTimeout(pollTimer);
   abandonLoads();
   clearOrder();
@@ -1371,7 +1378,7 @@ async function openShared(hash) {
   activeSeverity = null;
   status = null;
   order = { entries: [], shared: true, sharedTotal: decoded.totalFindings };
-  if (decoded.language && decoded.language in TEXTS && decoded.language !== language) {
+  if (decoded.language && Object.hasOwn(TEXTS, decoded.language) && decoded.language !== language) {
     setLanguage(decoded.language);
   } else {
     renderReview();
@@ -1382,6 +1389,7 @@ async function openShared(hash) {
 
 // Erases the order here and on the server.
 async function discard() {
+  shareSeq += 1;
   clearTimeout(pollTimer);
   abandonLoads();
   const wasShared = Boolean(order?.shared);
@@ -1402,6 +1410,10 @@ async function discard() {
   $('compare-versions').open = false;
   clearOrder();
   showStep('write');
+  if (!isSecureContext) {
+    showAlert('errorInsecure');
+    $('to-review').disabled = true;
+  }
   if (!id) return;
   const password = await deriveErasePassword(fromBase64Url(key));
   await api('DELETE', `/orders/${id}`, { password }).catch(() => {});
@@ -1560,10 +1572,11 @@ addEventListener('beforeunload', (event) => {
 
 // Hide the static fallback once this module has loaded and started cleanly.
 $('no-script').hidden = true;
-const preferred = navigator.languages.map((tag) => tag.slice(0, 2)).find((tag) => tag in TEXTS);
+const preferred = navigator.languages.map((tag) => tag.slice(0, 2)).find((tag) => Object.hasOwn(TEXTS, tag));
 // A link such as /?example=en opens a finished review at once.
 const example = new URLSearchParams(location.search).get('example');
-setLanguage(example in EXAMPLES ? example : (preferred ?? 'ru'));
+const hasExample = Boolean(example && Object.hasOwn(EXAMPLES, example));
+setLanguage(hasExample ? example : (preferred ?? 'ru'));
 showStep('write', { focus: false });
 loadInfo();
 setInterval(() => {
@@ -1578,7 +1591,7 @@ if (sharedHash) {
 } else if (!isSecureContext) {
   showAlert('errorInsecure');
   $('to-review').disabled = true;
-} else if (example in EXAMPLES) {
+} else if (hasExample) {
   showExample();
 } else if (saved) {
   let restored = null;

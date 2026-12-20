@@ -64,7 +64,7 @@ export function mountVersionDiff(
       'ul',
       { className: 'diff-trap-list' },
       ...items.map(({ id, quote, replacement }) => {
-        const parts = [element('strong', { textContent: reasonMap[id] ?? id })];
+        const parts = [element('strong', { textContent: Object.hasOwn(reasonMap, id) ? reasonMap[id] : id })];
         if (kind === 'gone') {
           parts.push(
             element(

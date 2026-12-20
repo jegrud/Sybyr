@@ -2,7 +2,7 @@
 // strictly in the URL #fragment. Personal names stay redacted by default, and
 // the order's decryption key is never included in the link.
 
-import { buildShareUrl, encodeShareFragment, MAX_SHARE_URL_CHARS } from './shared/share.js';
+import { buildShareUrl, encodeShareDetails, MAX_SHARE_URL_CHARS } from './shared/share.js';
 
 const memory = new WeakMap(); // review -> { chosen: Set<number>, includeNames: boolean }
 
@@ -39,16 +39,17 @@ export function renderShare(
 
   async function refreshLink() {
     const seq = ++encodeSeq;
+    // Clear the previous link and disable copy immediately so an unchecked name
+    // or finding can never be copied while compression is still running.
+    urlInput.value = '';
+    copyBtn.disabled = true;
     if (review.findings.length > 0 && choice.chosen.size === 0) {
-      urlInput.value = '';
-      copyBtn.disabled = true;
       lengthNote.dataset.tone = 'problem';
       lengthNote.textContent = t('shareNone');
       return;
     }
-    copyBtn.disabled = false;
     const formatText = choice.includeNames ? showRestored : showRedacted;
-    const fragment = await encodeShareFragment({
+    const { fragment, tooLarge } = await encodeShareDetails({
       review,
       selectedIndexes: [...choice.chosen],
       totalFindings,
@@ -57,8 +58,14 @@ export function renderShare(
       namesHidden: !choice.includeNames,
     });
     if (seq !== encodeSeq) return;
+    if (tooLarge) {
+      lengthNote.dataset.tone = 'problem';
+      lengthNote.textContent = t('shareTooLarge');
+      return;
+    }
     const fullUrl = buildShareUrl(baseUrl, fragment);
     urlInput.value = fullUrl;
+    copyBtn.disabled = false;
     const len = fullUrl.length;
     if (len > MAX_SHARE_URL_CHARS) {
       lengthNote.dataset.tone = 'problem';

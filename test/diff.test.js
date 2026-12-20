@@ -184,3 +184,61 @@ test('a rewritten clause is shown whole, an edited one word by word', () => {
   assert.ok(edited.clauses.changed[0].parts[0].text.startsWith('Арендодатель вправе изменить размер'));
   assert.equal(edited.clauses.changed[0].parts[0].kind, 'same');
 });
+
+test('invisible marks, majority-Latin Cyrillic words, mixed-case lookalikes, Greek letters, long sentences, and synonym rewrites cannot fool diff', () => {
+  // Zero-width space around Latin 'e' still catches trap AND reports mixedAlphabet.
+  const zw = compareVersions(RENTAL_RU, RENTAL_RU.replace('Депозит', 'Д\u200Be\u200Bпозит'));
+  assert.equal(zw.traps.gone.length, 0);
+  assert.ok(zw.mixedAlphabet.includes('Дeпозит'));
+
+  // Left-to-right mark (U+200E) inside a Cyrillic word cannot hide a trap.
+  const lrm = compareVersions(RENTAL_RU, RENTAL_RU.replace('Депозит', 'Де\u200Eпозит'));
+  assert.equal(lrm.traps.gone.length, 0);
+
+  // Majority-Latin Cyrillic word ("oднocтopoннe") still folds to Cyrillic inside a Russian sentence.
+  const majLat = compareVersions(
+    '1.1. Арендная плата может изменяться односторонне.',
+    '1.1. Арендная плата может изменяться oднocтopoннe.',
+  );
+  assert.equal(majLat.traps.gone.length, 0);
+  assert.deepEqual(majLat.traps.stayed.map(({ id }) => id), ['unilateral_price']);
+
+  // Mixed-case Latin "He" and Greek lookalike letters ("Дεпοзит") both keep the trap and warn.
+  const mixedHe = compareVersions(
+    '2.2. Депозит не возвращается ни при каких обстоятельствах.',
+    '2.2. Депозит He возвращается ни при каких обстоятельствах.',
+  );
+  assert.equal(mixedHe.traps.gone.length, 0);
+  assert.ok(mixedHe.mixedAlphabet.includes('He'));
+
+  const greek = compareVersions(
+    '2.2. Депозит не возвращается ни при каких обстоятельствах.',
+    '2.2. Д\u03B5п\u03BFзит не возвращается ни при каких обстоятельствах.',
+  );
+  assert.equal(greek.traps.gone.length, 0);
+  assert.ok(greek.mixedAlphabet.includes('Д\u03B5п\u03BFзит'));
+
+  // Trap buried past character 500 in a single comma-separated sentence is caught.
+  const longPad = 'Арендатор обязуется бережно относиться к имуществу, оплачивать коммунальные услуги и поддерживать порядок, '.repeat(6);
+  const longTrap = `2.2. ${longPad}при этом депозит не возвращается ни при каких обстоятельствах.`;
+  assert.ok(longTrap.length > 600);
+  const longRes = compareVersions('2.2. Депозит возвращается в течение 5 дней.', longTrap);
+  assert.ok(longRes.traps.appeared.some(({ id }) => id === 'non_refundable'));
+
+  // Complete synonym rewrite at the same clause number shows the new clause instead of claiming "removed".
+  const oldClause = '1.1. Оплата до 5 числа.\n2.2. Депозит не возвращается ни при каких обстоятельствах.';
+  const rewritten = '1.1. Оплата до 5 числа.\n2.2. Гарантийное обеспечение регулируется отдельным актом собственника.';
+  const synRes = compareVersions(oldClause, rewritten);
+  assert.equal(synRes.traps.gone.length, 1);
+  assert.equal(synRes.traps.gone[0].replacement, '2.2. Гарантийное обеспечение регулируется отдельным актом собственника.');
+
+  // Leading decimal amounts/rates with capitalised units are never stripped as clause numbers.
+  for (const [beforeAmt, afterAmt] of [
+    ['12.50 Тенге за кВт.', '92.50 Тенге за кВт.'],
+    ['15.5 Процентов годовых.', '95.5 Процентов годовых.'],
+    ['1.5 Года гарантии.', '9.5 Года гарантии.'],
+    ['2.5 Months notice.', '9.5 Months notice.'],
+  ]) {
+    assert.equal(compareVersions(beforeAmt, afterAmt).identical, false, beforeAmt);
+  }
+});

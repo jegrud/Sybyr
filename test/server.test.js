@@ -814,3 +814,23 @@ test('the second rate service is asked when the first refuses or answers nonsens
     assert.deepEqual(asked, ['api.coingecko.com', 'api.kraken.com', 'open.er-api.com']);
   }
 });
+
+test('a restart does not hide that the key of a demo order passed through the server', async (t) => {
+  let progress = null;
+  const demoPayer = { available: true, start: async () => { progress = 'sending'; }, progress: () => progress };
+  const s = await start(t, { options: { demoPayer } });
+  const demo = async (id) => (await s.request('GET', `/api/orders/${id}`)).body.demo;
+
+  const paid = await s.order();
+  await s.request('POST', '/api/demo-payment', { id: paid.id, memo: buildMemo(paid.orderKey) });
+  assert.equal(await demo(paid.id), 'sending');
+  progress = null; // What a restart leaves in memory.
+  assert.equal(await demo(paid.id), null, 'no payment came yet, so none is claimed');
+  s.pay(paid);
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.equal(await demo(paid.id), 'sent');
+
+  const own = await s.order();
+  assert.equal(await demo(own.id), null);
+});

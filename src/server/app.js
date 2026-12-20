@@ -259,7 +259,9 @@ export function createApp({
       block,
       // When things happened here, for the customer's own record. JSON leaves out what did not.
       times: { created, seen, paid, answered },
-      demo: demoPayer?.progress(id) ?? null,
+      // After a restart only the mark on the order is left. It says that the key passed
+      // through this server, not that a payment went out, so it counts once money came.
+      demo: demoPayer?.progress(id) ?? (order.demo && state !== 'waiting' ? 'sent' : null),
     };
   }
 

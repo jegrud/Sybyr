@@ -292,3 +292,16 @@ test('cadastral numbers and non-standard BIN/BSN formats are hidden without fals
   ].join('\n');
   assert.deepEqual(redact(safe), { text: safe, entries: [] });
 });
+
+test('BiDi marks from messengers, long cadastral labels, and multiline BIN cells do not leak PII', () => {
+  const messy =
+    'Арендатор: Ива\u200Eнов Иван Иванович, ИИН: 920514\u200E301245, тел: \u202A+7 701 234 56 78\u202C, кад. № 20:313\u200E:044:123.\n' +
+    'Кадастровый номер объекта недвижимости: 20-313-044-123.\n' +
+    'БИН:\n1805-4001-2345.';
+  const res = redact(messy);
+  for (const secret of ['Иванов', '920514', '701', '20:313', '20-313', '1805-4001']) {
+    assert.ok(!res.text.includes(secret), `leaked ${secret} in ${res.text}`);
+  }
+  assert.ok(res.entries.some((e) => e.kind === 'КАДАСТР' && e.value === '20-313-044-123'));
+  assert.ok(res.entries.some((e) => e.kind === 'ИИН' && e.value === '1805-4001-2345'));
+});
