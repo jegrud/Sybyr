@@ -265,3 +265,35 @@ test('120,000-character adversarial inputs complete well under 2 seconds without
     assert.ok(elapsed < 2_000, `redaction took ${elapsed.toFixed(0)} ms on ${input.slice(0, 24)}…`);
   }
 });
+
+test('Kazakh district abbreviations, DOB, UK mobiles, apostrophe names, fractional houses, postal codes, and car models', () => {
+  const sample = [
+    'Tenant: D. O\'Connor, DOB: 03/14/1996, mobile 07700 900123.',
+    'Address: 45/3 Oak Street, Cork T12 X8Y2.',
+    'Alternative office: 18 Oak Drive, Suite 200, Austin, TX 78701 and 221B Baker Street, London NW1 6XE.',
+    'Seller transfers a Toyota Camry (hereinafter the "Vehicle") to the Buyer.',
+    'Мекенжайы: Ақсай-4 ш/а, 12-үй, 5-пәтер, 050031. Қосымша мекенжай: ш/а Орбита-3, 18-үй.',
+    'Адрес регистрации: ул. Абая, д. 45/3, кв. 12, 050000.',
+  ].join('\n');
+
+  const { text, entries } = redact(sample);
+  for (const secret of [
+    "O'Connor",
+    'D. O',
+    '03/14/1996',
+    '07700 900123',
+    '45/3',
+    'Oak Street',
+    'T12 X8Y2',
+    '78701',
+    'NW1 6XE',
+    'Ақсай-4',
+    'Орбита-3',
+    '050031',
+    '050000',
+  ]) {
+    assert.equal(text.includes(secret), false, `must hide "${secret}" in:\n${text}`);
+  }
+  assert.ok(text.includes('Toyota Camry'), `must NOT hide car model Toyota Camry in:\n${text}`);
+  assert.equal(restore(text, entries), sample);
+});

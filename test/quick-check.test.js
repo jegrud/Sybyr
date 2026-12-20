@@ -382,6 +382,66 @@ test('empty or short input returns no findings', () => {
   assert.deepEqual(quickCheck(null), []);
 });
 
+test('quickCheck returns up to 3 distinct matches per rule by default and all matches when uncapped', () => {
+  const four = [
+    '1. Депозит не возвращается при выезде.',
+    '2. Залог не возвращается при расторжении.',
+    '3. Предоплата возврату не подлежит.',
+    '4. Гарантийный взнос сгорает при досрочном отказе.',
+  ].join('\n');
+  assert.equal(quickCheck(four).length, 3);
+  assert.equal(quickCheck(four, { maxPerRule: Infinity }).length, 4);
+});
+
+test('loan and service rules catch predatory interest, callable loans, out-of-court seizure, full early interest, unlimited liability, and deemed acceptance across RU/KK/EN without false alarms', () => {
+  const traps = [
+    ['predatory_interest', 'За пользование займом начисляется ставка 4% в месяц от суммы долга.'],
+    ['predatory_interest', 'Неуплаченные проценты ежемесячно прибавляются к основному долгу и на них начисляются проценты.'],
+    ['predatory_interest', 'Қарыз бойынша айына 5% сыйақы есептеледі.'],
+    ['predatory_interest', 'Төленбеген пайыз негізгі қарызға қосылып, пайыз үстіне пайыз есептеледі.'],
+    ['predatory_interest', 'The loan carries an interest rate of 4% per month.'],
+    ['predatory_interest', 'Unpaid interest compounds monthly and is added to the principal.'],
+    ['debt_acceleration', 'Займодавец вправе по первому требованию потребовать досрочный возврат всей суммы займа.'],
+    ['debt_acceleration', 'Қарыз беруші кез келген уақытта бүкіл қарызды мерзімінен бұрын қайтаруды талап ете алады.'],
+    ['debt_acceleration', 'The lender may call the entire loan on demand at any time.'],
+    ['out_of_court_seizure', 'При просрочке кредитор вправе обратить взыскание на заложенную квартиру во внесудебном порядке.'],
+    ['out_of_court_seizure', 'Қарыз төленбесе, кепілдегі пәтер сот шешімінсіз сатылады.'],
+    ['out_of_court_seizure', 'Upon default the lender may seize and sell the pledged apartment without a court order.'],
+    ['non_refundable', 'Заказчик вносит 100% предоплату, возврат которой не предусмотрен.'],
+    ['non_refundable', 'Тапсырыс беруші 100% алдын ала төлем жасайды, ол қайтарылмайды.'],
+    ['non_refundable', 'Client pays 100% upfront payment which is non-refundable.'],
+    ['early_repayment_fee', 'При досрочном погашении заёмщик всё равно обязан выплатить проценты за весь первоначальный срок.'],
+    ['early_repayment_fee', 'Мерзімінен бұрын өтеген жағдайда да бүкіл мерзімнің толық пайызы төленеді.'],
+    ['early_repayment_fee', 'If repaid early, the borrower still owes full scheduled interest for the entire original term.'],
+    ['unlimited_liability', 'Исполнитель несёт неограниченную ответственность и возмещает косвенные убытки и упущенную выгоду.'],
+    ['unlimited_liability', 'Орындаушы шектеусіз жауапкершілік көтереді және алынбаған пайданы толық өтейді.'],
+    ['unlimited_liability', 'The contractor accepts unlimited liability including all indirect and consequential losses.'],
+    ['deemed_acceptance', 'Услуги считаются принятыми в полном объёме, если Заказчик не направит возражения в течение 2 рабочих дней.'],
+    ['deemed_acceptance', 'Тапсырыс беруші 3 күн ішінде наразылық білдірмесе, қызмет толық қабылданған болып есептеледі.'],
+    ['deemed_acceptance', 'Deliverables are deemed accepted unless the client objects in writing within 3 business days.'],
+  ];
+  for (const [expectedId, clause] of traps) {
+    const ids = quickCheck(clause).map((f) => f.id);
+    assert.ok(ids.includes(expectedId), `expected ${expectedId} for "${clause}", got ${JSON.stringify(ids)}`);
+  }
+
+  const fair = [
+    'Ставка вознаграждения составляет 1,5% в месяц, без капитализации процентов.',
+    'The loan bears simple interest of 1.2% per month and does not compound.',
+    'Обращение взыскания на заложенное имущество допускается только по решению суда.',
+    'The lender may not foreclose on the property without a court order.',
+    'При досрочном погашении проценты пересчитываются и платятся только за фактический срок пользования.',
+    'Upon early repayment, interest is recalculated and paid only for the actual days accrued to date.',
+    'Ответственность сторон ограничивается стоимостью договора; ни одна сторона не несёт ответственности за упущенную выгоду.',
+    'Neither party is liable for indirect or consequential damages; total liability is capped at the contract price.',
+    'Услуги считаются принятыми только после подписания акта приёмки обеими сторонами.',
+    'Deliverables are deemed accepted unless the client objects within 14 business days.',
+  ];
+  for (const clause of fair) {
+    assert.deepEqual(quickCheck(clause), [], `fair clause must not trigger: "${clause}"`);
+  }
+});
+
 test('a careless expression cannot freeze the page on 60,000 characters', () => {
   const sample = readFileSync(new URL('../samples/rental-ru.txt', import.meta.url), 'utf8');
   const inputs = [

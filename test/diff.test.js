@@ -66,10 +66,12 @@ test('detects removed, stayed, and newly snuck-in traps, attaches replacement te
   assert.ok(res.clauses.changed.length >= 2, 'fixed clauses shown as changed');
   assert.ok(res.clauses.added.some((line) => line.includes('удерживать паспорт')), 'snuck-in clause shown as added');
 
-  // Worsening termination notice ("за 3 дня" -> "за 1 день") MUST keep short_termination flagged!
+  // Worsening termination notice ("за 3 дня" -> "за 1 день") MUST surface in appeared (new or changed), not gone!
   const worseNotice = compareVersions(RENTAL_RU, RENTAL_RU.replace('за 3 дня', 'за 1 день'));
   assert.equal(worseNotice.traps.gone.length, 0);
-  assert.equal(worseNotice.traps.stayed.length, 7);
+  assert.equal(worseNotice.traps.appeared.length, 1);
+  assert.equal(worseNotice.traps.appeared[0].id, 'short_termination');
+  assert.equal(worseNotice.traps.stayed.length, 6);
 
   // Homoglyph attack (Latin 'e' inside Cyrillic 'Дeпозит') keeps the trap flagged AND warns about mixed alphabets!
   const spoofed = compareVersions(RENTAL_RU, RENTAL_RU.replace('Депозит', 'Дeпозит'));
@@ -241,4 +243,32 @@ test('invisible marks, majority-Latin Cyrillic words, mixed-case lookalikes, Gre
   ]) {
     assert.equal(compareVersions(beforeAmt, afterAmt).identical, false, beforeAmt);
   }
+});
+
+test('multiple matches of the same rule are tracked individually so worsened or removed clauses never hide', () => {
+  const v1 = [
+    '4.1. Арендодатель вправе расторгнуть договор, уведомив за 30 дней.',
+    '4.2. При задержке оплаты Арендатор обязан освободить квартиру за 24 часа.',
+  ].join('\n');
+
+  // Case 1: 4.1 worsens from 30 days to 1 day while 4.2 stays -> 4.1 MUST appear in appeared, 4.2 in stayed.
+  const v2Both = [
+    '4.1. Арендодатель вправе расторгнуть договор, уведомив за 1 день.',
+    '4.2. При задержке оплаты Арендатор обязан освободить квартиру за 24 часа.',
+  ].join('\n');
+  const resBoth = compareVersions(v1, v2Both);
+  assert.equal(resBoth.traps.appeared.length, 1);
+  assert.ok(resBoth.traps.appeared[0].quote.includes('1 день'));
+  assert.equal(resBoth.traps.stayed.length, 1);
+  assert.ok(resBoth.traps.stayed[0].quote.includes('24 часа'));
+  assert.equal(resBoth.traps.gone.length, 0);
+
+  // Case 2: 4.1 worsens to 1 day AND 4.2 is removed -> 4.1 in appeared, 4.2 in gone.
+  const v2Swap = '4.1. Арендодатель вправе расторгнуть договор, уведомив за 1 день.';
+  const resSwap = compareVersions(v1, v2Swap);
+  assert.equal(resSwap.traps.appeared.length, 1);
+  assert.ok(resSwap.traps.appeared[0].quote.includes('1 день'));
+  assert.equal(resSwap.traps.gone.length, 1);
+  assert.ok(resSwap.traps.gone[0].quote.includes('24 часа'));
+  assert.equal(resSwap.traps.stayed.length, 0);
 });

@@ -238,10 +238,10 @@ const STRONG_PARTY =
 // ---- 1. Non-refundable deposit / prepayment ----
 
 const DEPOSIT_OBJ =
-  /(?:депозит|залог(?:ов[а-я]*\s+сумм)?|задат[оа]к|обеспечительн[а-я]*\s+(?:плат|взнос|сумм|депозит)|сумм[а-я]*\s+обеспечени|гарантийн[а-я]*\s+(?:взнос|плат|сумм|депозит)|страхов[а-я]*\s+(?:депозит|взнос)|предоплат|аванс|внесенн[а-я]*\s+(?:сумм|средств|оплат|деньг|плат)|уплаченн[а-я]*\s+(?:сумм|средств|деньг)|оплат[а-я]*\s+за\s+(?:абонемент|курс|обучени)|деньг[аи]|денежн[а-я]*\s+средств|кепілақы|кепілдік\s+(?:жарна|төлем|сома|ақы)|кепіл\s+(?:сома|ақша|жарна)|алдын\s+ала\s+төле(?:м|нген)|төленген\s+(?:сома|ақша|қаражат)|ақша(?:\s+қаражат)?|security\s+deposit|\bdeposit\b|\bretainer\b|\bprepayment\b|advance\s+(?:payment|fee)|upfront\s+(?:payment|fee)|down\s+payment|booking\s+fee|paid\s+(?:amount|sum|fees?)|\bpayments?\b|\bfees?\b|\bmoney\b|\bfunds\b)/;
+  /(?:депозит|залог(?:ов[а-я]*\s+сумм)?|задат[оа]к|обеспечительн[а-я]*\s+(?:плат|взнос|сумм|депозит)|сумм[а-я]*\s+обеспечени|гарантийн[а-я]*\s+(?:взнос|плат|сумм|депозит)|страхов[а-я]*\s+(?:депозит|взнос)|(?:100\s*%\s*)?(?:предоплат|аванс)|100\s*%\s*(?:оплат|стоимост|төлем|payment|upfront)|полн[а-я]*\s+(?:предоплат|аванс)|внесенн[а-я]*\s+(?:сумм|средств|оплат|деньг|плат)|уплаченн[а-я]*\s+(?:сумм|средств|деньг)|оплат[а-я]*\s+за\s+(?:абонемент|курс|обучени|услуг)|деньг[аи]|денежн[а-я]*\s+средств|кепілақы|кепілдік\s+(?:жарна|төлем|сома|ақы)|кепіл\s+(?:сома|ақша|жарна)|(?:толық\s+|100\s*%\s*)?алдын\s+ала\s+төле(?:м|нген)|төленген\s+(?:сома|ақша|қаражат)|ақша(?:\s+қаражат)?|security\s+deposit|\bdeposit\b|\bretainer\b|\bprepayment\b|advance\s+(?:payment|fee)|upfront\s+(?:payment|fee)|full\s+(?:upfront\s+)?payment|down\s+payment|booking\s+fee|paid\s+(?:amount|sum|fees?)|\bpayments?\b|\bfees?\b|\bmoney\b|\bfunds\b)/;
 
 const FORFEIT_DIRECT =
-  /(?:не\s+возвраща|возврату\s+не\s+подлеж|не\s+подлеж[а-я]*\s+(?:возврату|возмещению|компенсации)|обратно\s+не\s+(?:выдается|выдаются|возвраща|выплачива|передается)|назад\s+не\s+(?:выдается|возвраща)|не\s+(?:выдается|отдается|отдад|верн[а-я]*|компенсируется)|без\s+возврата|невозвратн|не\s+выплачива[а-я]*\s+обратно|сгора[а-я]*|аннулиру[а-я]*|обраща[а-я]*\s+в\s+доход|признается\s+штрафом|засчитыва[а-я]*\s+(?:в\s+качестве|как)\s+штраф|засчитыва[а-я]*\s+в\s+пользу|утрачива[а-я]*|теря[а-я]*\s+(?:право\s+на\s+)?(?:депозит|залог|задаток|предоплат|аванс|взнос)|қайтарылмай|қайтаруға\s+жатпай|қайтарылуға\s+жатпай|кері\s+(?:қайтарылмай|берілмей)|қайтарып\s+бер(?:іл)?мей|қайтармай|күйіп\s+кетеді|жойылады|айыппұл\s+(?:ретінде|есебіне)\s+(?:қалады|ұсталады|алынады)|non-?refundable|not\s+(?:be\s+)?refund(?:ed|able)|no\s+refunds?|(?:will|shall|is|are)\s+not\s+(?:be\s+)?(?:returned|paid\s+back|given\s+back)|never\s+(?:be\s+)?(?:returned|refunded|paid\s+back)|no\s+part\s+of\s+.{0,35}(?:paid\s+back|returned|refunded)|loses?\s+(?:the\s+)?(?:security\s+)?(?:deposit|retainer|prepayment)|(?<!non[- ]?)(?<!not\s+)\bforfeit)/;
+  /(?:не\s+возвраща|возврату\s+не\s+подлеж|не\s+подлеж[а-я]*\s+(?:возврату|возмещению|компенсации)|возврат\s+.{0,20}не\s+(?:предусмотрен|производится|допускается)|обратно\s+не\s+(?:выдается|выдаются|возвраща|выплачива|передается)|назад\s+не\s+(?:выдается|возвраща)|не\s+(?:выдается|отдается|отдад|верн[а-я]*|компенсируется)|без\s+(?:права\s+)?возврата|невозвратн|не\s+выплачива[а-я]*\s+обратно|сгора[а-я]*|аннулиру[а-я]*|обраща[а-я]*\s+в\s+доход|признается\s+штрафом|засчитыва[а-я]*\s+(?:в\s+качестве|как)\s+штраф|засчитыва[а-я]*\s+в\s+пользу|утрачива[а-я]*|теря[а-я]*\s+(?:право\s+на\s+)?(?:депозит|залог|задаток|предоплат|аванс|взнос)|қайтарылмай|қайтаруға\s+жатпай|қайтарылуға\s+жатпай|қайтару\s+қарастырылмаған|кері\s+(?:қайтарылмай|берілмей)|қайтарып\s+бер(?:іл)?мей|қайтармай|күйіп\s+кетеді|жойылады|айыппұл\s+(?:ретінде|есебіне)\s+(?:қалады|ұсталады|алынады)|non-?refundable|not\s+(?:be\s+)?refund(?:ed|able)|cannot\s+be\s+refunded|no\s+refunds?|(?:will|shall|is|are)\s+not\s+(?:be\s+)?(?:returned|paid\s+back|given\s+back)|never\s+(?:be\s+)?(?:returned|refunded|paid\s+back)|no\s+part\s+of\s+.{0,35}(?:paid\s+back|returned|refunded)|loses?\s+(?:the\s+)?(?:security\s+)?(?:deposit|retainer|prepayment)|(?<!non[- ]?)(?<!not\s+)\bforfeit)/;
 
 const FORFEIT_KEPT_BY_OTHER =
   /(?:(?:остается|останется|переходит|поступает|уходит|удерживается)\s+(?:в\s+(?:полном\s+объеме\s+)?(?:собственност|распоряжени|доход|пользу)[а-я]*\s+)?(?:у\s+)?(?:нас|меня|второй\s+стороны|арендодател|собственник|наймодател|хозяин|исполнител|продав|клуб|школ|организаци|компани|владельц)|(?:оставля|оставить|удержива|удержать|забира|забрать)[а-я]*\s+.{0,30}(?:у\s+себя|себе|в\s+полном\s+объеме|полностью|целиком|в\s+качестве\s+(?:штрафа|неустойки)|в\s+счет\s+штрафа)|(?:полностью|целиком|в\s+полном\s+объеме|без\s+остатка)\s+(?:удержива|остается|переходит|изыма)|(?:бізде|жалға\s+беруші(?:де|ге|нің\s+(?:меншігінде|қарамағында|пайдасына))|меншік\s+иесі(?:нде|не)|пәтер\s+иесі(?:нде|не)|иесі(?:нде|не)|орындаушы(?:да|ға)|компания(?:да|ға)|мектеп(?:те|ке)|клуб(?:та|қа)|сатушы(?:да|ға)|өзінде|өзіне)\s+(?:қалады|қалдыр|сақталады|өтеді|алынады)|(?:толығымен|толықтай|толық\s+көлемде|түгелдей)\s+(?:ұстап\s+қал|ұсталып\s+қал|ұсталады|қалады|қалдырылады)|(?:kept|retained|held)\s+(?:in\s+full\s+)?(?:by\s+(?:us|the\s+(?:landlord|owner|lessor|company|school|club|provider|seller|vendor))|as\s+a\s+(?:penalty|fine|fee))|(?:remains?|becomes?)\s+(?:with\s+(?:us|the\s+(?:landlord|owner|lessor|company|school|club|provider))|(?:the\s+)?property\s+of\s+the\s+(?:landlord|owner|lessor|company))|(?:we|landlord|owner|lessor|company|school|club|provider|seller|vendor)\s+(?:(?:may|can|shall|will|is\s+entitled\s+to|has\s+the\s+right\s+to)\s+)?(?:keeps?|retains?|holds?)\s+(?:the\s+)?(?:entire\s+|full\s+|whole\s+)?(?:security\s+)?(?:deposit|retainer|prepayment|advance|payment|fee))/;
@@ -604,6 +604,85 @@ function hasAutoRenewal(s) {
   return true;
 }
 
+// ---- 11. Predatory loan interest (high monthly rate or compounding interest) ----
+
+const INTEREST_OBJ =
+  /(?:процент[а-я]*|вознагражден|ставк[а-я]*|займ|кредит|долг|сыйақы|пайыз|қарыз|несие|\binterest\b|\brate\b|\bloan\b|\bapr\b)/;
+
+const MONTHLY_PERIOD =
+  /(?:в\s+месяц|за\s+(?:каждый\s+)?месяц|ежемесячн|айына|ай\s+сайын|әр(?:бір)?\s+ай(?:да|ға|сайын)?|\bper\s+month\b|\bmonthly\b|each\s+month|every\s+month)/;
+
+const COMPOUND_INTEREST =
+  /(?:процент[а-я]*\s+на\s+процент|капитализаци[а-я]*\s+(?:процент|вознагражден|долг|задолженност)|сложн[а-я]*\s+процент|(?:неуплаченн|просроченн|начисленн)[а-я]*\s+(?:процент|вознагражден)[а-я]*\s+.{0,45}(?:прибавля|присоединя|добавля|включа|начисля[а-я]*\s+(?:процент|вознагражден))|пайыз(?:ға|дың\s+үстіне)\s+пайыз|(?:пайыз|сыйақы)[а-яәғқңөұүһі]*\s+.{0,35}(?:капиталдандыр|негізгі\s+(?:қарыз|борыш)(?:ға|қа)\s+қосыл)|күрделі\s+пайыз|\bcompound(?:s|ed|ing)?\s+(?:interest|monthly|daily|quarterly|annually)|interest\s+(?:accrues?\s+)?on\s+(?:unpaid\s+|accrued\s+|overdue\s+)?interest|capitaliz(?:e|ed|es|ing|ation)\s+(?:of\s+)?(?:unpaid\s+|accrued\s+)?interest|(?:unpaid|accrued|overdue)\s+interest\s+.{0,35}(?:added\s+to\s+(?:the\s+)?principal|bears?\s+interest))/;
+
+const INTEREST_FAIR_GUARD =
+  /(?:не\s+начисляется|без\s+процент|без\s+капитализац|не\s+капитализир|скидк|бонус|кэшбэк|инфляц|пайызсыз|капиталдандырылмай|жеңілдік|interest[- ]free|simple\s+interest|no\s+compound|does\s+not\s+compound|not\s+compound|discount|cashback|inflation)/;
+
+function hasPredatoryInterest(s) {
+  if (INTEREST_FAIR_GUARD.test(s)) return false;
+  if (COMPOUND_INTEREST.test(s)) return true;
+  if (INTEREST_OBJ.test(s) && MONTHLY_PERIOD.test(s)) {
+    if (extractUncappedPercents(s).some((p) => p.value >= 3)) return true;
+  }
+  return false;
+}
+
+// ---- 12. Out-of-court seizure / foreclosure of pledged property ----
+
+const COLLATERAL_OBJ =
+  /(?:залог|заложенн|ипотек|имуществ|квартир|жиль|дом[аеу]?(?![а-я])|кепіл|мүлік|пәтер|тұрғын\s+үй|\bcollateral\b|\bpledg|\bmortgag|\bproperty\b|\bapartment\b|\bhouse\b|\bhome\b|\bsecurity\s+interest\b)/;
+
+const SEIZURE_ACT =
+  /(?:обращ[а-я]*\s+взыскан|взыскан|изъят|изыма|реализ|продать|продаж|переход[а-я]*\s+в\s+собственност|отчужд|өндіріп\s+ал|сату|сатыл|сатып\s+жібер|тартып\s+ал|меншікке\s+өтеді|иеліктен\s+шығар|\bseiz|\bforeclos|\brepossess|\bsell\b|\bliquidat|\btake\s+(?:possession|ownership|title)\b)/;
+
+const OUT_OF_COURT =
+  /(?:внесудебн|без\s+(?:решения\s+)?суда|без\s+обращения\s+в\s+суд|сотсыз|сот\s+шешімінсіз|сотқа\s+жүгінбей|out[- ]of[- ]court|without\s+(?:a\s+)?court(?:\s+order)?|non[- ]judicial|without\s+judicial)/;
+
+const SEIZURE_FAIR_GUARD =
+  /(?:запрещ|не\s+допускается|только\s+(?:по\s+решению\s+суда|в\s+судебном\s+порядке)|тек\s+сот\s+шешімімен|тыйым\s+салынады|only\s+(?:by|through)\s+(?:a\s+)?court|prohibited|(?:may|shall|can)\s*not\s+(?:seize|foreclose|sell\s+without))/;
+
+function hasOutOfCourtSeizure(s) {
+  if (SEIZURE_FAIR_GUARD.test(s)) return false;
+  return COLLATERAL_OBJ.test(s) && SEIZURE_ACT.test(s) && OUT_OF_COURT.test(s);
+}
+
+// ---- 13. Unlimited liability / uncapped consequential damages ----
+
+const UNLIMITED_LIABILITY_TRAP =
+  /(?:неограниченн[а-я]*\s+ответственност|без\s+ограничения\s+(?:размера|суммы|предела)|(?:в\s+полном\s+объеме|полностью)\s+.{0,35}(?:упущенн[а-я]*\s+выгод|косвенн[а-я]*\s+убытк|любые\s+убытк)|(?:включая|в\s+том\s+числе)\s+(?:упущенн[а-я]*\s+выгод|косвенн[а-я]*\s+убытк|репутационн)|все\s+(?:прямые\s+и\s+косвенные\s+)?убытки\s+и\s+упущенную\s+выгоду|вне\s+зависимости\s+от\s+(?:цены|стоимости)\s+договора|шектеусіз\s+жауапкершілік|мөлшеріне\s+шектеусіз|барлық\s+(?:тікелей\s+және\s+жанама\s+)?(?:залал|шығын)[а-яәғқңөұүһі]*\s+(?:және\s+)?(?:алынбаған|жоғалған)\s+пайда|(?:жанама\s+(?:залал|шығын)|(?:алынбаған|жоғалған)\s+пайда)[а-яәғқңөұүһі]*\s+(?:қоса\s+алғанда|толық\s+өтейді)|unlimited\s+liabilit|without\s+(?:any\s+)?(?:cap|limit|limitation)\s+(?:on\s+liability|to\s+the\s+(?:fee|contract))|no\s+(?:cap|limit|limitation)\s+on\s+(?:the\s+\w+'s\s+)?liabilit|(?:liable|responsible|indemnif[a-z]*)\s+.{0,45}(?:indirect|consequential|incidental|special|lost\s+profits?|all\s+losses\s+without\s+limit)|exceed(?:ing)?\s+the\s+(?:contract\s+)?(?:price|fees?|value))/;
+
+const LIABILITY_FAIR_GUARD =
+  /(?:не\s+несет\s+ответственности\s+за\s+(?:косвенн|упущенн)|ограничива[а-я]*\s+(?:суммой|стоимостью|размером)|не\s+превыша[а-я]*\s+(?:сумму|стоимость|размер)|жанама\s+(?:залал|шығын)\s+үшін\s+жауап\s+бермейді|шарт\s+сомасымен\s+шектеледі|(?:not|never|no)\s+(?:be\s+)?liable\s+for\s+(?:any\s+)?(?:indirect|consequential|incidental|lost\s+profits?)|(?:liability|damages)\s+(?:is|are|shall\s+be)\s+(?:limited|capped)\s+(?:to|at)|neither\s+party\s+(?:is|shall\s+be)\s+liable\s+for\s+(?:indirect|consequential)|форс-мажор|force\s+majeure)/;
+
+function hasUnlimitedLiability(s) {
+  if (LIABILITY_FAIR_GUARD.test(s)) return false;
+  return UNLIMITED_LIABILITY_TRAP.test(s);
+}
+
+// ---- 14. Deemed / silent acceptance of services or work ----
+
+const ACCEPTANCE_OBJ =
+  /(?:услуг|работ|акт[а-я]*\s+(?:выполненных|оказанных|прием|сдачи)|результат|қызмет|жұмыс|қабылдау\s+акті|нәтиже|\bservices?\b|\bwork\b|\bdeliverables?\b|\bacceptance\b)/;
+
+const DEEMED_ACCEPTED =
+  /(?:(?:счита[а-я]*|призна[а-я]*)\s+(?:принят|оказанн|выполненн|подписанн|согласованн)|автоматическ[а-я]*\s+приемк|принят[а-я]*\s+по\s+умолчанию|(?:қабылданған|орындалған|көрсетілген|қол\s+қойылған)\s+(?:болып\s+)?(?:есептеледі|саналады|танылады)|автоматты\s+түрде\s+қабылдан|(?:deemed|considered|treated\s+as)\s+(?:fully\s+|automatically\s+)?(?:accepted|approved|completed|delivered|satisfactory)|automatic(?:ally)?\s+(?:accepted|approved|acceptance))/;
+
+const SILENT_ACCEPT_COND =
+  /(?:если\s+.{0,45}(?:не\s+(?:направит|поступит|представит|предоставит|заявит|подпишет|возразит)|мотивированн[а-я]*\s+отказ)|при\s+отсутствии\s+(?:письменн[а-я]*\s+)?(?:возражен|замечан|претенз|отказа)|по\s+умолчанию|без\s+подписания\s+акта|(?:наразылық|ескерту|бас\s+тарту|шағым)[а-яәғқңөұүһі]*\s+(?:білдірмесе|түспесе|жібермесе|болмаса)|актіге\s+қол\s+қоймаса|unless\s+.{0,45}(?:objects?|objection|rejects?|notifies?|written\s+notice|disputes?)|if\s+(?:the\s+)?(?:client|customer|buyer)\s+(?:does\s+not|fails\s+to)\s+(?:object|reject|respond|notify|sign)|by\s+default|without\s+(?:a\s+)?signed\s+acceptance)/;
+
+const ACCEPT_FAIR_GUARD =
+  /(?:не\s+счита[а-я]*\s+принят|только\s+после\s+подписания\s+акта|қабылданған\s+болып\s+есептелмейді|тек\s+актіге\s+қол\s+қойылған\s+соң|not\s+(?:be\s+)?deemed\s+accepted|only\s+upon\s+(?:signed\s+|written\s+)?acceptance)/;
+
+function hasDeemedAcceptance(s) {
+  if (ACCEPT_FAIR_GUARD.test(s)) return false;
+  if (!ACCEPTANCE_OBJ.test(s) || !DEEMED_ACCEPTED.test(s)) return false;
+  if (!SILENT_ACCEPT_COND.test(s) && !hasShortDuration(s)) return false;
+  // A generous 10+ day review window is normal in B2B unless paired with "without signed act".
+  const longWindow = /(?<!\d)(?:1\d|[2-9]\d)\s*(?:календарн[а-я]*\s+|рабоч[а-я]*\s+|күнтізбелік\s+|жұмыс\s+|calendar\s+|business\s+|working\s+)?(?:дн|күн|days?)/.test(s);
+  if (longWindow && !/(?:без\s+подписания|without\s+(?:a\s+)?signed)/.test(s)) return false;
+  return true;
+}
+
 // ---- Rule list (same exported IDs as public/i18n.js quickReasons) ----
 
 const RULES = [
@@ -611,13 +690,15 @@ const RULES = [
   { id: 'unilateral_price', test: hasUnilateralPrice },
   { id: 'short_termination', test: hasShortNoticeTermination },
   { id: 'excessive_penalty', test: hasExcessivePenalty },
+  { id: 'predatory_interest', test: hasPredatoryInterest },
   {
     id: 'early_repayment_fee',
     test: (s) =>
-      /(?:досрочн[а-я]*\s+погашен|мерзімінен\s+бұрын\s+өтеу|early\s+repayment|prepayment\s+of\s+the\s+loan)/.test(s) &&
-      !/(?:без\s+(?:комисси|штраф)|бесплатно|комиссиясыз|айыппұлсыз|without\s+(?:fee|penalty)|no\s+(?:fee|penalty)|(?<!\d)0\s*%)/.test(s) &&
+      /(?:досрочн[а-я]*\s+(?:погашен|возврат)|мерзімінен\s+бұрын\s+(?:өте|қайтар)|early\s+(?:repayment|payoff)|prepay(?:ment|ing)?\s+(?:the\s+)?(?:loan|debt|balance)|repaid?\s+early)/.test(s) &&
+      !/(?:без\s+(?:комисси|штраф)|бесплатно|только\s+за\s+фактическ|пропорционально\s+фактическ|пересчитыва[а-я]*|комиссиясыз|айыппұлсыз|нақты\s+пайдаланған|without\s+(?:fee|penalty)|no\s+(?:fee|penalty)|only\s+for\s+(?:the\s+)?actual|accrued\s+to\s+date|prorated|recalculated|(?<!\d)0\s*%)/.test(s) &&
       ((/(?:комисси|штраф|айыппұл|\bfee\b|\bpenalty\b|\bcharge\b)/.test(s) &&
         extractUncappedPercents(s).some((p) => p.value >= 5)) ||
+        /(?:(?:процент|вознагражден)[а-я]*\s+за\s+(?:весь|полный|оставш[а-я]*)\s+(?:[а-я]+\s+)?(?:срок|период)|(?:полн[а-я]*|всю)\s+(?:сумм[а-я]*\s+)?(?:процент|вознагражден)|(?:бүкіл|толық|қалған)\s+(?:[а-яәғқңөұүһі]+\s+)?мерзім(?:нің|дегі)\s+(?:(?:барлық|толық)\s+)?(?:пайыз|сыйақы)|(?:full|all|entire|remaining|total)\s+(?:scheduled\s+|original\s+)?interest|interest\s+for\s+the\s+(?:entire|full|original|remaining)\s+(?:[a-z]+\s+)?(?:term|period))/.test(s) ||
         /(?:запреща[а-я]*\s+досрочн|не\s+допускается\s+досрочн|тыйым\s+салынады|prohibited|not\s+permitted)/.test(s)),
   },
   { id: 'entry_without_notice', test: hasEntryWithoutNotice },
@@ -664,12 +745,19 @@ const RULES = [
       /(?:залог|кепіл|collateral|security|mortgage|pledg)/.test(s) &&
       /(?:единственн[а-я]*\s+(?:квартир|жиль|дом)|жалғыз\s+(?:пәтер|баспана|үй)|only\s+(?:home|apartment|residence)|sole\s+residence)/.test(s),
   },
+  { id: 'out_of_court_seizure', test: hasOutOfCourtSeizure },
   {
     id: 'debt_acceleration',
     test: (s) =>
-      /(?:просрочк|кешіктір|overdue|late\s+payment|delay)/.test(s) &&
-      /(?:всей\s+суммы\s+немедленно|досрочн[а-я]*\s+возврат[а-я]*\s+всей|бүкіл\s+соманы\s+дереу|entire\s+(?:sum|amount|balance|loan)\s+immediately|full\s+(?:sum|amount|balance|loan)\s+immediately)/.test(s),
+      !/(?:не\s+вправе\s+требовать\s+досрочн|только\s+в\s+судебном\s+порядке|талап\s+етуге\s+құқығы\s+жоқ|(?:may|shall|can)\s*not\s+demand\s+early)/.test(s) &&
+      ((/(?:просрочк|кешіктір|overdue|late\s+payment|delay|default)/.test(s) &&
+        /(?:всей\s+суммы\s+(?:немедленно|досрочно)|досрочн[а-я]*\s+возврат[а-я]*\s+всей|потребовать\s+досрочного\s+(?:возврата|погашения)|бүкіл\s+(?:соманы|қарызды)\s+(?:дереу|мерзімінен\s+бұрын)|(?:entire|full|remaining)\s+(?:sum|amount|balance|loan|principal)\s+(?:immediately|due\s+and\s+payable)|demand\s+immediate\s+(?:re)?payment\s+of\s+(?:the\s+)?(?:entire|full|whole|remaining))/.test(s)) ||
+        (/(?:займ|кредит|долг|қарыз|несие|\bloan\b|\bdebt\b|\bprincipal\b|\bbalance\b)/.test(s) &&
+          /(?:по\s+первому\s+требовани|в\s+любой\s+момент|в\s+любое\s+время|по\s+(?:своему|собственному)\s+усмотрению|без\s+объяснения\s+причин|кез\s+келген\s+(?:уақытта|сәтте)|бірінші\s+талаппен|өз\s+қалауынша|on\s+demand|at\s+any\s+time|at\s+(?:its|the\s+lender'?s)\s+(?:sole\s+)?discretion|upon\s+demand)/.test(s) &&
+          /(?:досрочн[а-я]*\s+(?:возврат|погашен)|вернуть\s+(?:всю|полную)\s+сумм|мерзімінен\s+бұрын\s+(?:қайтар|өте)|(?:repay|return|recall|call)\s+(?:the\s+)?(?:entire|full|whole|remaining|loan)|demand\s+(?:immediate\s+|early\s+)?(?:full\s+)?(?:re)?payment|payable\s+(?:on\s+demand|immediately))/.test(s))),
   },
+  { id: 'unlimited_liability', test: hasUnlimitedLiability },
+  { id: 'deemed_acceptance', test: hasDeemedAcceptance },
   { id: 'auto_renewal', test: hasAutoRenewal },
   { id: 'waiver_of_claims', test: hasWaiverOfClaims },
   {
@@ -698,17 +786,28 @@ const RULES = [
 ];
 
 // Scans contract text locally and returns exact-quote findings: [{ id, quote }].
-export function quickCheck(source) {
+// Caps at 3 distinct clauses per rule by default so Step 1 stays readable; callers
+// such as version diff pass maxPerRule: Infinity to compare every match.
+export function quickCheck(source, { maxPerRule = 3 } = {}) {
   if (typeof source !== 'string' || source.trim().length < MIN_CLAUSE_CHARS) return [];
   const clauses = splitClauses(source);
   const findings = [];
-  const seenIds = new Set();
+  const counts = new Map();
+  const seenPerRule = new Map();
 
   for (const { quote, norm } of clauses) {
     for (const rule of RULES) {
-      if (seenIds.has(rule.id)) continue;
+      const used = counts.get(rule.id) ?? 0;
+      if (used >= maxPerRule) continue;
       if (rule.test(norm)) {
-        seenIds.add(rule.id);
+        let seenQuotes = seenPerRule.get(rule.id);
+        if (!seenQuotes) {
+          seenQuotes = new Set();
+          seenPerRule.set(rule.id, seenQuotes);
+        }
+        if (Number.isFinite(maxPerRule) && seenQuotes.has(norm)) continue;
+        seenQuotes.add(norm);
+        counts.set(rule.id, used + 1);
         findings.push({ id: rule.id, quote });
       }
     }

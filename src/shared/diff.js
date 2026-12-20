@@ -315,12 +315,14 @@ export function compareVersions(oldRaw, newRaw) {
   const removed = oldUnits.filter((_, at) => !pairedOld.has(at)).map(({ raw }) => raw);
   const added = newUnits.filter((_, at) => !pairedNew.has(at)).map(({ raw }) => raw);
 
-  // 2. Quick-check trap delta over the same joined text, pairing each "no longer flagged"
-  // trap with whatever clause now stands in its place so the customer verifies it directly.
-  const oldTraps = quickCheck(oldSafe);
-  const newTraps = quickCheck(newSafe);
-  const oldById = new Map(oldTraps.map((item) => [item.id, item]));
-  const newById = new Map(newTraps.map((item) => [item.id, item]));
+  // 2. Quick-check trap delta over the same joined text, matching every occurrence
+  // of every rule by (rule id, normalized clause body) so a second match of the same
+  // rule or a worsened clause is never hidden behind another match.
+  const oldTraps = quickCheck(oldSafe, { maxPerRule: Infinity });
+  const newTraps = quickCheck(newSafe, { maxPerRule: Infinity });
+
+  const trapBodyNorm = (quote) => normalizeClause(splitMarker(quote).body, { fold: true });
+  const trapKey = (item) => `${item.id}\0${trapBodyNorm(item.quote)}`;
 
   const unmatchedNewByNum = new Map();
   newUnits.forEach((unit, at) => {
@@ -333,18 +335,58 @@ export function compareVersions(oldRaw, newRaw) {
   // Also falls back to an unmatched clause at the exact same clause number, so a complete
   // synonym rewrite of clause 2.2 shows the new clause 2.2 instead of claiming "removed".
   const findReplacement = (quote) => {
-    const wanted = normalizeClause(splitMarker(quote).body, { fold: true });
+    const wanted = trapBodyNorm(quote);
     if (!wanted) return null;
     const unit = oldUnits.find(({ foldedNorm }) => foldedNorm.includes(wanted) || wanted.includes(foldedNorm));
     if (!unit) return null;
     return oldToNew.get(unit) ?? (unit.num ? unmatchedNewByNum.get(unit.num) ?? null : null);
   };
 
-  const gone = oldTraps
-    .filter(({ id }) => !newById.has(id))
-    .map((item) => ({ ...item, replacement: findReplacement(item.quote) }));
-  const stayed = newTraps.filter(({ id }) => oldById.has(id));
-  const appeared = newTraps.filter(({ id }) => !oldById.has(id));
+  // Pair unchanged trap occurrences 1-to-1 (ignoring clause numbers and soft line wraps).
+  const waitingNew = new Map();
+  newTraps.forEach((item, index) => {
+    const key = trapKey(item);
+    const bucket = waitingNew.get(key);
+    if (bucket) bucket.push(index);
+    else waitingNew.set(key, [index]);
+  });
+
+  const matchedOldTrap = new Set();
+  const matchedNewTrap = new Set();
+  oldTraps.forEach((item, oldIndex) => {
+    const newIndex = waitingNew.get(trapKey(item))?.shift();
+    if (newIndex !== undefined) {
+      matchedOldTrap.add(oldIndex);
+      matchedNewTrap.add(newIndex);
+    }
+  });
+
+  const appeared = newTraps.filter((_, index) => !matchedNewTrap.has(index));
+  const stayed = newTraps.filter((_, index) => matchedNewTrap.has(index));
+
+  // If an old trap clause was edited into a still-flagged trap of the same rule
+  // (e.g. "3 days" -> "1 day"), it moved into `appeared` ("new or changed"), not `gone`.
+  const appearedById = new Map();
+  for (const item of appeared) {
+    const norm = trapBodyNorm(item.quote);
+    const list = appearedById.get(item.id);
+    if (list) list.push(norm);
+    else appearedById.set(item.id, [norm]);
+  }
+
+  const gone = [];
+  oldTraps.forEach((item, oldIndex) => {
+    if (matchedOldTrap.has(oldIndex)) return;
+    const replacement = findReplacement(item.quote);
+    if (replacement) {
+      const repNorm = trapBodyNorm(replacement);
+      const sameRuleChanged = (appearedById.get(item.id) ?? []).some(
+        (norm) => repNorm.includes(norm) || norm.includes(repNorm),
+      );
+      if (sameRuleChanged) return;
+    }
+    gone.push({ ...item, replacement });
+  });
 
   // Never report identical if any tail text was truncated. Lookalike letters are a change by themselves.
   const identical =

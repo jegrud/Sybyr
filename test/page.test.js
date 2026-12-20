@@ -2202,7 +2202,7 @@ test('version diff works offline on step 1 and step 4 with zero network calls, z
   assert.ok(output.textContent.includes('возвращается в течение 5 рабочих дней'), 'shows what stands in place of removed trap');
   assert.ok(output.textContent.includes(TEXTS.ru.quickReasons.withhold_documents), 'shows snuck-in passport trap');
   assert.ok(output.textContent.includes('Больше не находим'), 'uses honest non-reassuring heading');
-  assert.ok(output.textContent.includes('Появились новые ловушки'), 'shows appeared heading');
+  assert.ok(output.textContent.includes('Появились или изменились, прочитайте'), 'shows appeared heading');
   assert.equal(collectTags(output).includes('script'), false, 'HTML in revised contract must stay inert text');
   assert.equal(requests.length, reqCountBefore, 'version diff must send zero requests');
   assert.equal(storage.size, 0, 'version diff must save nothing to sessionStorage');
