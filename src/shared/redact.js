@@ -18,7 +18,7 @@ const anyCase = (text) =>
 const PATRONYMIC =
   `\\p{Lu}\\p{L}*(?:${anyCase('вич')}(?:${['а', 'у', 'ем', 'е'].map(anyCase).join('|')})?|` +
   `(?:${anyCase('вн')}|${anyCase('ичн')})(?:${['а', 'ы', 'е', 'у', 'ой'].map(anyCase).join('|')})|` +
-  `(?:${['ұлы', 'улы', 'қызы', 'кызы'].map(anyCase).join('|')})\\p{L}{0,5})`;
+  `(?<=\\p{L}{3})(?:${['ұлы', 'улы', 'қызы', 'кызы'].map(anyCase).join('|')})\\p{L}{0,5})`;
 const STREET_WORD = '(?:[\\p{Lu}\\d][\\p{L}\\d\\/-]*|батыра?|би|хана?|ана)';
 
 // Common Kazakh and Russian first names, in the nominative.
@@ -212,7 +212,7 @@ const AFTER_NAME = '(?=,? {0,2}\\(?(?:ИИН|ЖСН|именуем|бұдан ә
 // "Договор Займа, далее Договор", "Жалға Беруші, бұдан әрі". Taken for a name,
 // such a word would be hidden in the whole text.
 const CONTRACT_WORD = new RegExp(
-  `^(?:${`договор контракт соглашени акт приложени услуг работ аренд наймодател нанимател наём найм займ заём
+  `^(?:${`арендодател работодател займодател заимодател ссудодател договор контракт соглашени акт приложени услуг работ аренд наймодател нанимател наём найм займ заём
   заем кредит ссуд подряд поставк покупател продавец продавц продаж купл заказчик исполнител страх агент клиент
   сторон общество обществ товариществ компани предприяти организаци учреждени банк филиал фонд тоо ао ип чп
   республик казахстан закон кодекс устав директор шарт келісім қосымша қызмет жұмыс жалға жалда беруші алушы
@@ -237,6 +237,18 @@ function findPersons(pattern) {
     [...text.matchAll(pattern)].filter(
       ([person]) => !person.split(/ +/).some((word) => CONTRACT_WORD.test(word.toLowerCase())),
     );
+}
+
+// "Работник Петров Сергеевич": the role in front is a word of the contract and stays,
+// or it would be hidden everywhere else in the text too.
+function withoutLeadingRole(pattern) {
+  return (text) =>
+    [...text.matchAll(pattern)].map((match) => {
+      const first = match[0].split(/ +/)[0];
+      if (!CONTRACT_WORD.test(first.toLowerCase())) return match;
+      const rest = match[0].slice(first.length).replace(/^ +/, '');
+      return { index: match.index + match[0].length - rest.length, 0: rest };
+    });
 }
 
 // Forward scan instead of variable-length lookbehind so thousands of spaces stay O(N).
@@ -264,6 +276,9 @@ const ROLE =
   'tenant|landlord|lessor|lessee|(?:emergency )?contact(?: person)?|beneficiary|payee|borrower|lender|employer|employee|seller|buyer|customer|contractor|guarantor|' +
   'consultant|account holder|member|subscriber|representative|witness|sign(?:ed|ature)|(?:full )?name)\\p{L}{0,5}\\.?(?: by)?';
 const ROLE_NAME = `(?:${NAME}(?: +${NAME}){0,2}|\\p{Lu}\\. ?(?:\\p{Lu}\\. ?)?${NAME})(?: ?\\p{Lu}\\.(?: ?\\p{Lu}\\.)?)?`;
+
+// Words that make "<role>:" the label of something else: "Адрес Поручителя:", "Телефон Арендатора:".
+const LABEL_OF_ROLE = '(?:адрес|телефон|тел|счёт|счет|реквизит|e-mail|почт|address|phone|account)\\p{L}{0,4}\\.?';
 
 // Keeps the words before the first one that belongs to the contract itself.
 // One word alone must look like a name.
@@ -402,13 +417,14 @@ const RULES = [
       'gu',
     ),
   ],
-  ['ИМЯ', new RegExp(`${START}${NAME} +${NAME} +${PATRONYMIC}${END}`, 'gu')],
-  ['ИМЯ', new RegExp(`${START}${NAME} +${PATRONYMIC}(?: +${NAME})?${END}`, 'gu')],
+  ['ИМЯ', withoutLeadingRole(new RegExp(`${START}${NAME} +${NAME} +${PATRONYMIC}${END}`, 'gu'))],
+  ['ИМЯ', withoutLeadingRole(new RegExp(`${START}${NAME} +${PATRONYMIC}(?: +${NAME})?${END}`, 'gu'))],
   // Not "Арендатор А.А.": the role stays, and the next rule takes the initials with the surname.
   ['ИМЯ', findPersons(new RegExp(`${START}${NAME} +\\p{Lu}\\. ?\\p{Lu}\\.`, 'gu'))],
   ['ИМЯ', new RegExp(`${START}\\p{Lu}\\. ?\\p{Lu}\\. ?${NAME}${END}`, 'gu')],
   ['ИМЯ', findNamePairs],
-  ['ИМЯ', after(`${START}${ROLE} ?(?:[:—–-]|_{2,})[ _/(«"\\t]*\\n?[ _/(«"\\t]*`, ROLE_NAME, nameOnly)],
+  // "Адрес Поручителя: Костанайская обл." labels an address, not a name.
+  ['ИМЯ', after(`${START}(?<!${LABEL_OF_ROLE} )${ROLE} ?(?:[:—–-]|_{2,})[ _/(«"\\t]*\\n?[ _/(«"\\t]*`, ROLE_NAME, nameOnly)],
   ['ИМЯ', after('_{3,} ?[/(]? ?', ROLE_NAME, nameOnly)],
   ['ИМЯ', findAfterRole],
   // "ИП «Садыков»": a business that carries the name of its owner.

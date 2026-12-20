@@ -1,0 +1,17 @@
+{
+ "file": "3-en-loan.txt",
+ "lang": "en",
+ "set": "work",
+ "pii": [
+  "Oluwaseun",
+  "Abernathy-Kowalczyk",
+  "N48213377",
+  "Unit 9C, 3 Saryarka Avenue",
+  "o.abernathy@example.com",
+  "+7 702 001 77 33"
+ ],
+ "keep": [
+  "The Borrower",
+  "shall repay the loan to the Lender by 1 March 2027"
+ ]
+}

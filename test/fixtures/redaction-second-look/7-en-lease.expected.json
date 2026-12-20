@@ -1,0 +1,19 @@
+{
+ "file": "7-en-lease.txt",
+ "lang": "en",
+ "set": "held",
+ "pii": [
+  "Thaddeus",
+  "Mbeki-Larsson",
+  "680317300924",
+  "14 Dostyk Street, apt. 210",
+  "Zhuldyz",
+  "Amangeldinova",
+  "390-44-18"
+ ],
+ "keep": [
+  "Landlord:",
+  "Tenant:",
+  "The Tenant shall pay the Landlord 250,000 tenge on the first day of each month"
+ ]
+}

@@ -33,6 +33,16 @@ English came later and did worse at first. Every list of values was again writte
 
 The last row is the honest one: rules do worse on what their author did not think of. The four misses, such as the name after "Dear", are fixed too.
 
+**A second look at names.** On December 20 we wrote 8 more short invented texts with rare names, addresses and numbers, in Russian, Kazakh and English ([`test/fixtures/redaction-second-look`](../test/fixtures/redaction-second-look)). For each we listed first what must be hidden and which contract words next to a name must stay. Four texts were used for the changes and four were kept aside and run once at the end.
+
+| 8 new texts | Values hidden | Contract words kept |
+| --- | --- | --- |
+| 4 used for the changes, before | 24 of 25 | 12 of 13 |
+| 4 used for the changes, after | 25 of 25 | 13 of 13 |
+| 4 kept aside, old rules and new rules | 28 of 28 | 14 of 14 |
+
+The kept-aside texts turned out too easy: the old rules already passed them. Two faults were fixed. The name "Аяулым" was read as a patronymic because it holds the letters "улы", so the role word in front ("Работника") was hidden in the whole text while the real patronymic stayed visible. And "Адрес Поручителя: Костанайская обл." hid the region as a name; this second fault was seen on the kept-aside texts and fixed after that run. Still visible: a flat number written before the street in English ("Unit 9C"), and the BIN of a company is hidden although it is public.
+
 ## The free check for traps
 
 **How well the free check works.** Before any payment the page also looks for common traps with fixed rules, in the browser and without AI ([`src/shared/quick-check.js`](../src/shared/quick-check.js)). Somebody other than the author of the rules wrote an exam for it: 48 sentences with a trap and 40 fair ones, in Russian, Kazakh and English. The author saw only the totals.
