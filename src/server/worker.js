@@ -15,7 +15,7 @@
 // payment from the wallet again and hands the key back.
 
 import { seal, unseal, fromBase64Url, toBase64Url } from '../shared/envelope.js';
-import { analyzeContract } from './analyze.js';
+import { analyzeContract, isAiReachable } from './analyze.js';
 import { PaymentWatcher } from './payments.js';
 
 const MAX_UNUSABLE_ANSWERS = 3;
@@ -86,6 +86,10 @@ export class Worker {
   // Whether the last thing we heard from the AI was that it cannot be reached.
   get aiDown() {
     return this.#aiDown;
+  }
+
+  async checkAi() {
+    this.#aiDown = !(await isAiReachable(this.#client));
   }
 
   rescan(orderId) {

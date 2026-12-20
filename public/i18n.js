@@ -229,7 +229,7 @@ export const TEXTS = {
     filterAll: 'Все: {n}',
     toLetter: 'К письму второй стороне',
     quickFound: 'Быстрая проверка без ИИ: найдено {n} возможных рисков (бесплатно, в браузере)',
-    quickNone: 'Быстрая проверка без ИИ: явных шаблонных ловушек не найдено',
+    quickNone: 'Быстрая проверка без ИИ: явных шаблонных ловушек не найдено. Это не значит, что договор безопасен',
     quickNote: 'Найдено простыми правилами прямо в браузере, без ИИ и без отправки на сервер. Правила могут пропустить риск или ошибиться — глубокий разбор делает ИИ.',
     quickReasons: {
       non_refundable: 'Указан невозвратный депозит или отказ в возврате оплаты.',
@@ -486,7 +486,7 @@ export const TEXTS = {
     filterAll: 'Барлығы: {n}',
     toLetter: 'Екінші тарапқа хат',
     quickFound: 'ЖИ-сыз жылдам тексеру: {n} ықтимал тәуекел табылды (тегін, браузерде)',
-    quickNone: 'ЖИ-сыз жылдам тексеру: айқын үлгілік қауіп табылмады',
+    quickNone: 'ЖИ-сыз жылдам тексеру: айқын үлгілік қауіп табылмады. Бұл шарт қауіпсіз дегенді білдірмейді',
     quickNote: 'Серверге жібермей, браузердегі қарапайым ережелермен табылды. Ережелер қауіпті өткізіп алуы немесе қателесуі мүмкін — толық талдауды ЖИ жасайды.',
     quickReasons: {
       non_refundable: 'Кепілақы немесе төлем қайтарылмайтыны көрсетілген.',
@@ -743,7 +743,7 @@ export const TEXTS = {
     filterAll: 'All: {n}',
     toLetter: 'Jump to letter',
     quickFound: 'Quick check without AI: {n} possible risk(s) spotted (free, in browser)',
-    quickNone: 'Quick check without AI: no common pattern traps spotted',
+    quickNone: 'Quick check without AI: no common traps spotted. That does not mean the contract is safe',
     quickNote: 'Found by simple rules locally in your browser, without AI and without sending any text. Rules can miss hidden traps or misread context — the paid AI review checks the full contract.',
     quickReasons: {
       non_refundable: 'Deposit or payment is marked non-refundable.',

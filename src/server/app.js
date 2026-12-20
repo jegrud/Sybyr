@@ -148,7 +148,7 @@ export function createApp({
   const startedAt = new Date(now()).toISOString();
 
   async function info(request) {
-    const { tenge, zatoshis, usdPerZec } = await price.quote();
+    const { tenge, zatoshis, usdPerZec, estimated = false } = await price.quote();
     const { completed, earnedZatoshis, spentCents } = store.stats;
     const earnedCents = (Number(earnedZatoshis) / 1e8) * usdPerZec * 100;
     const priceCents = Math.round((Number(zatoshis) / 1e8) * usdPerZec * 100);
@@ -163,11 +163,12 @@ export function createApp({
       visitorKnown: !visitorHeader || Boolean(request.headers[visitorHeader]),
       demoPayment: demoPayer?.available ?? false,
       refunds: refunder?.available ?? false,
-      // Known from the last order only; nobody asks the AI just to find out.
+      // From the last order or the last check, whichever came later.
       aiDown: aiDown(),
       tenge,
       zatoshis: String(zatoshis),
-      priceCents,
+      // No dollars on the page when the rate is only our estimate.
+      priceCents: estimated ? null : priceCents,
       maxDocumentChars: MAX_DOCUMENT_CHARS,
       stats: { completed, earnedCents, spentCents, onChain: countOrders((zatoshis * 4n) / 5n) },
       funding: treasury?.summary ?? null,

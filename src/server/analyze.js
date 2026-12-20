@@ -138,6 +138,21 @@ async function askAny(client, models, idempotencyKey, request) {
   }
 }
 
+// Whether a review ordered now could be written. It asks for one word, but allows
+// as long an answer as a review needs: in an outage only short ones get through.
+export async function isAiReachable(client) {
+  try {
+    await askAny(client, MODELS, `check:${crypto.randomUUID()}`, {
+      messages: [{ role: 'user', content: 'Reply with the word ready.' }],
+      maxTokens: MAX_OUTPUT_TOKENS,
+      authorizationCents: AUTHORIZATION_CENTS,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // `orderId` makes retries safe: the same attempt is never paid for twice.
 export async function analyzeContract({ client, document, language, orderId, models = MODELS }) {
   if (!Object.hasOwn(LANGUAGES, language)) {

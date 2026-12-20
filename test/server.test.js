@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { MODELS } from '../src/server/analyze.js';
 import { createApp, MAX_SEALED_CHARS, visitorName } from '../src/server/app.js';
 import { KEEP_MS, KEEP_PAID_MS, OrderStore } from '../src/server/orders.js';
-import { PriceFeed, tengeToZatoshis } from '../src/server/price.js';
+import { PriceFeed, TESTNET_ESTIMATE, tengeToZatoshis } from '../src/server/price.js';
 import { callName, Worker } from '../src/server/worker.js';
 import {
   buildMemo,
@@ -37,7 +37,7 @@ const eraseHashOf = async (orderKey) => fingerprint(await deriveErasePassword(or
 
 // A real HTTP server and real files. The wallet, the model and the exchange
 // rate are simulated; live versions are in scripts/.
-async function start(t, { replies = [], retryMs = 0, options = {} } = {}) {
+async function start(t, { replies = [], retryMs = 0, options = {}, price } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'sybyr-'));
   let payments = [];
   let addresses = 0;
@@ -68,7 +68,7 @@ async function start(t, { replies = [], retryMs = 0, options = {} } = {}) {
     network: 'test',
     aiDown: () => running.worker.aiDown,
     ...options,
-    price: { quote: async () => ({ tenge: 500, zatoshis: 157_000n, tengePerZec: 319_649, usdPerZec: 686 }) },
+    price: price ?? { quote: async () => ({ tenge: 500, zatoshis: 157_000n, tengePerZec: 319_649, usdPerZec: 686 }) },
     folders: {
       '/': new URL('./fixtures/', import.meta.url),
       '/shared/': new URL('../src/shared/', import.meta.url),
@@ -307,6 +307,18 @@ test('the info names the start of the server, and it stays the same', async (t) 
   const first = await ask();
   assert.ok(first >= before && first <= Date.now());
   assert.equal(await ask(), first);
+});
+
+test('a check finds an outage, and its end, without any order', async (t) => {
+  const failure = Object.assign(new Error('x'), { code: 'upstream_unavailable' });
+  const s = await start(t, { replies: [...MODELS.map(() => failure), 'ready'] });
+  await s.worker.checkAi();
+  assert.equal((await s.request('GET', '/api/info')).body.aiDown, true);
+  await s.worker.checkAi();
+  assert.equal((await s.request('GET', '/api/info')).body.aiDown, false);
+  // As long an answer as a review needs: shorter ones got through in a real outage.
+  assert.ok(s.calls.every((call) => call.maxTokens >= 6_000));
+  assert.equal(new Set(s.calls.map((call) => call.idempotencyKey)).size, s.calls.length);
 });
 
 test('a call that did not finish is asked for again and not bought again', async (t) => {
@@ -596,6 +608,32 @@ test('an old rate is used for an hour at most', async () => {
   assert.equal((await feed.quote()).zatoshis, 200_000n);
   time = 61 * 60_000;
   await assert.rejects(feed.quote(), /offline/);
+});
+
+test('on testnet an order can be placed while no rate service answers', async (t) => {
+  const clock = { now: 0 };
+  let down = true;
+  const feed = new PriceFeed({
+    tenge: 500,
+    estimate: TESTNET_ESTIMATE,
+    now: () => clock.now,
+    fetch: async () => (down ? new Response('', { status: 429 }) : Response.json({ zcash: { kzt: 250_000, usd: 500 } })),
+  });
+  const guess = await feed.quote();
+  assert.deepEqual([guess.estimated, guess.zatoshis], [true, tengeToZatoshis(500, TESTNET_ESTIMATE.kzt)]);
+
+  // A real rate replaces the estimate, and an old real rate is better than it.
+  down = false;
+  assert.deepEqual([(await feed.quote()).estimated, (await feed.quote()).tengePerZec], [false, 250_000]);
+  down = true;
+  clock.now = 3 * 60 * 60_000;
+  const old = await feed.quote();
+  assert.deepEqual([old.estimated, old.tengePerZec], [true, 250_000]);
+
+  // The page then names no dollars.
+  const s = await start(t, { price: feed });
+  assert.equal((await s.request('GET', '/api/info')).body.priceCents, null);
+  assert.equal((await s.order()).created.status, 201);
 });
 
 test('simultaneous rate lookups share one upstream request', async () => {

@@ -10,7 +10,7 @@ import { folders } from './folders.js';
 import { OrderStore } from './orders.js';
 import { OverpayClient } from './overpay.js';
 import { PayerWallet } from './payer-wallet.js';
-import { PriceFeed } from './price.js';
+import { PriceFeed, TESTNET_ESTIMATE } from './price.js';
 import { createRefundMarks, Refunder } from './refunds.js';
 import { readSettings, Treasury } from './treasury.js';
 import { Worker } from './worker.js';
@@ -21,6 +21,8 @@ const PORT = Number(env.PORT ?? 3000);
 const HOST = env.HOST ?? '127.0.0.1';
 const POLL_MS = 2_000;
 const TOPUP_MS = 60_000;
+// Often while the AI is down, so the warning does not outlive the outage.
+const AI_CHECK_MS = { up: 30 * 60_000, down: 5 * 60_000 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const wallet = new ZecdClient({
@@ -58,7 +60,10 @@ if (settings.enabled && !canSpend) {
 const directory = env.DATA_DIR ?? 'data';
 const store = new OrderStore(directory);
 const overpay = new OverpayClient({ token: env.OVERPAY_TOKEN?.trim() });
-const price = new PriceFeed({ tenge: Number(env.PRICE_KZT ?? 500) });
+const price = new PriceFeed({
+  tenge: Number(env.PRICE_KZT ?? 500),
+  estimate: network === 'test' ? TESTNET_ESTIMATE : null,
+});
 const treasury = new Treasury({
   directory,
   settings,
@@ -182,4 +187,12 @@ async function watchCredits() {
   }
 }
 
-await Promise.all([watchPayments(), watchCredits()]);
+// So that the first visitor after an outage began is warned before paying.
+async function watchAi() {
+  for (;;) {
+    await worker.checkAi();
+    await sleep(worker.aiDown ? AI_CHECK_MS.down : AI_CHECK_MS.up);
+  }
+}
+
+await Promise.all([watchPayments(), watchCredits(), watchAi()]);

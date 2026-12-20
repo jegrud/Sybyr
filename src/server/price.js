@@ -19,6 +19,9 @@ const SOURCES = [
 const FRESH_MS = 5 * 60 * 1000;
 // If the rate service is down, an older rate is used for this long at most.
 const USABLE_MS = 60 * 60 * 1000;
+// About the rate of December 2026. Good enough for test coins, which are worth
+// nothing: there a refused order would be worse than an inexact amount.
+export const TESTNET_ESTIMATE = { kzt: 320_000, usd: 690 };
 const ROUND_TO = 1_000n;
 
 // Rounded up to 0.00001 ZEC, so the amount is short enough to type by hand.
@@ -33,9 +36,12 @@ export class PriceFeed {
   #now;
   #rate = null;
   #refreshing = null;
+  #estimate;
 
-  constructor({ tenge, fetch = globalThis.fetch, now = Date.now }) {
+  // `estimate` is used when no fresh rate can be had. Never for real money.
+  constructor({ tenge, estimate = null, fetch = globalThis.fetch, now = Date.now }) {
     this.#tenge = tenge;
+    this.#estimate = estimate;
     this.#fetch = fetch;
     this.#now = now;
   }
@@ -61,8 +67,9 @@ export class PriceFeed {
     throw failure;
   }
 
-  // Throws when no rate from the last hour is known.
+  // Throws when no rate from the last hour is known and there is no estimate.
   async quote() {
+    let estimated = false;
     const age = () => (this.#rate ? this.#now() - this.#rate.at : Infinity);
     if (age() > FRESH_MS) {
       try {
@@ -72,11 +79,15 @@ export class PriceFeed {
         });
         await this.#refreshing;
       } catch (error) {
-        if (age() > USABLE_MS) throw error;
+        if (age() > USABLE_MS) {
+          if (!this.#estimate) throw error;
+          estimated = true;
+        }
       }
     }
-    const { kzt, usd } = this.#rate;
+    const { kzt, usd } = this.#rate ?? this.#estimate;
     return {
+      estimated,
       tenge: this.#tenge,
       zatoshis: tengeToZatoshis(this.#tenge, kzt),
       tengePerZec: kzt,

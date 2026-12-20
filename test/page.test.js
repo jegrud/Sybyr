@@ -1118,6 +1118,8 @@ test('an AI that cannot be reached is named before the payment, and the example 
   aiDown = true;
   await page.$('to-review').click();
   await page.waitUntil(() => !page.$('ai-down').hidden, 'the notice before the payment');
+  // Above the text: the buttons stick to the bottom and would cover it.
+  assert.ok(HTML.indexOf('id="ai-down"') < HTML.indexOf('id="preview"'));
 
   await page.$('to-payment').click();
   await page.waitUntil(() => page.$('status').textContent === TEXTS.ru.state_delayed, 'the delayed state');
