@@ -15,23 +15,37 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { createTransitPair, TransitError, unwrapDocument } from '../shared/transit.js';
 
 export const ROTATE_MS = 60 * 60 * 1000;
+// Browser keys remembered per pair, so that a recorded upload cannot be played back.
+// When a pair has seen this many, it takes no more and a new one is made: memory
+// stays bounded even under a flood.
+export const MAX_SEEN = 20_000;
+// More pairs than this only come from such floods; the oldest goes first.
+const MAX_PAIRS = 3;
 
 export class TransitKeys {
   #now;
   #rotateMs;
-  #pairs = []; // newest first: { id, publicKey, privateKey, bornAt }
+  #pairs = []; // newest first: { id, publicKey, privateKey, bornAt, seen: Set of client keys }
   #making = null;
 
-  constructor({ now = Date.now, rotateMs = ROTATE_MS } = {}) {
+  #maxSeen;
+
+  constructor({ now = Date.now, rotateMs = ROTATE_MS, maxSeen = MAX_SEEN } = {}) {
     this.#now = now;
     this.#rotateMs = rotateMs;
+    this.#maxSeen = maxSeen;
   }
 
   // Drops pairs older than two periods. Also called on a timer, so that an old
   // private key does not wait in memory for the next visitor.
   prune() {
     const now = this.#now();
-    this.#pairs = this.#pairs.filter(({ bornAt }) => now - bornAt < 2 * this.#rotateMs);
+    this.#pairs = this.#pairs.filter(({ bornAt }) => now - bornAt < 2 * this.#rotateMs).slice(0, MAX_PAIRS);
+  }
+
+  // How many browser keys are remembered in all. For tests.
+  get remembered() {
+    return this.#pairs.reduce((total, { seen }) => total + seen.size, 0);
   }
 
   get size() {
@@ -42,12 +56,13 @@ export class TransitKeys {
   async current() {
     this.prune();
     const newest = this.#pairs[0];
-    if (newest && this.#now() - newest.bornAt < this.#rotateMs) return { id: newest.id, publicKey: newest.publicKey };
+    const fresh = newest && this.#now() - newest.bornAt < this.#rotateMs && newest.seen.size < this.#maxSeen;
+    if (fresh) return { id: newest.id, publicKey: newest.publicKey };
     // Two visitors at the same moment get one new pair, not two.
     this.#making ??= (async () => {
       const { privateKey, publicKey } = await createTransitPair();
-      const pair = { id: randomBytes(9).toString('base64url'), publicKey, privateKey, bornAt: this.#now() };
-      this.#pairs = [pair, ...this.#pairs];
+      const pair = { id: randomBytes(9).toString('base64url'), publicKey, privateKey, bornAt: this.#now(), seen: new Set() };
+      this.#pairs = [pair, ...this.#pairs].slice(0, MAX_PAIRS);
       return pair;
     })().finally(() => {
       this.#making = null;
@@ -56,13 +71,19 @@ export class TransitKeys {
     return { id, publicKey };
   }
 
-  // Throws TransitError: 'transit_key_expired' when the pair is gone (the page then
-  // asks for the new one and sends again), 'bad_transit' for anything else.
+  // Throws TransitError: 'transit_key_expired' when the pair is gone or full (the page
+  // then asks for the new one and sends again), 'replayed' for an upload this pair has
+  // opened before, 'bad_transit' for anything else.
   async open(orderId, wrapped) {
     this.prune();
     const pair = this.#pairs.find(({ id }) => id === wrapped.keyId);
-    if (!pair) throw new TransitError('transit_key_expired');
-    return unwrapDocument({ orderId, wrapped, privateKey: pair.privateKey, publicKey: pair.publicKey });
+    if (!pair || pair.seen.size >= this.#maxSeen) throw new TransitError('transit_key_expired');
+    const document = await unwrapDocument({ orderId, wrapped, privateKey: pair.privateKey, publicKey: pair.publicKey });
+    // Remembered only once it opened: nobody can block a key they could not have made.
+    // The page makes a new browser key for every send, so only a recording comes twice.
+    if (pair.seen.has(wrapped.clientKey)) throw new TransitError('replayed');
+    pair.seen.add(wrapped.clientKey);
+    return document;
   }
 }
 

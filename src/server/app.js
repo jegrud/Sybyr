@@ -251,6 +251,8 @@ export function createApp({
       if (!(error instanceof TransitError)) throw error;
       // The page asks for the new key and sends again, without bothering the customer.
       if (error.code === 'transit_key_expired') throw new HttpError(409, 'transit_key_expired');
+      // A recording played back: whatever it was for, it is not done a second time.
+      if (error.code === 'replayed') throw new HttpError(409, 'replayed');
       throw new HttpError(422, 'bad_transit');
     }
   }
