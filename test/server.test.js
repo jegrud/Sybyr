@@ -300,6 +300,15 @@ test('visitors learn that the AI cannot be reached before they pay, and that it 
   assert.equal(await aiDown(), false);
 });
 
+test('the info names the start of the server, and it stays the same', async (t) => {
+  const before = Date.now();
+  const s = await start(t);
+  const ask = async () => Date.parse((await s.request('GET', '/api/info')).body.startedAt);
+  const first = await ask();
+  assert.ok(first >= before && first <= Date.now());
+  assert.equal(await ask(), first);
+});
+
 test('a call that did not finish is asked for again and not bought again', async (t) => {
   const slow = (n) => Array.from({ length: n }, () => Object.assign(new Error('x'), { code: 'timeout', unfinished: true }));
   const s = await start(t, { replies: [...slow(5), REVIEW] });

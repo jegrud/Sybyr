@@ -21,7 +21,7 @@ Open https://sybyr.onrender.com. The coins are free test coins. The free host ma
 1. Press *Use the example*, then *Hide personal data*. The black bars are applied in your browser.
 2. Press *Encrypt and pay*. Until the payment arrives, the server holds only ciphertext. Open *See what was sent to the server* to check that yourself.
 3. **No testnet wallet?** Press *Pay from our wallet*. A real testnet transaction with the key in its memo goes out, and the server treats it like any other payment. This works only with our unchanged example, because here the key passes through our server first.
-   **With a wallet**, such as [Zingo PC](https://github.com/zingolabs/zingo-pc), choose *Wallet → Pay URI* and paste *Everything in one link*. Free coins: [fauzec.com](https://fauzec.com) or [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev).
+   **With a wallet**, such as [Zingo PC](https://github.com/zingolabs/zingo-pc), choose *Wallet → Pay URI* and paste *Everything in one link*. Free coins: [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev). On December 20 the other known faucet, fauzec.com, sent coins on an old branch of the test network, where they cannot be spent here.
 4. The review usually appears one to two minutes later, with what it cost us. Now and then the test network makes no block for a few minutes; the page says so, and nothing is lost. Copy *Your spare key* from under it, or take the memo from your wallet, then open the site in another browser and paste it under *Already paid?*: the memo is the key.
 
 In a hurry? https://sybyr.onrender.com/?example=en shows what the AI said about our example earlier, with nothing sent or paid.
@@ -181,7 +181,7 @@ scripts/wallet.sh init shop        # a copy that sees payments but cannot spend
 1. Start the wallet and leave it running: `scripts/wallet.sh run shop`
 2. Copy `.env.example` to `.env`. Put in your Overpay key, and as `ZECD_PASSWORD` the content of `~/sybyr/wallets/rpc-password`, which the first start of the wallet creates. Show it with `cat ~/sybyr/wallets/rpc-password` in the Linux or WSL terminal.
 3. Run `npm start` and open http://localhost:3000.
-4. Pay with any testnet wallet that supports memos. Free coins: [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev) or [fauzec.com](https://fauzec.com).
+4. Pay with any testnet wallet that supports memos. Free coins: [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev).
 
 You can also pay from the command line with a second wallet:
 

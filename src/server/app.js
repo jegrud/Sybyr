@@ -145,6 +145,7 @@ export function createApp({
 }) {
   const files = loadFiles(folders);
   const allowOrder = createLimiter(now);
+  const startedAt = new Date(now()).toISOString();
 
   async function info(request) {
     const { tenge, zatoshis, usdPerZec } = await price.quote();
@@ -156,6 +157,8 @@ export function createApp({
       temporary,
       simulated,
       version,
+      // The totals below count from here. It also shows whether the host let us sleep.
+      startedAt,
       // False when the host does not name its visitors, and they share one limit.
       visitorKnown: !visitorHeader || Boolean(request.headers[visitorHeader]),
       demoPayment: demoPayer?.available ?? false,
