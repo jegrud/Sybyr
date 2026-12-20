@@ -656,7 +656,7 @@ function hasPredatoryInterest(s) {
 // ---- 12. Out-of-court seizure / foreclosure of pledged property ----
 
 const COLLATERAL_OBJ =
-  /(?:залог|заложенн|ипотек|имуществ|квартир|жиль|дом[аеу]?(?![а-я])|автомобил|машин|транспорт|кепіл|мүлік|пәтер|тұрғын\s+үй|көлік|автокөлік|\bcollateral\b|\bpledg|\bmortgag|\bproperty\b|\bapartment\b|\bhouse\b|\bhome\b|\bvehicle\b|\bcar\b|\basset\b|\bsecurity\s+interest\b)/;
+  /(?:залог|заложенн|ипотек|имуществ|квартир|жиль|дом[аеу]?(?![а-я])|автомобил|машин|транспорт|кепіл|мүлік|пәтер|тұрғын\s+үй|көлі[кг]|автокөлі[кг]|\bcollateral\b|\bpledg|\bmortgag|\bproperty\b|\bapartment\b|\bhouse\b|\bhome\b|\bvehicle\b|\bcar\b|\basset\b|\bsecurity\s+interest\b)/;
 
 const SEIZURE_ACT =
   /(?:обращ[а-я]*\s+взыскан|взыскан|изъят|изыма|реализ|продать|продаж|(?:переход|станов)[а-я]*\s+(?:в\s+)?собственност|отчужд|өндіріп\s+ал|сату|сатыл|сатып\s+жібер|тартып\s+ал|меншіг?і?н?е\s+өтеді|иеліктен\s+шығар|\bseiz|\bforeclos|\brepossess|\bsell\b|\bliquidat|\btake\s+(?:possession|ownership|title)\b|becomes?\s+(?:the\s+)?property\s+of)/;
@@ -726,10 +726,10 @@ const WHOLE_DEBT_OBJ =
 const RECALL_ACT =
   /(?:потребова|требова|возврат|вернуть|погашен|погасить|қайтаруды\s+талап|өтеуді\s+талап|талап\s+ете|талап\s+қою|\bdemand\b|\brepay|\brecall\b|\bcall\s+in\b|due\s+and\s+payable|\baccelerat)/;
 
-const DELAY_TRIGGER = /(?:просрочк|задержк|кешіктір|\boverdue\b|late\s+payment|\bdelay\b|\bdefault\b)/;
+const DELAY_TRIGGER = /(?:просрочк|задержк|кешіктір|кешіксе|\boverdue\b|late\s+payment|\bis\s+late\b|\bpaid\s+late\b|\bdelay\b|\bdefault\b)/;
 
 const URGENT_OR_EARLY =
-  /(?:немедленн|досрочн|в\s+течение\s+(?:сут|одного|двух|трех|\d+\s*(?:сут|дн|час))|дереу|мерзімінен\s+бұрын|\bimmediately\b|\bforthwith\b|\bearly\b|due\s+and\s+payable)/;
+  /(?:немедленн|досрочн|в\s+течение\s+(?:сут|одного|двух|трех|\d+\s*(?:сут|дн|час))|дереу|мерзімінен\s+бұрын|\d+\s*(?:күн|сағат)\s+ішінде|\bimmediately\b|\bforthwith\b|\bearly\b|due\s+and\s+payable|\bwithin\s+(?:\d{1,2}|one|two|three|a)\s+(?:hours?|days?)\b)/;
 
 const ARBITRARY_RECALL =
   /(?:по\s+первому\s+требовани|в\s+любой\s+(?:день|момент)|в\s+любое\s+время|по\s+(?:своему|собственному)\s+усмотрению|без\s+объяснения\s+причин|когда\s+(?:пожела|захоч)|кез\s+келген\s+(?:уақытта|сәтте|күні)|бірінші\s+талаппен|өз\s+қалауынша|\bon\s+demand\b|\bupon\s+demand\b|at\s+any\s+(?:time|moment|day)|whenever\s+(?:it|he|she|the\s+lender)\s+(?:wishes|chooses|wants|decides)|for\s+any\s+reason|at\s+(?:its|the\s+lender'?s)\s+(?:sole\s+)?discretion)/;
@@ -842,6 +842,60 @@ function hasPayRemainingTerm(s) {
   return !/(?:только\s+за\s+(?:фактическ|время\s+проживания)|нақты\s+тұрған|only\s+for\s+(?:the\s+)?(?:time|days)\s+stayed|не\s+обязан|не\s+выплачива|не\s+взыскива|міндетті\s+емес|төлемейді|not\s+(?:required|obliged|obligated)\s+to\s+pay|no\s+(?:further\s+)?rent|до\s+заселения\s+нового|until\s+a\s+new\s+tenant|жаңа\s+жалға\s+алушы)/.test(s);
 }
 
+// ---- 22. The lender may take money from any account without asking ----
+
+const ANY_ACCOUNT =
+  /(?:(?:любых|любого|всех|любой|любые|всех\s+своих|любых\s+своих)\s+(?:своих\s+)?(?:банковск[а-я]*\s+)?(?:сч[её]т|карт)|кез\s+келген\s+(?:банк\s+)?(?:шот|карта)|барлық\s+(?:банк\s+)?(?:шот|карта)|\bany\s+(?:of\s+(?:the\s+)?\w+'?s?\s+)?(?:bank\s+)?(?:accounts?|cards?)\b|\ball\s+(?:\w+'?s?\s+)?(?:bank\s+)?accounts\b)/;
+const TAKE_MONEY = /(?:списыва|списан|списат|безакцепт|взыскива|изыма|шеш(?:у|іп|еді)|ұста(?:у|п)|есептен\s+шығар|\bdebit|\bwithdraw|\bcharge|\bdeduct|\bcollect)/;
+const NO_NEW_CONSENT =
+  /(?:без\s+(?:дополнительного\s+|отдельного\s+|его\s+|ее\s+|какого-либо\s+)?(?:согласи|акцепт|распоряжени|разрешени)|безакцепт|келісім(?:ін)?сіз|рұқсат(?:ын)?сыз|without\s+(?:any\s+)?(?:further\s+|additional\s+|prior\s+|separate\s+)?(?:consent|authori[sz]ation|approval|permission|notice))/;
+const DEBIT_FAIR_GUARD =
+  /(?:не\s+вправе|не\s+может|запреща|только\s+(?:с|по)\s+(?:письменно|отдельно)|тек\s+.{0,30}келісім|құқығы\s+жоқ|(?:may|shall|can|will)\s*not|only\s+with\s+(?:the\s+)?(?:\w+'?s?\s+)?(?:written\s+)?consent)/;
+
+function hasBlanketDebit(s) {
+  if (DEBIT_FAIR_GUARD.test(s)) return false;
+  return ANY_ACCOUNT.test(s) && TAKE_MONEY.test(s) && NO_NEW_CONSENT.test(s);
+}
+
+// ---- 23. Rights to the work pass before it is paid for ----
+
+const WORK_RIGHTS =
+  /(?:прав[аоу]?\s+(?:на\s+(?:результат|работ|дизайн|материал|ролик|произведени)|собственности)|исключительн[а-я]*\s+прав|авторск[а-я]*\s+прав|құқық(?:тар)?[ығ]?|\brights?\b|\bownership\b|\bcopyright\b|\bintellectual\s+property\b|\btitle\s+to\s+the\s+work\b)/;
+const RIGHTS_MOVE = /(?:переход|переда|отчужда|өтеді|беріледі|\bpass(?:es)?\b|\btransfer|\bvest)/;
+const BEFORE_PAY =
+  /(?:до\s+(?:полной\s+|любой\s+|какой-либо\s+)?(?:оплаты|выплаты|получения\s+(?:оплаты|денег))|независимо\s+от\s+(?:оплаты|того,?\s+оплачен)|(?:ақы|төлем)\s+төленгенге\s+дейін|төлемге\s+дейін|төленгеніне\s+қарамастан|before\s+(?:any\s+|full\s+|the\s+)?payment|before\s+(?:the\s+)?(?:fee|invoice)\s+is\s+paid|regardless\s+of\s+(?:whether\s+)?(?:payment|it\s+is\s+paid)|regardless\s+of\s+whether\s+.{0,30}\bpaid\b|whether\s+or\s+not\s+.{0,30}paid)/;
+
+function hasRightsBeforePayment(s) {
+  return WORK_RIGHTS.test(s) && RIGHTS_MOVE.test(s) && BEFORE_PAY.test(s);
+}
+
+// ---- 24. Warranty lost over a late payment ----
+
+const WARRANTY =
+  /(?:гаранти(?:йн|я|и|ю)|кепілдік\s+(?:жөндеу|қызмет|міндеттеме|мерзім)|\bwarrant(?:y|ies)\b|\bguarantee\b)/;
+const WARRANTY_GONE =
+  /(?:утрачива|утрат|теря|прекраща|аннулир|не\s+действ|не\s+распростран|только\s+при\s+отсутствии|лиша|жойыл|күшін\s+жоя|тоқтатыла|\bvoid\b|\blost\b|\bforfeit|\bceases?\b|\bcancell?ed\b|\bonly\s+if\b|\bexpires?\b)/;
+const PAYMENT_TROUBLE =
+  /(?:задолженност|просрочк|неуплат|долг|берешек|кешік|төлемеу|\blate\s+payment|\boverdue\b|\bunpaid\b|\barrears\b|\bmissed\s+(?:a\s+)?payment|\bany\s+delay\s+in\s+payment)/;
+const WARRANTY_FAIR_GUARD =
+  /(?:не\s+утрачива|сохраня|независимо\s+от\s+(?:оплаты|задолженност)|сақталады|regardless\s+of|(?:is|remains)\s+(?:valid|in\s+force)\s+even)/;
+
+function hasWarrantyLostOnDebt(s) {
+  if (WARRANTY_FAIR_GUARD.test(s)) return false;
+  return WARRANTY.test(s) && WARRANTY_GONE.test(s) && PAYMENT_TROUBLE.test(s);
+}
+
+// ---- 25. A student may not study anywhere else ----
+
+const STUDY_ELSEWHERE =
+  /(?:(?:учиться|обучаться|проходить\s+обучение|посещать\s+(?:курсы|занятия))\s+.{0,40}(?:други[хм]|ины[хм]|конкурент|сторонн)|(?:други[хм]|ины[хм]|конкурирующи[хм])\s+(?:школ|курс|учебн|образовательн|центр)[а-я]*|бәсекелес\s+(?:оқу|білім)|басқа\s+(?:оқу|білім\s+беру)\s+(?:орталы|мекеме|курс)|\b(?:study|enrol+|take\s+courses)\b.{0,40}\b(?:other|another|competing|rival)\b|\b(?:other|competing|rival)\s+(?:schools?|course\s+providers?|training\s+centers?|centres?|academies)\b)/;
+const STUDY_WORD = /(?:уч(?:иться|ебн)|обуч|курс|оқу|оқуға|білім|\bstud|\bcourse|\benrol|\bschool|\btraining)/;
+const STUDY_BAN = /(?:не\s+вправе|запреща|не\s+может|обязу[а-я]*\s+не|құқығы\s+жоқ|тыйым|болмайды|оқымай|\bshall\s+not\b|\bmay\s+not\b|\bmust\s+not\b|\bis\s+prohibited\b|\bagrees?\s+not\s+to\b)/;
+
+function hasStudyBan(s) {
+  return STUDY_WORD.test(s) && STUDY_ELSEWHERE.test(s) && STUDY_BAN.test(s);
+}
+
 // ---- Rule list (same exported IDs as public/i18n.js quickReasons) ----
 
 const RULES = [
@@ -934,6 +988,10 @@ const RULES = [
       /(?:сейшел|кипр|панам|кайман|делавэр|виргинск|seychelles|cyprus|panama|cayman|delaware|virgin\s+islands)/.test(s),
   },
   { id: 'withhold_documents', test: hasWithholdDocuments },
+  { id: 'blanket_debit', test: hasBlanketDebit },
+  { id: 'rights_before_payment', test: hasRightsBeforePayment },
+  { id: 'warranty_lost', test: hasWarrantyLostOnDebt },
+  { id: 'study_ban', test: hasStudyBan },
 ];
 
 // Scans contract text locally and returns exact-quote findings: [{ id, quote }].

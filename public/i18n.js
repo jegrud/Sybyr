@@ -427,6 +427,10 @@ export const TEXTS = {
       unlimited_revisions: 'Неограниченные бесплатные правки без рамок объёма.',
       distant_court: 'Споры вынесены в иностранный или труднодоступный суд.',
       withhold_documents: 'Удержание паспорта, удостоверения личности или личных документов.',
+      blanket_debit: 'Вторая сторона может списывать деньги с любых ваших счетов и карт без вашего согласия.',
+      rights_before_payment: 'Права на вашу работу переходят к заказчику ещё до оплаты.',
+      warranty_lost: 'Гарантия пропадает из-за просрочки или долга по оплате.',
+      study_ban: 'Вам запрещают учиться в других местах.',
     },
   },
   kk: {
@@ -855,6 +859,10 @@ export const TEXTS = {
       unlimited_revisions: 'Шектеусіз тегін түзету жасау талап етіледі.',
       distant_court: 'Даулар шетелдегі не баруы қиын сотта қаралады деп жазылған.',
       withhold_documents: 'Жеке куәлікті, төлқұжатты не басқа жеке құжаттарды алып қою жазылған.',
+      blanket_debit: 'Екінші тарап кез келген шотыңыз бен картаңыздан келісіміңізсіз ақша шеше алады.',
+      rights_before_payment: 'Жұмысыңызға құқық ақы төленбей тұрып тапсырыс берушіге өтеді.',
+      warranty_lost: 'Төлем кешіксе не қарыз болса, кепілдік жойылады.',
+      study_ban: 'Басқа жерде оқуға тыйым салынады.',
     },
   },
   en: {
@@ -1283,6 +1291,10 @@ export const TEXTS = {
       unlimited_revisions: 'Unlimited free revisions with no scope boundary.',
       distant_court: 'Disputes are locked to an offshore or distant court.',
       withhold_documents: 'Withholding passport, ID card or personal documents.',
+      blanket_debit: 'The other side may take money from any of your accounts or cards without asking you.',
+      rights_before_payment: 'The rights to your work pass to the client before you are paid.',
+      warranty_lost: 'The warranty is lost over a late payment or a debt.',
+      study_ban: 'You are forbidden to study anywhere else.',
     },
   },
 };
