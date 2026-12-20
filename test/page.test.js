@@ -2569,6 +2569,33 @@ test('one button attacks a trial order on the server, and a closed server is not
   assert.equal(orders.size, 0);
   assert.ok(!SAMPLE_RU.split(' ').some((word) => word.length > 8 && asked.join().includes(word)));
 
+  // Every verdict can be unfolded: the request and the answer, word for word.
+  const fold = (row) => row.children.find((child) => child.tagName === 'DETAILS');
+  const deletion = rows.find((row) => row.textContent.includes(TEXTS.ru.cheat_deleteByStranger));
+  assert.ok(fold(deletion).textContent.includes('DELETE /api/orders/'));
+  assert.ok(fold(deletion).textContent.includes('"error":"wrong_password"'));
+  assert.ok(fold(deletion).textContent.includes(TEXTS.ru.cheatProofAnswer));
+
+  // The visitor attacks by hand. Nothing exists before they ask for it.
+  assert.equal(page.$('cheat-own').hidden, true);
+  await page.$('cheat-own-start').click();
+  await page.waitUntil(() => !page.$('cheat-own').hidden, 'an order of the visitor');
+  assert.equal(orders.size, 1);
+  assert.ok(page.$('cheat-own-lead').textContent.includes([...orders.keys()][0]));
+  const lastTry = () => page.$('cheat-own-log').children[0].textContent;
+  await page.$('cheat-own-read').click();
+  await page.waitUntil(() => !page.$('cheat-own-log').hidden, 'the first answer');
+  assert.ok(lastTry().includes(TEXTS.ru.cheatOwnNoAnswer) && lastTry().includes('"answer":null'));
+  page.$('cheat-guess').value = 'qwerty';
+  await page.$('cheat-own-delete').click();
+  await page.waitUntil(() => lastTry().includes('qwerty'), 'the guess is shown as it was sent');
+  assert.ok(lastTry().includes(TEXTS.ru.cheatOwnWrong) && lastTry().includes('HTTP 403'));
+  assert.equal(orders.size, 1, 'a wrong password deletes nothing');
+  await page.$('cheat-own-real').click();
+  await page.waitUntil(() => lastTry().includes(TEXTS.ru.cheatOwnDeleted), 'the right password works');
+  assert.equal(orders.size, 0);
+  assert.equal(page.$('cheat-own-delete').disabled, true, 'there is nothing left to attack');
+
   await page.languageButton('en').click();
   assert.equal(page.$('cheat-summary').textContent, TEXTS.en.cheatSummary.replace('{n}', '8'));
   open = false;

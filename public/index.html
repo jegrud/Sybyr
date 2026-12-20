@@ -324,9 +324,26 @@
       <section class="cheat" id="cheat">
         <h2 data-i18n="cheatTitle"></h2>
         <p data-i18n="cheatLead"></p>
-        <button type="button" id="cheat-start"></button>
+        <div class="cheat-buttons">
+          <button type="button" id="cheat-start"></button>
+          <button type="button" id="cheat-own-start"></button>
+        </div>
         <ol id="cheat-list" class="cheat-list" aria-live="polite" hidden></ol>
         <p id="cheat-summary" class="cheat-summary" role="status" hidden></p>
+        <div id="cheat-own" class="cheat-own" hidden>
+          <h3 data-i18n="cheatOwnTitle"></h3>
+          <p id="cheat-own-lead"></p>
+          <div class="cheat-own-row">
+            <input type="text" id="cheat-guess" spellcheck="false" autocomplete="off" maxlength="60">
+            <button type="button" id="cheat-own-delete" data-i18n="cheatOwnDelete"></button>
+          </div>
+          <div class="cheat-own-row">
+            <button type="button" id="cheat-own-read" data-i18n="cheatOwnRead"></button>
+            <button type="button" id="cheat-own-real" data-i18n="cheatOwnReal"></button>
+          </div>
+          <ol id="cheat-own-log" class="cheat-own-log" aria-live="polite" hidden></ol>
+          <p class="cheat-own-hint" data-i18n="cheatOwnHint"></p>
+        </div>
       </section>
 
       <section class="compare" id="compare">

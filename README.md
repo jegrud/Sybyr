@@ -12,7 +12,7 @@
 
 | | |
 | --- | --- |
-| **Attack it yourself** | On the site, under *Try to cheat us*, one button makes your own browser place a real order on the live server and try to break it in nine ways: open it with another key, read it without paying, delete it as a stranger, open a recording of the upload with the memo alone and so on. Nothing to install or pay |
+| **Attack it yourself** | On the site, under *Try to cheat us*, one button makes your own browser place a real order on the live server and try to break it in nine ways: open it with another key, read it without paying, delete it as a stranger, open a recording of the upload with the memo alone and so on. Every verdict unfolds into the request and the answer. *Attack it yourself* gives you a live order of your own: guess its password by hand. Nothing to install or pay |
 | **Real shielded payments** | More than 25 orders paid on testnet, from an ordinary wallet ([`d016f66521ca280d…`](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6)) and from ours. The memo of each carried the key. `npm run verify:chain` asks a public server that is not ours about every payment named here and finds no transparent input or output: the chain shows no address and no amount. Four checks you can do yourself: [docs/zcash.md](docs/zcash.md#check-it-yourself) |
 | **Attackers are named** | [The threat model](docs/threat-model.md): who could hurt a customer, what stops them, the test that proves it and what is left open |
 | **Failures are handled** | [Twenty things that can break](docs/failures.md), from a payment in parts to a wiped disk: what happens, and the test that proves it. Where the protection is incomplete, it says so |

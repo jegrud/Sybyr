@@ -11,7 +11,7 @@ import { createApp } from '../src/server/app.js';
 import { DemoPayer } from '../src/server/demo-payer.js';
 import { OrderStore } from '../src/server/orders.js';
 import { TEXTS } from '../public/i18n.js';
-import { tryToCheat } from '../src/shared/cheat.js';
+import { placeTrial, tryToCheat } from '../src/shared/cheat.js';
 
 const CONTRACT = readFileSync(new URL('../samples/rental-en.txt', import.meta.url), 'utf8').trim();
 const ATTACKS = [
@@ -105,4 +105,41 @@ test('every attack has a name in all three languages', () => {
     const named = Object.keys(TEXTS[language]).filter((key) => key.startsWith('cheat_')).map((key) => key.slice(6));
     assert.deepEqual(named.sort(), [...ATTACKS].sort(), language);
   }
+});
+
+test('every verdict comes with the request and the answer, word for word', async (t) => {
+  const { request } = await serve(t);
+  const wire = [];
+  const results = await attack(async (method, path, options) => {
+    const reply = await request(method, path, options);
+    wire.push({ method, path, status: reply.status, body: reply.body });
+    return reply;
+  });
+  const proofOf = (id) => results.find((result) => result.id === id).proof;
+  const text = (id) => proofOf(id).map((line) => line.text).join('\n');
+  for (const { id, proof } of results) assert.ok(proof.length >= 2, `${id} shows what was done and what came back`);
+  assert.match(text('deleteByStranger'), /^DELETE \/api\/orders\/[\w-]{22}\n\{"password":/);
+  assert.match(text('deleteByStranger'), /HTTP 403\n\{"error":"wrong_password"\}/);
+  assert.match(text('sameOrderTwice'), /HTTP 409\n\{"error":"replayed"\}/);
+  assert.match(text('payForMine'), /"error":"not_the_example"/);
+  assert.match(text('freeAnswer'), /"answer":null/);
+  assert.match(text('erased'), /HTTP 200[\s\S]*HTTP 404/);
+  for (const id of ['otherKey', 'forgedContract', 'memoOpensRecording']) {
+    assert.match(text(id), /→ OperationError/, id);
+    assert.match(proofOf(id).find((line) => line.kind === 'control').text, /rightKey\) → "/, 'the right key opens it, or the attack would prove nothing');
+  }
+  // What is shown is what the server said, not a text of ours.
+  assert.ok(wire.some(({ method, status, body }) => method === 'DELETE' && status === 403 && text('deleteByStranger').includes(JSON.stringify(body))));
+});
+
+test('a trial order for the visitor can be deleted only with its own password', async (t) => {
+  const { request, store } = await serve(t);
+  const trial = await placeTrial({ request, contract: CONTRACT, language: 'en' });
+  assert.equal(store.size, 1);
+  for (const password of ['', '1234', 'password', trial.id, undefined]) {
+    assert.equal((await request('DELETE', trial.path, { body: { password } })).status, 403, String(password));
+  }
+  assert.equal((await request('GET', trial.path)).body.answer, null);
+  assert.equal((await request('DELETE', trial.path, { body: { password: trial.password } })).status, 200);
+  assert.equal(store.size, 0);
 });

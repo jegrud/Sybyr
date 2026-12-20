@@ -1017,6 +1017,26 @@ textarea.sheet:hover { border-color: var(--ink-soft); }
 .cheat > p { max-width: 34rem; margin: 0 auto 2rem; color: var(--night-muted); font-size: 1.125rem; line-height: 1.45; text-wrap: balance; }
 .cheat #cheat-start { min-height: 3.125rem; padding: .6rem 1.75rem; background: #fff; color: var(--ink); font-size: 1.0625rem; }
 .cheat #cheat-start:hover { background: #e4e4e8; }
+.cheat-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.cheat button { background: var(--night-raise); color: var(--night-ink); }
+.cheat button:hover { background: var(--night-line); color: #fff; }
+.cheat #cheat-own-start { min-height: 3.125rem; padding: .6rem 1.75rem; font-size: 1.0625rem; }
+/* The proof behind a verdict: the request and the answer, word for word. */
+.cheat-proof { grid-column: 1 / -1; margin: .1rem 0 0; }
+.cheat-proof > summary { min-height: 2.25rem; color: var(--night-muted); font-size: .8125rem; font-weight: 500; }
+.cheat-proof > summary:hover { color: #fff; }
+.cheat-kind { display: block; margin: .6rem 0 .2rem; color: var(--night-muted); font-size: .75rem; }
+.cheat code { display: block; padding: .6rem .8rem; border-radius: .5rem; background: var(--night-raise); color: var(--accent-on-dark); font-size: .78125rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cheat-own { max-width: 44rem; margin: 2.5rem auto 0; padding-top: 2rem; border-top: 1px solid var(--night-line); text-align: left; }
+.cheat-own h3 { color: #fff; }
+.cheat-own p { margin: .6rem 0 1rem; color: var(--night-muted); font-size: 1rem; line-height: 1.5; overflow-wrap: anywhere; }
+.cheat-own-row { display: flex; flex-wrap: wrap; gap: .625rem; margin: 0 0 .625rem; }
+.cheat-own-row input { flex: 1 1 14rem; border-color: var(--night-muted); background: #000; color: #fff; }
+.cheat-own-row input::placeholder { color: var(--night-muted); }
+.cheat-own-row button { flex: 1 1 auto; }
+.cheat-own-log { margin: 1.25rem 0 0; padding: 0; list-style: none; }
+.cheat-own-log li { padding: 1rem 0; border-top: 1px solid var(--night-line); }
+.cheat-own-log strong { color: #fff; font-weight: 600; }
 .cheat :focus-visible { outline-color: #fff; }
 .cheat-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 2rem; margin: 2.5rem 0 0; padding: 0; list-style: none; text-align: left; counter-reset: attack; }
 .cheat-list li {
