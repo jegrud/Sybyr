@@ -15,7 +15,7 @@ The assistants do not talk to each other directly. What the other side needs to 
 ## Working in parallel
 
 - One task, one branch, one pull request.
-- Never push to `main`. The coordinator reviews pull requests and merges them.
+- Never push to `main`. The coordinator reviews pull requests and merges them. On the evening of December 20 Ilias does this for the coordinator.
 - Change only the files listed in your task. If you need another file, say so in the pull request instead of editing it.
 - Start from a fresh `main`, and merge `main` into your branch before you open the pull request.
 - Push at least once an hour, so no work exists on one computer only.
