@@ -1455,14 +1455,17 @@ test('first-screen four-views panel computes real redact() and AES-GCM seal() lo
   await page.$('view-tab-server').dispatch('keydown', { key: 'ArrowRight' });
   assert.equal(page.$('view-stage').dataset.view, 'chain');
   assert.equal(page.$('route-chain').dataset.active, 'true');
-  assert.ok(page.$('view-body').textContent.includes('Orchard (shielded)'));
+  assert.ok(page.$('view-body').textContent.includes('Ironwood (shielded)'));
   assert.ok(page.$('view-body').textContent.includes('████████'));
 
   await page.$('view-tab-chain').dispatch('keydown', { key: 'ArrowRight' });
   assert.equal(page.$('view-stage').dataset.view, 'ai');
   assert.equal(page.$('route-ai').dataset.active, 'true');
   assert.ok(!page.$('view-body').textContent.includes('Сериков'), 'AI view must redact personal names');
-  assert.ok(page.$('view-body').textContent.includes('ИМЯ'));
+  // Real bars, not the bare placeholders of the text that is sent.
+  const bars = page.$('view-body').children.filter((node) => node?.className?.includes('bar-demo'));
+  assert.deepEqual(bars.map((node) => node.textContent), ['ИМЯ', 'ИИН', 'ТЕЛЕФОН']);
+  assert.ok(!page.$('view-body').textContent.includes('[ИМЯ_1]'));
   assert.ok(page.$('view-body').textContent.includes('Депозит'));
 
   // Language switch translates labels while preserving the visitor's custom edit.

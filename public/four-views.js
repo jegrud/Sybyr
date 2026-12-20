@@ -79,10 +79,10 @@ function renderOriginalText(container, text, entries) {
 
 // Renders black censorship bars matching Step 2 in the "AI after payment" view.
 function renderRedactedText(container, redactedText, entries, kindLabel) {
-  const byTag = new Map(entries.map((entry) => [entry.tag, entry]));
+  const byToken = new Map(entries.map((entry) => [entry.token, entry]));
   container.replaceChildren();
   for (const part of redactedText.split(/(\[[\p{Lu}_0-9]+\])/u)) {
-    const entry = byTag.get(part);
+    const entry = byToken.get(part);
     if (!entry) {
       if (part) container.append(part);
       continue;
@@ -200,7 +200,7 @@ export function createFourViews({ $, t, kindLabel }) {
       cipherBar.hidden = true;
       sealGrid.hidden = true;
       const rows = [
-        [t('viewChainPool'), 'Orchard (shielded)'],
+        [t('viewChainPool'), 'Ironwood (shielded)'],
         [t('viewChainFrom'), t('viewChainHidden')],
         [t('viewChainTo'), t('viewChainHidden')],
         [t('viewChainAmount'), t('viewChainHidden')],
