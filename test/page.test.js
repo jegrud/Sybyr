@@ -8,7 +8,7 @@ import { register, registerHooks } from 'node:module';
 import { test } from 'node:test';
 
 import { TEXTS } from '../public/i18n.js';
-import { buildMemo, createOrderKey, deriveOrderId, seal, toBase64Url } from '../src/shared/envelope.js';
+import { buildMemo, createOrderKey, deriveOrderId, fingerprint, seal, toBase64Url } from '../src/shared/envelope.js';
 import { redact } from '../src/shared/redact.js';
 import { decodeShareFragment, encodeShareFragment } from '../src/shared/share.js';
 import { buildPaymentUri } from '../src/shared/zip321.js';
@@ -2479,4 +2479,50 @@ test('economics hides on steps 2-4 while honesty warnings and wallet key caveats
   assert.match(TEXTS.en.keepTab, /keep this tab open/i);
   assert.match(TEXTS.en.disclaimer, /ai can be wrong/i);
   assert.match(TEXTS.en.seesWallet, /stay in its database/i);
+});
+
+test('one button attacks a trial order on the server, and a closed server is not called safe', async (t) => {
+  const orders = new Map();
+  const asked = [];
+  let open = true;
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      const { method = 'GET' } = options;
+      const body = options.body ? JSON.parse(options.body) : null;
+      if (url === '/api/info') return json(200, { ...INFO, demoPayment: false });
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      asked.push(`${method} ${url}`);
+      if (url === '/api/orders') {
+        if (!open) return json(503, { error: 'busy' });
+        if (orders.has(body.id)) return json(409, { error: 'order_exists' });
+        orders.set(body.id, body);
+        return json(201, { address: 'a', zatoshis: '1', network: 'test' });
+      }
+      const order = orders.get(url.split('/').at(-1));
+      if (!order) return json(404, { error: 'not_found' });
+      if (method === 'GET') return json(200, { state: 'waiting', answer: null });
+      if ((await fingerprint(body.password)) !== order.eraseHash) return json(403, { error: 'wrong_password' });
+      orders.delete(order.id);
+      return json(200, { state: 'deleted' });
+    },
+  });
+  await page.waitUntil(() => !page.$('price-pitch').hidden, 'info loaded');
+  assert.deepEqual(asked, [], 'nothing is sent before the visitor asks for it');
+  assert.equal(page.$('cheat-list').hidden, true);
+
+  await page.$('cheat-start').click();
+  await page.waitUntil(() => !page.$('cheat-summary').hidden, 'the attack ended');
+  const rows = page.$('cheat-list').children;
+  assert.equal(rows.length, 8, 'the demo wallet is not attacked where there is none');
+  assert.ok(rows.every((row) => row.dataset.held === 'true'));
+  assert.equal(page.$('cheat-summary').textContent, TEXTS.ru.cheatSummary.replace('{n}', '7'));
+  assert.equal(orders.size, 0);
+  assert.ok(!SAMPLE_RU.split(' ').some((word) => word.length > 8 && asked.join().includes(word)));
+
+  await page.languageButton('en').click();
+  assert.equal(page.$('cheat-summary').textContent, TEXTS.en.cheatSummary.replace('{n}', '7'));
+  open = false;
+  await page.$('cheat-start').click();
+  await page.waitUntil(() => page.$('cheat-summary').dataset.tone === 'problem', 'the refusal is shown');
+  assert.equal(page.$('cheat-summary').textContent, TEXTS.en.cheatUnavailable);
 });

@@ -843,6 +843,24 @@ summary { width: fit-content; color: var(--accent); font-weight: 620; cursor: po
 .who { margin-top: 2.5rem; padding-top: .25rem; border-top: 1px solid var(--line); }
 .who-wallet { margin: 1rem 0 0; padding: .625rem .875rem; border-left: 3px solid var(--accent); background: var(--accent-tint); border-radius: .35rem; color: var(--ink); font-size: .9375rem; }
 
+.cheat { margin-top: 1.75rem; padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
+.cheat h2 { margin-top: 0; }
+.cheat-list { display: grid; gap: .4rem; margin: .9rem 0 0; padding: 0; list-style: none; }
+.cheat-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .05rem .75rem;
+  padding: .45rem .7rem;
+  border-left: 4px solid var(--accent);
+  background: var(--accent-tint);
+}
+.cheat-list li[data-held="false"] { border-left-color: var(--danger); background: var(--high); }
+.cheat-list strong { font-weight: 600; overflow-wrap: anywhere; }
+.cheat-verdict { color: var(--accent-strong); font-weight: 700; }
+.cheat-list li[data-held="false"] .cheat-verdict { color: var(--danger); }
+.cheat-list small { grid-column: 1 / -1; color: var(--muted); }
+.cheat-summary { margin: .9rem 0 0; font-weight: 650; }
+.cheat-summary[data-tone="problem"] { color: var(--danger); }
 .version-diff { margin-top: .75rem; padding: .65rem .9rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
 .version-diff > summary { cursor: pointer; font-weight: 600; color: var(--ink); }
 .diff-panel { margin-top: 1.5rem; padding: 1rem 1.125rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
@@ -1018,7 +1036,7 @@ footer { padding-top: 1.25rem; padding-bottom: 2.5rem; color: var(--muted); font
 @media print {
   body { background: #fff; color: #000; }
   .top, main { max-width: none; padding: 0; }
-  .skip-link, .top .languages, .chain-tip, .testnet, #temporary, #no-script, #intro, .stepper, .compare, .economics, .who, .share, .version-diff, .diff-panel, .letter, .backup, .receipt, #proof, #cost, #alert, #ai-down, footer, .actions { display: none; }
+  .skip-link, .top .languages, .chain-tip, .testnet, #temporary, #no-script, #intro, .stepper, .compare, .cheat, .economics, .who, .share, .version-diff, .diff-panel, .letter, .backup, .receipt, #proof, #cost, #alert, #ai-down, footer, .actions { display: none; }
   h2, h3 { break-after: avoid; }
   .sheet, #preview.sheet { max-height: none; overflow: visible; box-shadow: none; border-color: #999; }
   .tally-filter { border-color: #777; print-color-adjust: exact; -webkit-print-color-adjust: exact; }

@@ -2,6 +2,7 @@
 // making the key, encrypting the contract and decrypting the answer.
 
 import qrcode from './vendor/qrcode.mjs';
+import { mountCheat } from './cheat.js';
 import { mountVersionDiff } from './diff.js';
 import { readDocx } from './docx.js';
 import { renderEvidence } from './evidence.js';
@@ -82,6 +83,7 @@ let fourViews = null;
 let storageBlocked = false;
 let orderSourceText = ''; // Kept only in this tab's memory for offline version diff; never stored or sent.
 let writeDiff = null;
+let cheat = null;
 let resultDiff = null;
 let currentStep = 'write';
 
@@ -257,6 +259,7 @@ function showStep(step, { focus = true } = {}) {
   });
   $('intro').hidden = step !== 'write';
   $('compare').hidden = step !== 'write';
+  $('cheat').hidden = step !== 'write';
   $('economics').hidden = !info || step !== 'write';
   updateAiDown();
   fourViews?.setVisible(step === 'write');
@@ -287,6 +290,7 @@ function setLanguage(next) {
   fourViews?.refreshLanguage();
   writeDiff?.refresh();
   resultDiff?.refresh();
+  cheat?.refresh();
   updateLiveRedact();
   updateRecoverPreview();
   updateRefundHint();
@@ -1475,6 +1479,18 @@ resultDiff = mountVersionDiff($('result-diff'), {
   t,
   reasons: () => TEXTS[language].quickReasons,
   element,
+});
+cheat = mountCheat({
+  $,
+  t,
+  element,
+  getLanguage: () => language,
+  getInfo: () => info,
+  loadContract: async () => {
+    const response = await fetch(`/samples/${EXAMPLES[language]}.txt`);
+    if (!response.ok) throw new Error('No example');
+    return redact((await response.text()).trim()).text;
+  },
 });
 $('jump-to-form').addEventListener('click', () => {
   $('source').scrollIntoView({ block: 'center' });

@@ -1,0 +1,106 @@
+// "Try to cheat us" must tell the truth in both directions: every attack fails on our
+// real server, and a server that gives in is caught.
+
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { createApp } from '../src/server/app.js';
+import { DemoPayer } from '../src/server/demo-payer.js';
+import { OrderStore } from '../src/server/orders.js';
+import { TEXTS } from '../public/i18n.js';
+import { tryToCheat } from '../src/shared/cheat.js';
+
+const CONTRACT = readFileSync(new URL('../samples/rental-en.txt', import.meta.url), 'utf8').trim();
+const ATTACKS = [
+  'keyInRequest', 'otherKey', 'forgedContract', 'freeAnswer', 'whichPayment',
+  'deleteByStranger', 'sameOrderTwice', 'payForMine', 'erased',
+];
+
+// A real HTTP server with real files. Only the wallet is missing.
+async function serve(t) {
+  const directory = mkdtempSync(join(tmpdir(), 'sybyr-cheat-'));
+  const store = new OrderStore(directory);
+  const paid = [];
+  let addresses = 0;
+  const app = createApp({
+    store,
+    wallet: { newAddress: async () => `address-${(addresses += 1)}` },
+    network: 'test',
+    price: { quote: async () => ({ tenge: 500, zatoshis: 157_000n, usdPerZec: 686 }) },
+    folders: {},
+    demoPayer: new DemoPayer({ perDay: 10, pay: async (payment) => paid.push(payment), examples: [CONTRACT] }),
+  });
+  await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    app.closeAllConnections();
+    app.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const request = async (method, path, { body } = {}) => {
+    const response = await fetch(`http://127.0.0.1:${app.address().port}/api${path}`, { method, body: body && JSON.stringify(body) });
+    return { status: response.status, body: await response.json() };
+  };
+  return { request, store, paid };
+}
+
+const attack = (request, fields) => tryToCheat({ request, contract: CONTRACT, language: 'en', demoPayment: true, ...fields });
+const broken = (results) => results.filter(({ held }) => !held).map(({ id }) => id);
+
+test('every attack fails on the real server, and nothing is left behind or paid', async (t) => {
+  const { request, store, paid } = await serve(t);
+  const seen = [];
+  const results = await attack(request, { onResult: ({ id }) => seen.push(id) });
+  assert.deepEqual(results.map(({ id }) => id), ATTACKS);
+  assert.deepEqual(seen, ATTACKS, 'each result is shown as soon as it is known');
+  assert.deepEqual(broken(results), []);
+  assert.equal(store.size, 0);
+  assert.equal(paid.length, 0);
+  for (let i = 0; i < 8; i += 1) assert.deepEqual(broken(await attack(request)), [], `attack ${i + 2} of one visitor`);
+});
+
+test('a server that gives in is caught', async (t) => {
+  const { request } = await serve(t);
+  const dishonest = {
+    freeAnswer: (method, path, reply) => (method === 'GET' && reply.status === 200 ? { ...reply, body: { ...reply.body, answer: 'x' } } : reply),
+    whichPayment: (method, path, reply) => (method === 'GET' && reply.status === 200 ? { ...reply, body: { ...reply.body, txids: ['t'] } } : reply),
+    sameOrderTwice: (method, path, reply) => (reply.status === 409 ? { status: 201, body: {} } : reply),
+    payForMine: (method, path, reply) => (path === '/demo-payment' ? { status: 202, body: { demo: 'sending' } } : reply),
+    erased: (method, path, reply) => (reply.status === 404 ? { status: 200, body: { state: 'waiting' } } : reply),
+  };
+  for (const [id, change] of Object.entries(dishonest)) {
+    const results = await attack(async (method, path, options) => change(method, path, await request(method, path, options)));
+    assert.deepEqual(broken(results), [id]);
+  }
+  const careless = await attack(async (method, path, options) => {
+    const reply = await request(method, path, options);
+    return method === 'DELETE' && reply.status === 403 ? { status: 200, body: { state: 'deleted' } } : reply;
+  });
+  assert.deepEqual(broken(careless), ['deleteByStranger']);
+});
+
+test('the trial order is erased even when the connection breaks in the middle', async (t) => {
+  const { request } = await serve(t);
+  let id = null;
+  await assert.rejects(attack(async (method, path, options) => {
+    if (method === 'POST' && path === '/orders') {
+      if (id) throw new Error('connection lost');
+      id = options.body.id;
+    }
+    return request(method, path, options);
+  }), /connection lost/);
+  assert.equal((await request('GET', `/orders/${id}`)).status, 404);
+});
+
+test('a server that takes no orders is reported, not called safe', async () => {
+  await assert.rejects(attack(async () => ({ status: 429, body: { error: 'too_many_orders' } })), { code: 'too_many_orders' });
+});
+
+test('every attack has a name in all three languages', () => {
+  for (const language of ['ru', 'kk', 'en']) {
+    const named = Object.keys(TEXTS[language]).filter((key) => key.startsWith('cheat_')).map((key) => key.slice(6));
+    assert.deepEqual(named.sort(), [...ATTACKS].sort(), language);
+  }
+});

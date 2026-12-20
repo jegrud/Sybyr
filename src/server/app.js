@@ -111,7 +111,7 @@ function sameText(given, expected) {
 function createLimiter(now, perHour) {
   let windowStart = now();
   let counts = new Map();
-  return (visitor) => {
+  const allow = (visitor) => {
     if (now() - windowStart > HOUR_MS) {
       windowStart = now();
       counts = new Map();
@@ -120,6 +120,8 @@ function createLimiter(now, perHour) {
     counts.set(visitor, count);
     return count <= perHour;
   };
+  allow.undo = (visitor) => counts.set(visitor, Math.max(0, (counts.get(visitor) ?? 0) - 1));
+  return allow;
 }
 
 // `ticketSecret`: on a host that may wipe its disk, the customer's browser keeps
@@ -326,10 +328,13 @@ export function createApp({
     if (!order) throw new HttpError(404, 'not_found');
     // Where the host does not name its visitors they would all share one limit.
     const known = !visitorHeader || Boolean(request.headers[visitorHeader]);
-    if (known && !allowDemo(visitor(request))) throw new HttpError(429, 'too_many_payments');
+    const allowed = !known || allowDemo(visitor(request));
+    if (!allowed) throw new HttpError(429, 'too_many_payments');
     try {
       await demoPayer.start({ ...order, document: store.document(id) }, memo);
     } catch (error) {
+      // What was refused cost nothing, and must not use up the visitor's share.
+      if (known && error instanceof DemoPayError) allowDemo.undo(visitor(request));
       throw error instanceof DemoPayError ? new HttpError(422, error.code) : error;
     }
     store.update(id, { demo: true });

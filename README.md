@@ -14,6 +14,17 @@
 - **Demo video:** _link will be added before submission_
 - **License:** [MIT](LICENSE)
 
+## Proof that it works
+
+| | |
+| --- | --- |
+| **Attack it yourself** | On the site, under *Try to cheat us*, one button makes your own browser place a real order on the live server and try to break it in eight ways: open it with another key, read it without paying, delete it as a stranger and so on. Nothing to install or pay |
+| **Real shielded payments** | More than 25 orders paid on testnet, from an ordinary wallet ([`d016f66521ca280d…`](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6)) and from ours. The memo of each carried the key |
+| **A real AI, bought from Overpay** | 33 of 33 planted traps found in [8 contracts](eval/results.md), for 0.6 to 3.2 cents a review |
+| **It can pay for its AI itself** | Rehearsed with real test coins and a restart in the middle: [`fa2bb4bd2422b6f2…`](https://testnet.zcashexplorer.app/transactions/fa2bb4bd2422b6f23d352a035bec41480083c37e58c73259a03adcfac99d1e82), see [Business](#7-business) |
+| **Personal data stays home** | [Measured](#6-testing) on 22 invented contracts in three languages, with the misses written down |
+| **Not proven yet** | Mainnet, real phones, and what a native speaker says about the Kazakh. See [limitations](#8-project-limitations) |
+
 ## Try it in two minutes, without installing anything
 
 The first screen shows the whole idea on one line of a contract: what you see, what our server sees before the payment, what the Zcash chain shows, and what the AI gets. Change a letter and watch the ciphertext change. It is computed in your browser, and nothing is sent.
@@ -30,7 +41,7 @@ In a hurry? https://sybyr.onrender.com/?example=en shows what the AI said about 
 
 The AI behind the site can be unreachable, as it was for hours on December 20. The page then says so before you pay, the server asks two other models and keeps trying, and a paid order is not lost.
 
-**Do not trust our page?** `npm run check:site` is a second customer, a separate program that shares nothing with the page but the encryption and the hiding rules. It makes its own key, places an order on the live site, tries what nobody should be able to do, such as opening it with another key or deleting it without the password, and cleans up. With `-- --pay` it also has the demo wallet pay for real and opens the review itself.
+**Do not trust our page?** The button under *Try to cheat us* runs in that page. `npm run check:site` is a second customer, a separate program that shares nothing with the page but the encryption and the hiding rules. It makes its own key, places an order on the live site, tries what nobody should be able to do, such as opening it with another key or deleting it without the password, and cleans up. With `-- --pay` it also has the demo wallet pay for real and opens the review itself.
 
 [`npm run dev`](#quick-look-simulated) shows the same on your computer with a simulated payment. `/api/info` on the live site names the commit it runs.
 
