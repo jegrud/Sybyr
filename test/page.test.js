@@ -147,7 +147,7 @@ const NATIVE_CLEAR_TIMEOUT = globalThis.clearTimeout;
 const NATIVE_FETCH = globalThis.fetch;
 
 // Boots a fresh copy of public/app.js against the ids declared in index.html.
-async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboardWrite = null }) {
+async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboardWrite = null, search = '' }) {
   const elements = new Map();
   const byAttr = { i18n: [], i18nLabel: [], language: [] };
   for (const [, tag, raw] of HTML.matchAll(/<([a-z0-9]+)\b([^>]*)>/gi)) {
@@ -220,6 +220,7 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboar
       },
     },
   });
+  setGlobal('location', { search });
   setGlobal('isSecureContext', true);
   setGlobal('addEventListener', () => {});
   setGlobal('getSelection', () => ({ rangeCount: 0, toString: () => '', removeAllRanges() {}, addRange() {} }));
@@ -1096,4 +1097,44 @@ test('refund form rejects transparent and wrong-network addresses in the browser
   assert.equal(page.$('refund-hint').textContent, TEXTS.ru.refundAddressOk);
   await page.$('refund-send').click();
   assert.equal(refundRequests, 1);
+});
+
+test('an AI that cannot be reached is named before the payment, and the example is offered meanwhile', async (t) => {
+  let aiDown = false;
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, { ...INFO, aiDown });
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      return json(200, { state: 'delayed', zatoshis: '160000', receivedZatoshis: '160000' });
+    },
+  });
+  await page.$('use-example').click();
+  assert.equal(page.$('ai-down').hidden, true);
+
+  // It went down after the page was opened.
+  aiDown = true;
+  await page.$('to-review').click();
+  await page.waitUntil(() => !page.$('ai-down').hidden, 'the notice before the payment');
+
+  await page.$('to-payment').click();
+  await page.waitUntil(() => page.$('status').textContent === TEXTS.ru.state_delayed, 'the delayed state');
+  assert.equal(page.$('meanwhile').hidden, false);
+  assert.equal(page.$('meanwhile-link').href, '?example=ru');
+});
+
+test('a link to the example shows a finished review in its language and sends nothing', async (t) => {
+  const asked = [];
+  const page = await openPage(t, {
+    search: '?example=en',
+    fetch: async (url) => {
+      asked.push(url);
+      if (url === '/api/info') return json(200, INFO);
+      return new Response(readFileSync(new URL(`..${url}`, import.meta.url)), { status: 200 });
+    },
+  });
+  await page.waitUntil(() => !page.$('step-result').hidden, 'the finished review');
+  assert.equal(page.$('example-note').hidden, false);
+  assert.equal(page.$('example-note').textContent, TEXTS.en.exampleNote);
+  assert.ok(asked.every((url) => url === '/api/info' || url.startsWith('/samples/')));
 });

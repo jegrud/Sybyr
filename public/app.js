@@ -188,6 +188,7 @@ async function loadInfo() {
 }
 
 function renderInfo() {
+  $('ai-down').hidden = !info?.aiDown;
   $('to-payment').textContent = t('toPayment', { tenge: info?.tenge ?? '' });
   $('testnet').hidden = info?.network !== 'test';
   $('testnet').textContent = t(info?.simulated ? 'simulated' : 'testnet');
@@ -304,7 +305,8 @@ function openReview() {
   if (text.length > max) return showAlert('errorLong', { max });
   extraTerms = [];
   keep = [];
-  if (!info) loadInfo();
+  // Asked anew each time: the AI may have gone down or come back since.
+  loadInfo();
   renderPreview();
   return showStep('review');
 }
@@ -679,6 +681,9 @@ function renderStatus() {
   });
   $('status').dataset.tone = PROBLEMS.has(state) ? 'problem' : state === 'waiting' ? '' : 'good';
   renderJourney(slow);
+  // Our own example was reviewed earlier, so there is something to read meanwhile.
+  $('meanwhile').hidden = state !== 'delayed' || !order.isExample;
+  $('meanwhile-link').href = `?example=${language}`;
   $('payment').hidden = !PAYABLE.has(state) || !order.address;
   // Once the money is on its way, one click must not throw the answer away.
   $('cancel').hidden = ['seen', 'paid', 'delayed'].includes(state) || status.refund?.status === 'sending';
@@ -1018,7 +1023,9 @@ addEventListener('beforeunload', (event) => {
 // Hide the static fallback once this module has loaded and started cleanly.
 $('no-script').hidden = true;
 const preferred = navigator.languages.map((tag) => tag.slice(0, 2)).find((tag) => tag in TEXTS);
-setLanguage(preferred ?? 'ru');
+// A link such as /?example=en opens a finished review at once.
+const example = new URLSearchParams(location.search).get('example');
+setLanguage(example in EXAMPLES ? example : (preferred ?? 'ru'));
 showStep('write', { focus: false });
 loadInfo();
 
@@ -1027,6 +1034,8 @@ const saved = sessionStorage.getItem(SAVED_ORDER);
 if (!isSecureContext) {
   showAlert('errorInsecure');
   $('to-review').disabled = true;
+} else if (example in EXAMPLES) {
+  showExample();
 } else if (saved) {
   order = JSON.parse(saved);
   status = { state: 'waiting' };
