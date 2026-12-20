@@ -15,10 +15,16 @@
         <span class="wordmark">Sybyr</span>
         <span class="tagline" data-i18n="tagline"></span>
       </div>
-      <div class="languages" role="group" aria-label="Language">
-        <button type="button" data-language="kk" lang="kk">Қаз</button>
-        <button type="button" data-language="ru" lang="ru">Рус</button>
-        <button type="button" data-language="en" lang="en">Eng</button>
+      <div class="top-right">
+        <span id="chain-tip" class="chain-tip" hidden>
+          <span class="chain-dot" aria-hidden="true"></span>
+          <span id="chain-tip-text"></span>
+        </span>
+        <div class="languages" role="group" aria-label="Language">
+          <button type="button" data-language="kk" lang="kk">Қаз</button>
+          <button type="button" data-language="ru" lang="ru">Рус</button>
+          <button type="button" data-language="en" lang="en">Eng</button>
+        </div>
       </div>
     </header>
 
@@ -204,6 +210,10 @@
             <a id="wallet-link" class="button" data-i18n="openWallet"></a>
           </div>
         </div>
+        <section id="pay-journal" class="journal" hidden>
+          <h3 data-i18n="journalTitle"></h3>
+          <ol id="pay-journal-list" class="journal-list"></ol>
+        </section>
         <div id="refund" class="demo" hidden>
           <h3 data-i18n="refundTitle"></h3>
           <div id="refund-form">
@@ -247,6 +257,10 @@
         <section id="receipt" class="receipt" hidden>
           <h3 data-i18n="receiptTitle"></h3>
           <ul id="receipt-checks" class="receipt-checks"></ul>
+          <div id="result-journal" class="journal journal-embedded" hidden>
+            <h4 data-i18n="journalTitle"></h4>
+            <ol id="result-journal-list" class="journal-list"></ol>
+          </div>
           <p class="note" id="proof" hidden></p>
           <p class="note" id="cost" hidden></p>
         </section>

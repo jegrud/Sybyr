@@ -20,6 +20,7 @@ import {
   unseal,
 } from './shared/envelope.js';
 import { countKinds, extractAccessKey, inspectAccessKey } from './shared/evidence.js';
+import { buildJournalEvents, formatBlock, formatClock } from './shared/journal.js';
 import { quickCheck } from './shared/quick-check.js';
 import { redact, restore } from './shared/redact.js';
 import { formatReport } from './shared/report.js';
@@ -210,6 +211,14 @@ async function loadInfo() {
 }
 
 function renderInfo() {
+  const tipBlock = formatBlock(info?.block);
+  $('chain-tip').hidden = !tipBlock;
+  if (tipBlock) {
+    $('chain-tip-text').textContent = t('chainTip', {
+      network: info.network === 'main' ? 'mainnet' : 'testnet',
+      block: tipBlock,
+    });
+  }
   $('ai-down').hidden = !info?.aiDown;
   $('to-payment').textContent = t('toPayment', { tenge: info?.tenge ?? '' });
   $('testnet').hidden = info?.network !== 'test';
@@ -512,7 +521,7 @@ async function createOrder() {
     placing = null;
     $('to-payment').disabled = false;
     // Our own example with the automatic hiding, so nothing in it is the visitor's.
-    order = { id, key: toBase64Url(key), entries, sent, isExample, demoPaid: false, ...created };
+    order = { id, key: toBase64Url(key), entries, sent, isExample, demoPaid: false, sealedAt: Date.now(), ...created };
     // This tab only: closing it erases the key.
     saveOrder();
     status = { state: 'waiting' };
@@ -571,7 +580,10 @@ function copyField(label, value, shown = value, className = '') {
 }
 
 // Everything on the page that holds the key or text of an order.
-const ORDER_PARTS = ['qr', 'fields', 'evidence', 'report', 'letter', 'preview', 'backup-key', 'proof', 'receipt-checks', 'quick-list'];
+const ORDER_PARTS = [
+  'qr', 'fields', 'evidence', 'report', 'letter', 'preview', 'backup-key',
+  'proof', 'receipt-checks', 'quick-list', 'pay-journal-list', 'result-journal-list',
+];
 
 function clearOrder() {
   for (const id of ORDER_PARTS) $(id).replaceChildren();
@@ -579,6 +591,8 @@ function clearOrder() {
   $('evidence').open = false;
   $('quick-check').hidden = true;
   $('quick-check').open = false;
+  $('pay-journal').hidden = true;
+  $('result-journal').hidden = true;
   $('receipt').hidden = true;
   $('proof').hidden = true;
   $('cost').hidden = true;
@@ -759,6 +773,49 @@ function renderJourney(slow) {
   );
 }
 
+function renderJournal(box, list, { times, block, txids, sealedAt = null, demoPaid = false }) {
+  const network = order?.network ?? info?.network ?? null;
+  const events = buildJournalEvents({ times, block, txids, network, sealedAt });
+  box.hidden = events.length === 0;
+  if (events.length === 0) {
+    list.replaceChildren();
+    return;
+  }
+  const rows = events.map((event) => {
+    let label = '';
+    if (event.kind === 'created') label = t(demoPaid ? 'journalCreatedDemo' : 'journalCreated');
+    else if (event.kind === 'seen') label = t('journalSeen');
+    else if (event.kind === 'paid') {
+      const formatted = formatBlock(event.block);
+      label = formatted ? t('journalPaidBlock', { block: formatted }) : t('journalPaidNoBlock');
+    } else if (event.kind === 'answered') {
+      label = t('journalAnswered');
+    }
+    const text = element('span', { className: 'journal-text', textContent: label });
+    for (const txid of event.txids) {
+      text.append(
+        ' · ',
+        element('a', {
+          href: EXPLORER + txid,
+          target: '_blank',
+          rel: 'noreferrer',
+          className: 'journal-link',
+          textContent: `${txid.slice(0, 12)} (${t('journalExplorer')})`,
+        }),
+      );
+    }
+    const item = element(
+      'li',
+      {},
+      element('time', { className: 'journal-time', textContent: formatClock(event.time) }),
+      text,
+    );
+    item.dataset.kind = event.kind;
+    return item;
+  });
+  list.replaceChildren(...rows);
+}
+
 function renderStatus() {
   const { state, reason } = status;
   seenSince = state === 'seen' ? (seenSince ?? Date.now()) : null;
@@ -770,6 +827,13 @@ function renderStatus() {
   });
   $('status').dataset.tone = PROBLEMS.has(state) ? 'problem' : state === 'waiting' ? '' : 'good';
   renderJourney(slow);
+  renderJournal($('pay-journal'), $('pay-journal-list'), {
+    times: status.times ?? null,
+    block: status.block ?? null,
+    txids: status.txids ?? [],
+    sealedAt: order?.sealedAt ?? null,
+    demoPaid: Boolean(order?.demoPaid),
+  });
   // Our own example was reviewed earlier, so there is something to read meanwhile.
   $('meanwhile').hidden = state !== 'delayed' || !order.isExample;
   $('meanwhile-link').href = `?example=${language}`;
@@ -869,6 +933,8 @@ async function poll({ showPay = false } = {}) {
     }
     if (answer.state === 'done') {
       order.txids = answer.txids;
+      order.times = answer.times ?? null;
+      order.block = answer.block ?? null;
       order.done = true;
       saveOrder();
       review = JSON.parse(await unseal(fromBase64Url(key), 'answer', fromBase64Url(answer.answer)));
@@ -1029,6 +1095,16 @@ function renderReviewInfo() {
       element('li', { textContent: keyLine }),
       element('li', { textContent: t('receiptErased') }),
     );
+    renderJournal($('result-journal'), $('result-journal-list'), {
+      times: order.times ?? null,
+      block: order.block ?? null,
+      txids: order.txids ?? [],
+      sealedAt: order.sealedAt ?? null,
+      demoPaid: Boolean(order.demoPaid),
+    });
+  } else {
+    $('result-journal').hidden = true;
+    $('result-journal-list').replaceChildren();
   }
 }
 

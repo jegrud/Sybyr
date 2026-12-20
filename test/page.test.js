@@ -1512,3 +1512,145 @@ test('first-screen four-views translates default excerpt across RU/KK/EN when un
   await page.languageButton('en').click();
   await page.waitUntil(() => page.$('view-input').value.includes('Tenant Almas Serikov'), 'English default excerpt');
 });
+
+test('header chain tip shows live Zcash block height and stays hidden when block is null', async (t) => {
+  let block = null;
+  const page = await openPage(t, {
+    fetch: async (url) => (url === '/api/info' ? json(200, { ...INFO, block }) : json(404, { error: 'not_found' })),
+  });
+  await page.waitUntil(() => !page.$('economics').hidden, 'info loaded');
+  assert.equal(page.$('chain-tip').hidden, true, 'must hide tip pill when block is null');
+
+  block = 4_764_268;
+  const live = await openPage(t, {
+    fetch: async (url) => (url === '/api/info' ? json(200, { ...INFO, block }) : json(404, { error: 'not_found' })),
+  });
+  await live.waitUntil(() => !live.$('chain-tip').hidden, 'chain tip shown');
+  assert.equal(live.$('chain-tip-text').textContent, 'Zcash testnet · блок 4\u00a0764\u00a0268');
+
+  await live.languageButton('en').click();
+  assert.equal(live.$('chain-tip-text').textContent, 'Zcash testnet · block 4\u00a0764\u00a0268');
+  await live.languageButton('kk').click();
+  assert.equal(live.$('chain-tip-text').textContent, 'Zcash testnet · блок 4\u00a0764\u00a0268');
+});
+
+test('order journal grows live on step 3 with real times, block and explorer link, then carries over to step 4', async (t) => {
+  const t1 = new Date(2026, 11, 20, 14, 2, 7).getTime();
+  const t2 = new Date(2026, 11, 20, 14, 2, 31).getTime();
+  const t3 = new Date(2026, 11, 20, 14, 3, 20).getTime();
+  const t4 = new Date(2026, 11, 20, 14, 3, 38).getTime();
+  const txid = 'f'.repeat(64);
+
+  let orderKey = null;
+  let stage = 'waiting';
+  const page = await openPage(t, {
+    fetch: async (url, options) => {
+      if (url === '/api/info') return json(200, { ...INFO, block: 4_764_268 });
+      if (url === '/api/orders' && options?.method === 'POST') {
+        return json(201, { address: `utest1${'q'.repeat(70)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url.startsWith('/api/orders/')) {
+        if (stage === 'waiting') {
+          return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0', txids: [], block: null, times: { created: t1 } });
+        }
+        if (stage === 'seen') {
+          return json(200, { state: 'seen', zatoshis: '160000', receivedZatoshis: '160000', txids: [], block: null, times: { created: t1, seen: t2 } });
+        }
+        if (stage === 'paid') {
+          return json(200, {
+            state: 'paid',
+            zatoshis: '160000',
+            receivedZatoshis: '160000',
+            txids: [txid],
+            block: 4_764_268,
+            times: { created: t1, seen: t2, paid: t3 },
+          });
+        }
+        const sealedAnswer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify({
+          isContract: true,
+          documentType: 'Аренда',
+          summary: 'Есть риски.',
+          findings: [],
+          missing: [],
+          costCents: 3,
+          model: 'test-model',
+        })));
+        return json(200, {
+          state: 'done',
+          answer: sealedAnswer,
+          zatoshis: '160000',
+          receivedZatoshis: '160000',
+          txids: [txid],
+          block: 4_764_268,
+          times: { created: t1, seen: t2, paid: t3, answered: t4 },
+        });
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  page.setManualTimers(true);
+  page.$('source').value = SAMPLE_RU;
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(
+    () => !page.$('step-pay').hidden && page.$('pay-journal-list').textContent.includes('14:02:07'),
+    'initial journal entry from server',
+  );
+
+  const savedOrder = JSON.parse(page.storage.get('sybyr-order'));
+  orderKey = Uint8Array.from(Buffer.from(savedOrder.key.replace(/-/g, '+').replace(/_/g, '/'), 'base64'));
+
+  assert.equal(page.$('pay-journal').hidden, false);
+  assert.ok(page.$('pay-journal-list').textContent.includes('14:02:07'));
+  assert.ok(!page.$('pay-journal-list').textContent.includes('14:02:31'), 'must not invent future events');
+
+  stage = 'seen';
+  await page.fireUntil(() => page.$('pay-journal-list').children.length === 2, 'seen journal entry');
+  assert.ok(page.$('pay-journal-list').textContent.includes('14:02:31'));
+
+  stage = 'paid';
+  await page.fireUntil(() => page.$('pay-journal-list').children.length === 3, 'paid journal entry with block');
+  const paidRow = page.$('pay-journal-list').children[2].textContent;
+  assert.ok(paidRow.includes('14:03:20'));
+  assert.ok(paidRow.includes('4\u00a0764\u00a0268'));
+  assert.ok(paidRow.includes(txid.slice(0, 12)));
+
+  stage = 'done';
+  await page.fireUntil(() => !page.$('step-result').hidden, 'finished review');
+  assert.equal(page.$('result-journal').hidden, false);
+  assert.equal(page.$('result-journal-list').children.length, 4);
+  const fullText = page.$('result-journal-list').textContent;
+  assert.ok(fullText.includes('14:02:07'));
+  assert.ok(fullText.includes('14:02:31'));
+  assert.ok(fullText.includes('14:03:20'));
+  assert.ok(fullText.includes('4\u00a0764\u00a0268'));
+  assert.ok(fullText.includes('14:03:38'));
+
+  // Language switch re-translates the finished journal cleanly.
+  await page.languageButton('en').click();
+  assert.ok(page.$('result-journal-list').textContent.includes('Block 4\u00a0764\u00a0268'));
+  assert.ok(page.$('result-journal-list').textContent.includes('AI replied, contract erased from server'));
+
+  // Starting a new order clears both journals.
+  await page.$('new-order').click();
+  assert.equal(page.$('pay-journal').hidden, true);
+  assert.equal(page.$('result-journal').hidden, true);
+  assert.equal(page.$('result-journal-list').children.length, 0);
+});
+
+test('saved example review never shows a fabricated event journal', async (t) => {
+  const sampleReview = JSON.parse(readFileSync(new URL('../samples/review-ru.json', import.meta.url), 'utf8'));
+  const page = await openPage(t, {
+    search: '?example=ru',
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/samples/review-ru.json') return json(200, sampleReview);
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('step-result').hidden, 'example opened');
+  assert.equal(page.$('receipt').hidden, true);
+  assert.equal(page.$('result-journal').hidden, true);
+});
