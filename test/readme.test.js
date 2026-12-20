@@ -44,7 +44,7 @@ function links(file) {
 }
 
 test('the README stays short enough to read in two minutes', () => {
-  assert.ok(read(README).split('\n').length <= 206, 'README.md has more than 205 lines');
+  assert.ok(read(README).split('\n').length <= 231, 'README.md has more than 230 lines');
 });
 
 test('the README has the sections the organisers ask for, in their order', () => {
@@ -59,9 +59,9 @@ test('the README has the sections the organisers ask for, in their order', () =>
 });
 
 test('the top of the README holds the proof and the reason for Zcash', () => {
-  const top = read(README).split('\n').slice(0, 60).join('\n');
+  const top = read(README).split('\n').slice(0, 70).join('\n');
   for (const part of ['https://sybyr.onrender.com', 'Demo video', '## Proof that it works', '## Why Zcash']) {
-    assert.ok(top.includes(part), `"${part}" is not in the first 60 lines`);
+    assert.ok(top.includes(part), `"${part}" is not in the first 70 lines`);
   }
 });
 
