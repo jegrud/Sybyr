@@ -63,6 +63,7 @@ export async function encodeShareFragment({
   formatText,
   language = 'ru',
   namesHidden = true,
+  totalFindings = review.findings.length,
   compress = typeof CompressionStream === 'function',
 }) {
   const chosen = [...new Set(selectedIndexes)]
@@ -81,12 +82,16 @@ export async function encodeShareFragment({
 
   // Compact single-letter keys keep Telegram links well within 4,096 chars.
   // Never includes order key, order id, erase password, memo or txids.
+  const total = Number.isInteger(totalFindings)
+    ? Math.max(chosen.length, Math.min(LIMITS.findings, totalFindings))
+    : Math.max(chosen.length, Math.min(LIMITS.findings, review.findings.length));
   const payload = {
     v: 1,
     l: VALID_LANGUAGES.has(language) ? language : 'ru',
     t: formatText(review.documentType).slice(0, LIMITS.type),
     m: formatText(review.summary).slice(0, LIMITS.summary),
     f: chosen,
+    ...(total > chosen.length ? { n: total } : {}),
     x: (review.missing ?? []).slice(0, LIMITS.missing).map((item) => formatText(item).slice(0, LIMITS.text)),
     r: Boolean(namesHidden),
   };
@@ -142,6 +147,12 @@ export async function decodeShareFragment(hash) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.v !== 1) return null;
   if (!isCleanText(parsed.t, LIMITS.type) || !isCleanText(parsed.m, LIMITS.summary)) return null;
   if (!Array.isArray(parsed.f) || parsed.f.length > LIMITS.findings) return null;
+  if (
+    parsed.n !== undefined &&
+    (!Number.isInteger(parsed.n) || parsed.n < parsed.f.length || parsed.n > LIMITS.findings)
+  ) {
+    return null;
+  }
   if (parsed.x !== undefined && (!Array.isArray(parsed.x) || parsed.x.length > LIMITS.missing)) return null;
 
   const findings = [];
@@ -167,6 +178,7 @@ export async function decodeShareFragment(hash) {
   return {
     language: VALID_LANGUAGES.has(parsed.l) ? parsed.l : null,
     namesHidden: parsed.r !== false,
+    totalFindings: parsed.n ?? findings.length,
     review: {
       isContract: true,
       documentType: parsed.t.trim(),

@@ -1998,3 +1998,81 @@ test('page survives backwards clock, missing times, chain reorgs, and legacy/cor
   assert.equal(clean.$('step-write').hidden, false);
   assert.equal(garbageStorage.has('sybyr-order'), false, 'corrupt storage entry was cleaned up');
 });
+
+test('partial and empty shared links disclose omitted findings and never claim a contract is safe', async (t) => {
+  const sampleReview = JSON.parse(readFileSync(new URL('../samples/review-ru.json', import.meta.url), 'utf8'));
+  const total = sampleReview.findings.length;
+  const page = await openPage(t, {
+    search: '?example=ru',
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/samples/review-ru.json') return json(200, sampleReview);
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('step-result').hidden, 'example opened');
+  await page.$('to-share').click();
+
+  const findById = (root, id) => {
+    if (!root || typeof root !== 'object') return null;
+    if (root.id === id) return root;
+    for (const child of root.children ?? []) {
+      const hit = findById(child, id);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const collectCheckboxes = (root) => {
+    if (!root || typeof root !== 'object') return [];
+    const own = root.tagName === 'INPUT' && root.type === 'checkbox' && root.id !== 'share-include-names' ? [root] : [];
+    return [...own, ...(root.children ?? []).flatMap(collectCheckboxes)];
+  };
+
+  await page.waitUntil(() => Boolean(findById(page.$('share'), 'share-url')?.value), 'initial share url');
+  const urlNode = findById(page.$('share'), 'share-url');
+  const copyBtn = findById(page.$('share'), 'share-copy');
+  const lengthNode = findById(page.$('share'), 'share-length');
+  const boxes = collectCheckboxes(page.$('share'));
+  assert.equal(boxes.length, total);
+
+  // Unticking every finding refuses to build a misleading zero-finding link.
+  for (const box of boxes) {
+    box.checked = false;
+    await box.dispatch('change');
+  }
+  assert.equal(urlNode.value, '');
+  assert.equal(copyBtn.disabled, true);
+  assert.equal(lengthNode.textContent, TEXTS.ru.shareNone);
+
+  // Ticking only 2 of 7 findings builds a partial link that tells the recipient 2 of 7 were included.
+  boxes[0].checked = true;
+  await boxes[0].dispatch('change');
+  boxes[1].checked = true;
+  await boxes[1].dispatch('change');
+  await page.waitUntil(() => urlNode.value.includes('#share='), 'partial share url');
+  assert.equal(copyBtn.disabled, false);
+  const partialHash = urlNode.value.slice(urlNode.value.indexOf('#'));
+  await page.close();
+
+  const recipient = await openPage(t, {
+    hash: partialHash,
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+  await recipient.waitUntil(() => !recipient.$('step-result').hidden, 'partial link opened');
+  assert.ok(recipient.$('shared-note').textContent.includes(`2 из ${total}`), 'recipient must see 2 of N');
+  await recipient.languageButton('en').click();
+  assert.ok(recipient.$('shared-note').textContent.includes(`2 of ${total}`), 'translated partial warning');
+  await recipient.close();
+
+  // Even a hand-crafted untrusted #share= link with 0 findings must NEVER print "No dangerous clauses found."
+  const emptyPayload = { v: 1, l: 'ru', t: 'Договор аренды', m: 'Краткий вывод.', f: [], x: [], r: true };
+  const emptyHash = `#share=u.${toBase64Url(new TextEncoder().encode(JSON.stringify(emptyPayload)))}`;
+  const spoofed = await openPage(t, {
+    hash: emptyHash,
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+  await spoofed.waitUntil(() => !spoofed.$('step-result').hidden, 'empty shared link opened');
+  assert.equal(spoofed.$('report').textContent.includes(TEXTS.ru.noFindings), false, 'must never claim no dangerous clauses');
+  assert.ok(spoofed.$('report').textContent.includes(TEXTS.ru.sharedNoFindings), 'must state findings were not included');
+});

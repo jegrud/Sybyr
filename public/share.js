@@ -8,7 +8,7 @@ const memory = new WeakMap(); // review -> { chosen: Set<number>, includeNames: 
 
 export function renderShare(
   node,
-  { review, hasHiddenNames, showRedacted, showRestored, language, baseUrl, copyText, t, element },
+  { review, totalFindings = review?.findings?.length ?? 0, hasHiddenNames, showRedacted, showRestored, language, baseUrl, copyText, t, element },
 ) {
   if (!review) {
     node.hidden = true;
@@ -39,10 +39,19 @@ export function renderShare(
 
   async function refreshLink() {
     const seq = ++encodeSeq;
+    if (review.findings.length > 0 && choice.chosen.size === 0) {
+      urlInput.value = '';
+      copyBtn.disabled = true;
+      lengthNote.dataset.tone = 'problem';
+      lengthNote.textContent = t('shareNone');
+      return;
+    }
+    copyBtn.disabled = false;
     const formatText = choice.includeNames ? showRestored : showRedacted;
     const fragment = await encodeShareFragment({
       review,
       selectedIndexes: [...choice.chosen],
+      totalFindings,
       formatText,
       language,
       namesHidden: !choice.includeNames,

@@ -62,6 +62,7 @@ test('selective disclosure includes only chosen findings, keeps names hidden by 
 
   const decodedRedacted = await decodeShareFragment(redactedFrag);
   assert.equal(decodedRedacted.review.findings.length, 1);
+  assert.equal(decodedRedacted.totalFindings, 2);
   assert.equal(decodedRedacted.review.findings[0].quote, 'Арендатор [ИМЯ 1] платит штраф');
   assert.equal(decodedRedacted.namesHidden, true);
 
@@ -112,6 +113,14 @@ test('oversized, corrupt, and schema-invalid untrusted fragments return null', a
   );
   assert.equal(
     await decodeShareFragment(wrap({ v: 1, t: 'A', m: 'x'.repeat(2000), f: [] })),
+    null,
+  );
+  assert.equal(
+    await decodeShareFragment(wrap({ v: 1, t: 'A', m: 'B', f: [{ s: 'low', q: 'q', p: 'p', a: 'a' }], n: 0 })),
+    null,
+  );
+  assert.equal(
+    await decodeShareFragment(wrap({ v: 1, t: 'A', m: 'B', f: [], n: 13 })),
     null,
   );
 });

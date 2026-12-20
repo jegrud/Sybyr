@@ -1173,6 +1173,7 @@ function renderReportBody() {
   ];
   if (!review.isContract) parts.push(element('p', { className: 'alert', textContent: t('notContract') }));
   if (review.findings.length > 0) parts.push(tally, findings);
+  else if (order?.shared) parts.push(element('p', { textContent: t('sharedNoFindings') }));
   else if (review.isContract) parts.push(element('p', { textContent: t('noFindings') }));
   if (review.missing.length > 0) {
     const items = review.missing.map((text) => element('li', { textContent: show(text) }));
@@ -1184,6 +1185,7 @@ function renderReportBody() {
 function renderSharePanel() {
   renderShare($('share'), {
     review,
+    totalFindings: Math.max(review.findings.length, order?.sharedTotal ?? 0),
     // Only when the review mentions some of the hidden values at all.
     hasHiddenNames: (order?.entries ?? []).some(({ token }) => JSON.stringify(review).includes(token)),
     showRedacted,
@@ -1202,7 +1204,15 @@ function renderReview() {
   $('to-share').hidden = false;
   $('recovered-note').hidden = Boolean(order.address || order.saved || order.shared);
   $('example-note').hidden = !order.saved;
-  $('shared-note').hidden = !order.shared;
+  const sharedNote = $('shared-note');
+  sharedNote.hidden = !order.shared;
+  if (order.shared) {
+    const total = order.sharedTotal ?? review.findings.length;
+    sharedNote.textContent =
+      total > review.findings.length
+        ? t('sharedNotePartial', { shown: review.findings.length, total })
+        : t('sharedNote');
+  }
   // The memo opens the review again in any browser. Who paid from our wallet has
   // no wallet history to take it from.
   $('backup').hidden = !order.address;
@@ -1320,7 +1330,7 @@ async function openShared(hash) {
   review = decoded.review;
   activeSeverity = null;
   status = null;
-  order = { entries: [], shared: true };
+  order = { entries: [], shared: true, sharedTotal: decoded.totalFindings };
   if (decoded.language && decoded.language in TEXTS && decoded.language !== language) {
     setLanguage(decoded.language);
   } else {
