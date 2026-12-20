@@ -257,15 +257,16 @@ export function createApp({
   // reads such a log must not learn from us which transaction it was, so that part needs the
   // password, which travels in a header. The answer itself is encrypted.
   async function isOwner(request, order) {
-    const password = /^Sybyr ([A-Za-z0-9_-]{22})$/.exec(request.headers.authorization ?? '')?.[1];
+    const password = /^sybyr ([A-Za-z0-9_-]{22})$/i.exec(request.headers.authorization ?? '')?.[1];
     return Boolean(password) && sameText(await fingerprint(password), order.eraseHash);
   }
 
   async function showOrder(request, id) {
     const order = readOrder(id);
     if (await isOwner(request, store.get(id) ?? {})) return order;
-    const { txids, block: at, times, ...open } = order;
-    return open;
+    const { txids, block: at, times, refund, ...open } = order;
+    // That money went back is no secret, the transaction it went back in is.
+    return { ...open, refund: refund && { ...refund, txid: null } };
   }
 
   function readOrder(id) {

@@ -233,3 +233,35 @@ test('a street is hidden whole, and a greeting without a name is left alone', ()
     assert.equal(redact(greeting).text, greeting);
   }
 });
+
+test('Russian contracts with English inserts hide foreign PII without hiding IT brands or court years', () => {
+  const mixed = [
+    '1. Исполнитель предоставляет 500 Google Drive, 10 One Drive, 100 Best Way и Dr. Web; споры по 2024 Supreme Court и 2025 High Court.',
+    '2. Арендатор: Chloe Henderson, паспорт AB1234567, SSN: 123-45-6789, адрес: 18 Oak Drive, Suite 200, тел. 512-555-0188.',
+    '3. Консультант: Robert Kim (Ким Роберт), паспорт № C01X00T47, driver license D9988776.',
+  ].join('\n');
+  const { text, entries } = redact(mixed);
+  for (const keep of ['500 Google Drive', '10 One Drive', '100 Best Way', 'Dr. Web', '2024 Supreme Court', '2025 High Court']) {
+    assert.ok(text.includes(keep), `must not falsely redact: ${keep}`);
+  }
+  for (const secret of ['Chloe Henderson', 'AB1234567', '123-45-6789', '18 Oak Drive, Suite 200', '512-555-0188', 'Robert Kim', 'Ким Роберт', 'C01X00T47', 'D9988776']) {
+    assert.ok(!text.includes(secret), `must redact foreign PII inside Russian contract: ${secret}`);
+  }
+  assert.equal(restore(text, entries), mixed);
+});
+
+test('120,000-character adversarial inputs complete well under 2 seconds without regex backtracking hangs', () => {
+  const inputs = [
+    'ул. сатпаева' + ' '.repeat(119_980) + 'x',
+    'сатпаева' + ' '.repeat(119_985) + 'x',
+    'A-'.repeat(60_000),
+    'between ' + 'alpha beta gamma '.repeat(7_000),
+    ('18 Oak Drive, Suite 200, '.repeat(4_800)).slice(0, 120_000),
+  ];
+  for (const input of inputs) {
+    const start = performance.now();
+    redact(input);
+    const elapsed = performance.now() - start;
+    assert.ok(elapsed < 2_000, `redaction took ${elapsed.toFixed(0)} ms on ${input.slice(0, 24)}…`);
+  }
+});

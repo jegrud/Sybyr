@@ -195,11 +195,11 @@ function after(lead, value, accept = (found) => found) {
 }
 
 // Two or three capitalised words in the place where a contract names a party.
-const PERSON = `${NAME}(?: +${NAME}){1,2}`;
+const PERSON = `${NAME}(?: {1,2}${NAME}){1,2}`;
 const BEFORE_NAME =
-  '(?:[Вв] лице(?: \\p{Ll}+){0,2}|[Гг]раждан(?:ина?|ину|ином|ка|ки|ке|кой|ку)|[Ии]ндивидуальный предприниматель|ИП|' +
-  '[Жж]еке кәсіпкер|ЖК|деп аталатын|атынан(?: \\p{Ll}+){0,4}) +';
-const AFTER_NAME = '(?=,? *\\(?(?:ИИН|ЖСН|именуем|бұдан әрі|далее))';
+  `${START}(?:[Вв] лице(?: \\p{Ll}+){0,2}|[Гг]раждан(?:ина?|ину|ином|ка|ки|ке|кой|ку)|[Ии]ндивидуальный предприниматель|ИП|` +
+  '[Жж]еке кәсіпкер|ЖК|деп аталатын|атынан(?: \\p{Ll}+){0,4}) {1,3}';
+const AFTER_NAME = '(?=,? {0,2}\\(?(?:ИИН|ЖСН|именуем|бұдан әрі|далее))';
 
 // Contracts also write roles and titles with capitals in the same places:
 // "Договор Займа, далее Договор", "Жалға Беруші, бұдан әрі". Taken for a name,
@@ -232,12 +232,25 @@ function findPersons(pattern) {
     );
 }
 
+// Forward scan instead of variable-length lookbehind so thousands of spaces stay O(N).
+const BEFORE_NAME_LEAD = new RegExp(BEFORE_NAME, 'gu');
+const BEFORE_NAME_HERE = new RegExp(`${PERSON}${END}`, 'uy');
+function findAfterBeforeName(text) {
+  const found = [];
+  for (const match of text.matchAll(BEFORE_NAME_LEAD)) {
+    BEFORE_NAME_HERE.lastIndex = match.index + match[0].length;
+    const hit = BEFORE_NAME_HERE.exec(text);
+    if (hit && !hit[0].split(/ +/).some((word) => CONTRACT_WORD.test(word.toLowerCase()))) found.push(hit);
+  }
+  return found;
+}
+
 // "Арендатор: Зарема Тлеубердиева", "Жалға беруші Нұрсәуле Есімхан", "Signed:
 // Peter Brown". The role says that a name follows, so the name may be a rare one.
 const ROLE =
   '(?:аренд(?:атор|одател)|наймодател|нанимател|заказчик|исполнител|займодав|займодател|за[её]мщик|займщик|продав|' +
   'покупател|работник|работодател|кредитор|должник|поручител|подрядчик|залогодател|залогодержател|доверител|' +
-  'страховател|клиент|собственник|представител|директор|подпись|ф\\.? ?и\\.? ?о|' +
+  'страховател|клиент|консультант|собственник|представител|директор|подпись|ф\\.? ?и\\.? ?о|' +
   'жалға беруш|жалға алуш|жұмыскер|жұмыс беруш|қызметкер|қарыз беруш|қарыз алуш|сатуш|сатып алуш|тапсырыс беруш|' +
   'орындауш|мердігер|кепілгер|кепіл беруш|қолы|аты-жөн|' +
   'контактное лицо|получател|плательщик|созаёмщик|созаемщик|супруг|байланыс тұлға|төлем алуш|' +
@@ -345,6 +358,8 @@ const RULES = [
   ['ДОКУМЕНТ', after('(?:свидетельств\\p{L}* о (?:рождении|браке|смерти)|туу туралы куәлі\\p{L}*)[^\\d\\n]{0,40}', '\\d{6,7}(?!\\d)')],
   ['ДОКУМЕНТ', after('driver.{0,2}s? licen[cs]e[^\\d\\n]{0,15}?(?=[A-Z]{0,3}\\d)', '[A-Z]{0,3}\\d{6,9}(?!\\d)')],
   ['ДОКУМЕНТ', after('паспорт[^\\d\\n]{0,40}', '\\d{2} ?\\d{2}[^\\d\\n]{0,12}\\d{6}(?!\\d)')],
+  // Foreign alphanumeric passport numbers even inside Russian/Kazakh contracts ("паспорт AB1234567", "паспорт № C01X00T47").
+  ['ДОКУМЕНТ', after('(?<![\\p{L}])(?:паспорт\\p{L}*|төлқұжат\\p{L}*|passport)(?:\\s+(?:номер\\p{L}*|number|no\\.?|№|#))?[^\\p{L}\\d\\n]{0,12}(?:(?:no\\.?|№)\\s*)?', '(?:[A-Z]{1,2}[ -]?\\d{6,9}|(?=[A-Z\\d]*\\d[A-Z\\d]*\\d)(?=[A-Z\\d]*[A-Z])[A-Z\\d]{7,10})(?![\\p{L}\\d])')],
   ['АВТО', after('(?:гос\\.? ?(?:рег\\.? ?)?(?:номер|знак)|госномер|государственн\\p{L}+ (?:регистрационн\\p{L}+ )?(?:номер\\p{L}*|знак\\p{L}*)|г/н|мемлекеттік нөмір\\p{L}*|plate(?: number)?)[^\\p{L}\\d\\n]{0,5}', '(?:\\d{3} ?[A-ZА-Я]{2,3} ?\\d{2}|[A-ZА-Я] ?\\d{3} ?[A-ZА-Я]{2,3}(?: ?\\d{2,3})?)(?![\\p{L}\\d])')],
   ['АВТО', /(?<![\p{L}\d])(?=[A-Z\d]*[A-Z])(?=(?:[A-Z]*\d){5})[A-HJ-NPR-Z\d]{17}(?![\p{L}\d])/gu],
   ['ДОКУМЕНТ', /(?<=№ ?)\d{9}(?!\d)/gu],
@@ -352,10 +367,10 @@ const RULES = [
   [
     'АДРЕС',
     new RegExp(
-      `${START}(?:[Уу]л\\.|[Уу]лиц[аеы]|[Пп]р(?:осп)?\\.|[Пп]роспекте?|[Мм]кр\\.?|[Мм]икрорайоне?) *` +
-        `(?:\\p{Lu}\\. ?)?[«"]?(?:\\p{Lu}[\\p{L}\\d\\/-]*|\\d+(?:-[яй]| [\\p{Lu}][\\p{L}\\d\\/-]*)|(?<=(?:[Мм]кр\\.?|[Мм]икрорайоне?) *)\\d+[\\p{L}\\d\\/-]*)[»"]?(?: ${STREET_WORD})*` +
-        `(?:,? *(?:д\\.?|дом) *\\d[\\p{L}\\d\\/-]*|, *\\d[\\p{L}\\d\\/-]*)?` +
-        `(?:,? *(?:кв\\.?|квартира) *\\d+)?${END}`,
+      `${START}(?:[Уу]л\\.|[Уу]лиц[аеы]|[Пп]р(?:осп)?\\.|[Пп]роспекте?|[Мм]кр\\.?|[Мм]икрорайоне?) {0,3}` +
+        `(?:\\p{Lu}\\. ?)?[«"]?(?:\\p{Lu}[\\p{L}\\d\\/-]*|\\d+(?:-[яй]| [\\p{Lu}][\\p{L}\\d\\/-]*)|(?<=(?:[Мм]кр\\.?|[Мм]икрорайоне?) {0,3})\\d+[\\p{L}\\d\\/-]*)[»"]?(?: ${STREET_WORD}){0,5}` +
+        `(?:,? {0,2}(?:д\\.?|дом) {0,2}\\d[\\p{L}\\d\\/-]*|, {0,2}\\d[\\p{L}\\d\\/-]*)?` +
+        `(?:,? {0,2}(?:кв\\.?|квартира) {0,2}\\d+)?${END}`,
       'gu',
     ),
   ],
@@ -363,10 +378,10 @@ const RULES = [
   [
     'АДРЕС',
     new RegExp(
-      `${START}(?:[Уу]л\\.|[Пп]р(?:осп)?\\.|[Мм]кр\\.?|[Уу]лица|[Пп]роспект|[Мм]икрорайон) *` +
+      `${START}(?:[Уу]л\\.|[Пп]р(?:осп)?\\.|[Мм]кр\\.?|[Уу]лица|[Пп]роспект|[Мм]икрорайон) {0,3}` +
         `[«"]?\\p{L}{3,}[\\p{L}\\d\\/-]*[»"]?(?: (?:батыра?|би|хана?|ана|\\p{L}{3,}))?` +
-        `(?:,? *(?:д\\.?|дом) *|[, ]+)\\d[\\p{L}\\d\\/-]*(?!\\s*(?:час|мин|дн|месяц|лет|год|тенге|тг|%))` +
-        `(?:,? *(?:кв\\.?|квартира) *\\d+)?${END}`,
+        `(?:,? {0,2}(?:д\\.?|дом) {0,2}|[, ]{1,4})\\d[\\p{L}\\d\\/-]*(?!\\s*(?:час|мин|дн|месяц|лет|год|тенге|тг|%))` +
+        `(?:,? {0,2}(?:кв\\.?|квартира) {0,2}\\d+)?${END}`,
       'gu',
     ),
   ],
@@ -388,17 +403,20 @@ const RULES = [
   ['ИМЯ', findAfterRole],
   // "ИП «Садыков»": a business that carries the name of its owner.
   ['ИМЯ', after(`${START}(?:ИП|жеке кәсіпкер|индивидуальный предприниматель) ?[«"“]`, `${NAME}(?=[»"”])`, (name) => isSurname(name) && name)],
-  ['ИМЯ', findPersons(new RegExp(`(?<=${BEFORE_NAME})${PERSON}${END}`, 'gu'))],
+  ['ИМЯ', findAfterBeforeName],
   ['ИМЯ', findPersons(new RegExp(`${START}${PERSON}${AFTER_NAME}`, 'gu'))],
 ];
 
 // ---- contracts in English ----
 // Names are transliterated in many ways (Sergey, Sergei, Serikbayev, Serikbaev),
 // so they are found by their place, by common endings of surnames, and by title.
-const LATIN_NAME = "[A-Z][A-Za-z'’-]+";
-const LATIN_SURNAME =
-  "[A-Z][A-Za-z'’-]*(?:ov|ev|yev|ova|eva|yeva|in|ina|yn|yna|sky|skiy|skaya|enko|chuk|uly|kyzy|OV|EV|OVA|EVA|IN|INA|SKY|SKAYA|ENKO|ULY|KYZY)";
+// Bounded single-hyphen tokens prevent O(N^2) backtracking on repeated "A-A-A-...".
+const LATIN_PART = "[A-Z][A-Za-z'’]{0,24}";
+const LATIN_NAME = `${LATIN_PART}(?:-${LATIN_PART})?`;
+const LATIN_SURNAME_END = '(?:ov|ev|yev|ova|eva|yeva|in|ina|yn|yna|sky|skiy|skaya|enko|chuk|uly|kyzy|OV|EV|OVA|EVA|IN|INA|SKY|SKAYA|ENKO|ULY|KYZY)';
+const LATIN_SURNAME = `(?:${LATIN_PART}-)?[A-Z][A-Za-z'’]{0,24}${LATIN_SURNAME_END}`;
 const LATIN_PERSON = `${LATIN_NAME}(?: ${LATIN_NAME}){1,2}`;
+const LATIN_STREET_WORD = "[A-Z][A-Za-z'’]{0,24}(?:-[A-Za-z'’]{1,24})?";
 const STREET = '(?:Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Lane|Boulevard|Blvd\\.?)';
 // Broader street types that only count after a leading house number ("18 Oak Drive", "900 Pine Way",
 // "1400 Cedar Court", "310 Birch Place"), so ordinary prose ("Suite", "Drive", "Way", "Court") stays untouched.
@@ -406,11 +424,13 @@ const STREET = '(?:Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Lane|Boulevard|Blvd\
 const STREET_NUMBERED =
   '(?:Plaza|Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Lane|Ln\\.?|Boulevard|Blvd\\.?|Drive|Dr\\.?|Way|Court|Ct\\.?|' +
   'Place|Pl\\.?|Terrace|Ter\\.?|Circle|Cir\\.?|Parkway|Pkwy\\.?|Trail|Trl\\.?|Alley|Highway|Hwy\\.?|Crescent|Square|Sq\\.?)(?![\\p{L}])';
-const FLAT = '(?:,? *(?:[Aa]pt\\.?|[Aa]partment|[Ff]lat|[Oo]ffice|[Rr]oom|[Ss]uite|[Ss]te\\.?|[Uu]nit|[Ff]loor|[Ff]l\\.?|No\\.?|#) *\\d+[A-Za-z]?){0,2}';
+const NON_ADDRESS_PHRASE =
+  /\b(?:(?:Supreme|High|District|Federal|Circuit|Appeals|Appellate|Criminal|Civil|Arbitration|Commercial|Constitutional|Municipal|Family|Tax|Bankruptcy|International|State|County|City|Regional|Local|Trial) Court|(?:Google|One|Cloud|Hard|Flash|Thumb|Disk|Test|Shared|Team|Network|USB) Drive|(?:Best|One|Two|Right|Wrong|Long|Half|Each|No|Any) Way|(?:First|Second|Third|Last|Hour) Place)\b/i;
+const FLAT = '(?:,? {0,2}(?:[Aa]pt\\.?|[Aa]partment|[Ff]lat|[Oo]ffice|[Rr]oom|[Ss]uite|[Ss]te\\.?|[Uu]nit|[Ff]loor|[Ff]l\\.?|No\\.?|#) {0,2}\\d+[A-Za-z]?){0,2}';
 const CORPORATE_FOLLOW =
   /^ (?:LLC|LLP|LP|Ltd\.?|Inc\.?|Corp\.?|Corporation|Co\.?|PLC|GmbH|JSC|Holdings|Group|Systems|Studio|Services|Solutions|Rentals|Fitness|Bank|Company|Limited|Partners|Associates|Enterprises|Properties|Management)\b/i;
 const ENGLISH_CONTRACT_WORD =
-  /^(?:hiring|manager|sir|madam|team|colleagues?|agreement|contract|annex|appendix|schedule|landlord|tenant|lessor|lessee|employer|employee|lender|borrower|seller|buyer|purchaser|customer|client|contractor|consultant|provider|supplier|agent|party|parties|company|limited|liability|llp|llc|ltd|inc|corp|corporation|plc|jsc|holdings|systems|studio|rentals|fitness|bank|republic|kazakhstan|civil|labou?r|code|law|court|service|services|rental|lease|loan|sale|work|the|this|and|of|in|general|director|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|iin|bin|ssn|iban|apartment|street|suite|drive|way|section|article|clause|account|holder|member|subscriber|guarantor|witness)$/i;
+  /^(?:hiring|manager|sir|madam|team|colleagues?|web|agreement|contract|annex|appendix|schedule|landlord|tenant|lessor|lessee|employer|employee|lender|borrower|seller|buyer|purchaser|customer|client|contractor|consultant|provider|supplier|agent|party|parties|company|limited|liability|llp|llc|ltd|inc|corp|corporation|plc|jsc|holdings|systems|studio|rentals|fitness|bank|republic|kazakhstan|civil|labou?r|code|law|court|service|services|rental|lease|loan|sale|work|the|this|and|of|in|general|director|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|iin|bin|ssn|iban|apartment|street|suite|drive|way|section|article|clause|account|holder|member|subscriber|guarantor|witness)$/i;
 
 // Common English first names, and Kazakh and Russian ones in Latin letters.
 const LATIN_FIRST_NAMES =
@@ -461,9 +481,10 @@ const ENGLISH_RULES = [
 
 // High-signal English addresses, honorifics and known first-name + surname pairs
 // stay unambiguous even inside Cyrillic-heavy bilingual contracts.
+const ENGLISH_NUMBERED_STREET = new RegExp(`${START}\\d+[A-Za-z]? (?:${LATIN_STREET_WORD} ){1,3}${STREET_NUMBERED}${FLAT}`, 'gu');
 RULES.push(
-  ['АДРЕС', new RegExp(`${START}\\d+[A-Za-z]? (?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET_NUMBERED}${FLAT}`, 'gu')],
-  ['АДРЕС', new RegExp(`${START}(?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET},? *\\d+[A-Za-z]?${FLAT}`, 'gu')],
+  ['АДРЕС', (text) => [...text.matchAll(ENGLISH_NUMBERED_STREET)].filter(([hit]) => !NON_ADDRESS_PHRASE.test(hit))],
+  ['АДРЕС', new RegExp(`${START}(?:${LATIN_STREET_WORD} ){1,3}${STREET},? {0,2}\\d+[A-Za-z]?${FLAT}`, 'gu')],
   ['ИМЯ', findEnglishPersons(`(?<=\\b(?:Mr|Mrs|Ms|Miss|Dr)\\.? )${LATIN_NAME}(?: ${LATIN_NAME}){0,2}`)],
   ['ИМЯ', findEnglishPersons(`${START}(?:${LATIN_FIRST_NAMES}) ${LATIN_SURNAME}${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} (?:${LATIN_FIRST_NAMES})${END}`)],

@@ -384,7 +384,7 @@ function renderInfo() {
   $('on-chain').hidden = onChain === 0;
   $('on-chain').textContent = t('onChain', { n: onChain });
   // Without a real exchange rate there is no honest number of dollars.
-  $('totals').hidden = completed === 0 || info?.stats?.earnedCents === null;
+  $('totals').hidden = completed === 0 || info?.stats?.earnedCents == null;
   $('totals').textContent = t(info?.network === 'test' ? 'totalsTest' : 'totals', {
     n: completed,
     earned: (earnedCents / 100).toFixed(2),
@@ -406,9 +406,13 @@ function renderEconomics() {
   $('economics').hidden = !info || currentStep !== 'write';
   if (!info) return;
   const unit = info.network === 'main' ? 'ZEC' : 'TAZ';
-  const priceUsd = info.priceCents ? ` · ~$${(info.priceCents / 100).toFixed(2)}` : '';
+  const zats = safeBigInt(info.zatoshis, 0n);
+  const hasUsd = typeof info.priceCents === 'number' && Number.isFinite(info.priceCents) && info.priceCents > 0;
+  const priceParts = [];
+  if (zats > 0n) priceParts.push(`${formatZec(zats)} ${unit}`);
+  if (hasUsd) priceParts.push(`~$${(info.priceCents / 100).toFixed(2)}`);
   $('econ-price').textContent = `${info.tenge} ₸`;
-  $('econ-price-sub').textContent = `${formatZec(safeBigInt(info.zatoshis))} ${unit}${priceUsd}`;
+  $('econ-price-sub').textContent = priceParts.join(' · ');
 
   const { completed = 0, spentCents = 0, onChain = 0 } = info.stats ?? {};
   const hasLiveCost = completed > 0 && spentCents > 0;
@@ -421,7 +425,7 @@ function renderEconomics() {
     $('econ-cost-sub').textContent = t('econCostSampleSub');
   }
 
-  if (info.priceCents) {
+  if (hasUsd) {
     const netCents = Math.max(0, info.priceCents - avgCents);
     // Ratio of net remainder to AI cost so the multiple matches the displayed figure.
     const ratio = Math.max(1, Math.floor(netCents / avgCents));
@@ -847,9 +851,10 @@ async function payDemo() {
     const { demo } = await api('POST', '/demo-payment', { id, memo: buildMemo(fromBase64Url(order.key)) });
     if (order?.id !== id) return;
     status = { ...status, demo };
-  } catch {
+  } catch (error) {
     if (order?.id !== id) return;
-    status = { ...status, demo: 'failed' };
+    const limited = error.status === 429 || error.message === 'limit_reached';
+    status = { ...status, demo: limited ? 'limit' : 'failed' };
   } finally {
     $('demo-pay').disabled = false;
   }
@@ -1152,7 +1157,7 @@ async function poll({ showPay = false } = {}) {
       saveOrder();
     }
     if (answer.state === 'done') {
-      order.txids = answer.txids;
+      order.txids = validTxids(answer.txids);
       order.times = answer.times ?? null;
       order.block = answer.block ?? null;
       order.done = true;

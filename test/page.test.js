@@ -8,7 +8,7 @@ import { register, registerHooks } from 'node:module';
 import { test } from 'node:test';
 
 import { TEXTS } from '../public/i18n.js';
-import { buildMemo, createOrderKey, deriveOrderId, fingerprint, seal, toBase64Url } from '../src/shared/envelope.js';
+import { buildMemo, createOrderKey, deriveErasePassword, deriveOrderId, fingerprint, seal, toBase64Url } from '../src/shared/envelope.js';
 import { redact } from '../src/shared/redact.js';
 import { decodeShareFragment, encodeShareFragment } from '../src/shared/share.js';
 import { buildPaymentUri } from '../src/shared/zip321.js';
@@ -2525,4 +2525,120 @@ test('one button attacks a trial order on the server, and a closed server is not
   await page.$('cheat-start').click();
   await page.waitUntil(() => page.$('cheat-summary').dataset.tone === 'problem', 'the refusal is shown');
   assert.equal(page.$('cheat-summary').textContent, TEXTS.en.cheatUnavailable);
+});
+
+test('Authorization header on memo recovery, server restart, deleted order, unauth/legacy response, demo 429 limit, and null price/aiDown', async (t) => {
+  const key = createOrderKey();
+  const id = await deriveOrderId(key);
+  const expectedAuth = `Sybyr ${await deriveErasePassword(key)}`;
+  const review = { isContract: true, documentType: 'Lease', summary: 'Checked.', findings: [], missing: [], costCents: 2, model: 'm' };
+  const sealedAnswer = toBase64Url(await seal(key, 'answer', JSON.stringify(review)));
+  const txid = 'a'.repeat(64);
+  const seenAuthHeaders = [];
+
+  // 1. Memo recovery sends Authorization: Sybyr <password> and receives txids/block/times.
+  const recPage = await openPage(t, {
+    fetch: async (url, options) => {
+      if (url === '/api/info') return json(200, { ...INFO, aiDown: null, priceCents: null, zatoshis: null, stats: { completed: 1, earnedCents: null, spentCents: 2, onChain: 1 } });
+      if (url === `/api/orders/${id}`) {
+        seenAuthHeaders.push(options?.headers?.Authorization ?? null);
+        return json(200, {
+          state: 'done',
+          answer: sealedAnswer,
+          txids: [txid],
+          block: 4_764_321,
+          times: { created: 1_700_000_000_000, paid: 1_700_000_060_000, answered: 1_700_000_090_000 },
+        });
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await recPage.waitUntil(() => !recPage.$('economics').hidden, 'info loaded');
+  // Price without USD and without zatoshis: never renders "0 TAZ" or "$" in economics/totals.
+  assert.equal(recPage.$('ai-down').hidden, true);
+  assert.equal(recPage.$('econ-price-sub').textContent, '', 'must not render 0 TAZ when zatoshis is null');
+  assert.equal(recPage.$('econ-margin').textContent, '—');
+  assert.equal(recPage.$('totals').hidden, true);
+
+  recPage.$('recover-memo').value = buildMemo(key);
+  await recPage.$('recover-open').click();
+  await recPage.waitUntil(() => !recPage.$('step-result').hidden, 'memo recovered review');
+  assert.deepEqual(seenAuthHeaders, [expectedAuth]);
+  assert.ok(recPage.$('proof').textContent.includes(txid.slice(0, 12)));
+  assert.ok(recPage.$('cost').textContent.includes('500') && !recPage.$('cost').textContent.includes('~'));
+  await recPage.close();
+
+  // 2. Legacy/unauth response omitting txids, block, times still decrypts cleanly without crashing.
+  const legacyPage = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === `/api/orders/${id}`) return json(200, { state: 'done', answer: sealedAnswer });
+      return json(404, { error: 'not_found' });
+    },
+  });
+  legacyPage.$('recover-memo').value = buildMemo(key);
+  await legacyPage.$('recover-open').click();
+  await legacyPage.waitUntil(() => !legacyPage.$('step-result').hidden, 'legacy review opened');
+  assert.equal(legacyPage.$('proof').hidden, true);
+  assert.ok(legacyPage.$('report').textContent.includes('Lease'));
+  await legacyPage.close();
+
+  // 3. Server restart (404 -> bringBack -> poll with Authorization), demo 429 limit, and deleted order (422 -> lost, stops polling).
+  let phase = 'waiting';
+  let postRestores = 0;
+  let pollsAfterLost = 0;
+  const flowAuths = [];
+  const flowPage = await openPage(t, {
+    fetch: async (url, options) => {
+      if (url === '/api/info') return json(200, { ...INFO, demoPayment: true });
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders' && options?.method === 'POST') {
+        const body = JSON.parse(options.body);
+        if (body.restore) {
+          postRestores += 1;
+          if (phase === 'deleted') return json(422, { error: 'bad_ticket' });
+          phase = 'restored';
+        }
+        return json(201, { address: `utest1${'q'.repeat(70)}`, zatoshis: '160000', network: 'test', createdAt: Date.now(), ticket: 'signed-ticket' });
+      }
+      if (url === '/api/demo-payment') return json(429, { error: 'too_many_payments' });
+      if (url.startsWith('/api/orders/')) {
+        flowAuths.push(options?.headers?.Authorization ?? null);
+        if (phase === 'restarted' || phase === 'deleted') {
+          if (phase === 'deleted') pollsAfterLost += 1;
+          return json(404, { error: 'not_found' });
+        }
+        return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0', txids: [] });
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await flowPage.waitUntil(() => !flowPage.$('price-pitch').hidden, 'flow info');
+  await flowPage.$('use-example').click();
+  await flowPage.$('to-review').click();
+  flowPage.setManualTimers(true);
+  await flowPage.$('to-payment').click();
+  await flowPage.waitUntil(() => !flowPage.$('step-pay').hidden && flowAuths.length >= 1, 'flow step 3 and auth poll');
+  assert.ok(flowAuths.at(-1)?.startsWith('Sybyr '));
+
+  // Demo 429 shows honest limit message instead of "try in a minute".
+  await flowPage.$('demo-pay').click();
+  await flowPage.waitUntil(() => flowPage.$('demo-status').textContent === TEXTS.ru.demo_limit, 'demo 429 limit text');
+
+  // Simulated server restart: 404 triggers bringBack, then next poll re-sends Authorization header.
+  phase = 'restarted';
+  flowPage.fireTimers();
+  await flowPage.waitUntil(() => postRestores === 1 && phase === 'restored', 'order restored after restart');
+  flowPage.fireTimers();
+  await flowPage.waitUntil(() => flowAuths.length >= 3, 're-polled after restore');
+  assert.equal(flowAuths.at(-1), flowAuths[0], 'same Authorization password sent after server restart');
+
+  // Deleted order: 404 + restore 422 -> state_lost and polling stops.
+  phase = 'deleted';
+  flowPage.fireTimers();
+  await flowPage.waitUntil(() => flowPage.$('status').textContent === TEXTS.ru.state_lost, 'deleted order becomes lost');
+  const countAtLost = pollsAfterLost;
+  flowPage.fireTimers();
+  await flowPage.tick();
+  assert.equal(pollsAfterLost, countAtLost, 'polling stops once order is lost');
 });

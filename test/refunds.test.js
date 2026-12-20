@@ -88,8 +88,8 @@ async function start(t, { pay, perDay = 20, aiCode, aiWorks = false, secret = nu
     ({ store, worker, refunder, app } = boot(new OrderStore(directory)));
     await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
   };
-  const request = async (method, path, body) => {
-    const response = await fetch(`http://127.0.0.1:${app.address().port}/api${path}`, { method, body: body && JSON.stringify(body) });
+  const request = async (method, path, body, headers) => {
+    const response = await fetch(`http://127.0.0.1:${app.address().port}/api${path}`, { method, headers, body: body && JSON.stringify(body) });
     return { status: response.status, body: await response.json() };
   };
   const order = async () => {
@@ -102,7 +102,7 @@ async function start(t, { pay, perDay = 20, aiCode, aiWorks = false, secret = nu
     return {
       id, key, password, address: body.address,
       restore: () => request('POST', '/orders', { ...fields, restore: body }),
-      read: async () => (await request('GET', `/orders/${id}`)).body,
+      read: async () => (await request('GET', `/orders/${id}`, undefined, { Authorization: `Sybyr ${password}` })).body,
       refund: (address = HOME, secret = password) => request('POST', `/orders/${id}/refund`, { password: secret, address }),
     };
   };

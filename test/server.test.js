@@ -872,3 +872,19 @@ test('one visitor cannot use up the demo payments of everybody', async (t) => {
   // A host that stops naming its visitors must not lock all of them out together.
   for (let i = 0; i < 7; i += 1) assert.equal(await ask(), 202);
 });
+
+test('a refund does not name its transaction to a stranger either', async (t) => {
+  const s = await start(t);
+  const order = await s.order();
+  const txid = 'f'.repeat(64);
+  s.store.update(order.id, { state: 'refund', refund: { state: 'sent', zatoshis: '1', txid } });
+  const { body } = await s.request('GET', `/api/orders/${order.id}`);
+  assert.deepEqual([body.state, body.refund.state, body.refund.txid], ['refund', 'sent', null]);
+  assert.ok(!JSON.stringify(body).includes(txid));
+  assert.equal((await order.look()).refund.txid, txid);
+  // The name of the scheme may be written in any case, the password may not.
+  const password = await deriveErasePassword(order.orderKey);
+  const ask = async (value) => (await s.request('GET', `/api/orders/${order.id}`, undefined, { Authorization: value })).body.refund.txid;
+  assert.equal(await ask(`sybyr ${password}`), txid);
+  assert.equal(await ask(`Sybyr ${password.toUpperCase()}`), null);
+});
