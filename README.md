@@ -16,7 +16,7 @@
 
 ## Try it in two minutes, without installing anything
 
-Open https://sybyr.onrender.com. The coins are free test coins. The free host falls asleep when nobody visits, so the first page and the first order may take a minute each; the page says what it is waiting for.
+Open https://sybyr.onrender.com. The coins are free test coins. The free host may restart the site at any time, and the first page after that can take a minute; the page says what it is waiting for.
 
 1. Press *Use the example*, then *Hide personal data*. The black bars are applied in your browser.
 2. Press *Encrypt and pay*. Until the payment arrives, the server holds only ciphertext. Open *See what was sent to the server* to check that yourself.
@@ -201,7 +201,7 @@ Optional settings in `.env`: `PRICE_KZT` (default 500), `REFUNDS_PER_DAY` (20), 
 <details>
 <summary>How our live site runs on a free host that may wipe its disk</summary>
 
-[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet and sends refunds. That wallet runs for a minute when the server starts and during a payment, works through one payment at a time, and has a daily limit, which starts over when the server restarts. Such a host may wipe its disk at any time: the wallet rebuilds itself from the chain in about a minute, orders are taken meanwhile with addresses prepared from the viewing key, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
+[`render.yaml`](render.yaml) and [`scripts/start-hosted.sh`](scripts/start-hosted.sh) run wallet and site in a single container, for example on Render's free plan. The server gets a viewing key and never the merchant's seed phrase. It also holds a second, tiny wallet with worthless test coins, which pays for the example when a visitor has no wallet and sends refunds. That wallet runs for a minute when the server starts and during a payment, works through one payment at a time, and has a daily limit, which starts over when the server restarts. Such a host puts a site to sleep after 15 minutes without visitors, so until the end of December 2026 the site opens its own page every ten minutes ([`src/server/awake.js`](src/server/awake.js)). It may also wipe its disk at any time: the wallet rebuilds itself from the chain in about a minute, orders are taken meanwhile with addresses prepared from the viewing key, an open page brings its order back, and finished reviews are lost, which the page says. An order whose tab was closed before the review is lost as well. It runs our live site, https://sybyr.onrender.com, where a real order took 66 seconds from start to review. In our test under the limits of that plan it used about 70 MB of memory at rest and 342 MB at most, while the demo wallet was paying.
 
 </details>
 

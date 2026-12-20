@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { AddressBook } from './addresses.js';
 import { createApp } from './app.js';
+import { keepAwake } from './awake.js';
 import { DemoPayer } from './demo-payer.js';
 import { folders } from './folders.js';
 import { OrderStore } from './orders.js';
@@ -147,6 +148,11 @@ app.listen(PORT, HOST, () => {
   console.log(`Sybyr (${network}net) is at http://${shown}:${PORT}`);
   console.log(canSpend ? 'This server can spend from its wallet.' : 'This server sees payments but cannot spend.');
 });
+
+// Render names the public address of the site.
+if (env.KEEP_AWAKE_UNTIL && env.RENDER_EXTERNAL_URL) {
+  keepAwake({ url: env.RENDER_EXTERNAL_URL, until: env.KEEP_AWAKE_UNTIL });
+}
 
 async function watchPayments() {
   let walletDown = false;

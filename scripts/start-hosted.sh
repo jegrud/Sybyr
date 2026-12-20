@@ -48,6 +48,8 @@ done
 
 # Render's proxy overwrites this header, so a visitor cannot pretend to be others.
 export HOST=0.0.0.0 VISITOR_HEADER=cf-connecting-ip TEMPORARY=yes
+# While the project is being judged nobody should wait for a sleeping site.
+export KEEP_AWAKE_UNTIL=${KEEP_AWAKE_UNTIL:-2026-12-31}
 node src/server/index.js &
 SITE_PID=$!
 
