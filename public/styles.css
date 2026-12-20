@@ -680,6 +680,7 @@ textarea.sheet:hover { border-color: var(--ink-soft); }
 .hide-word-row button { flex: 1 1 auto; }
 .hide-word-hint { margin: 0 0 1.25rem; font-size: .875rem; }
 #step-review .note { margin: .625rem 0 0; }
+#step-review .hide-word-hint { margin: 0 0 1.25rem; }
 .consent { display: flex; gap: .75rem; align-items: flex-start; max-width: 46rem; margin: 1.25rem 0 0; padding: 1rem 1.25rem; border-radius: var(--radius-field); background: var(--ground); font-size: .9375rem; line-height: 1.45; cursor: pointer; }
 
 #step-review .actions {
@@ -1205,7 +1206,13 @@ main:has(#economics:not([hidden])) + footer #on-chain { display: none; } /* The 
   .actions > * { flex: 1 1 100%; }
   #step-review .actions .primary { flex: 1 1 auto; }
   #step-review .actions #back { flex: 0 0 auto; }
-  .fields dd { flex-wrap: wrap; }
+  /* Copy stays beside the value, so the code to scan comes sooner. */
+  .fields dd { flex-wrap: nowrap; }
+  .fields dd code { min-width: 0; }
+  /* After a review there are many things to do: the first one wide, the others in pairs. */
+  #step-result > .actions { display: grid; grid-template-columns: 1fr 1fr; }
+  #step-result > .actions button { padding-inline: .75rem; font-size: .9375rem; }
+  #step-result > .actions :is(.primary, #to-letter, #erase-now, #new-order) { grid-column: 1 / -1; }
   .fields .large code { font-size: 1.5rem; }
 }
 
