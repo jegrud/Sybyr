@@ -4,6 +4,7 @@ const folder = (path) => new URL(`../../${path}/`, import.meta.url);
 
 export const folders = {
   '/': folder('public'),
+  '/fonts/': folder('public/fonts'),
   '/shared/': folder('src/shared'),
   '/samples/': folder('samples'),
   '/vendor/': folder('node_modules/qrcode-generator/dist'),

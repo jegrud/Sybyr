@@ -699,6 +699,7 @@ test('pages are served with a strict policy and nothing else is reachable', asyn
   const page = await fetch(`${s.base}/`);
   assert.equal(page.status, 200);
   assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
+  assert.match(page.headers.get('content-security-policy'), /font-src 'self';/, 'the typeface comes from here too');
   assert.equal(page.headers.get('set-cookie'), null);
   assert.equal((await fetch(`${s.base}/shared/envelope.js`)).status, 200);
   for (const path of ['/.env', '/shared/../server/app.js', '/shared/%2e%2e/server/app.js', '/nope']) {

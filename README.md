@@ -52,10 +52,13 @@ The AI behind the site can be unreachable: on December 20 inference at Overpay r
 
 ## 1. Team
 
+**vtiposhniki**, a team of three from Kazakhstan.
+
 | Name | Role |
 | --- | --- |
-| _to be filled in_ | Project owner, testing, demo |
-| _to be filled in_ | PDF import, hiding of personal data |
+| Myrzabek ([jegrud](https://github.com/jegrud)) | Team lead: idea, product decisions, testing, hosting, demo video |
+| Ilias ([Ilias-AK](https://github.com/Ilias-AK)) | PDF import, hiding of personal data, failure tests, Kazakh texts |
+| _third name to be filled in_ | Independent check of the finished project with 9 contracts of their own |
 
 ## 2. Project description
 
@@ -355,7 +358,7 @@ Code that spends money on its own should rather do too little than too much:
 
 - **Before the event:** nothing. The first commit is from December 19, 2026.
 - **AI:** most of the code, tests and documentation were written by Claude (Anthropic) in Claude Code, which also ran the live checks described above, reviews every change and merges it. Gemini Neon in Google Antigravity reviewed the code and proved more than 20 faults with scripts in four rounds, almost all of which were then fixed, most of them with tests. Since December 20 it also writes code: the tests of the page itself, stricter reading of Word files, and later improvements of the page. It corrected the Kazakh texts and advised on the category. Two teammates reviewed the code and the site with Claude and found more faults, which are tests now as well. The team chose the direction, made the decisions, and owns the accounts and the repository.
-- **Third-party code:** `qrcode-generator` (MIT) and `pdfjs-dist` (Apache-2.0). zecd (Apache-2.0 or MIT) is a separate program and is not part of this repository.
+- **Third-party code:** `qrcode-generator` (MIT) and `pdfjs-dist` (Apache-2.0). The typeface is [Onest](public/fonts/OFL.txt) (SIL Open Font License), served from our own site. zecd (Apache-2.0 or MIT) is a separate program and is not part of this repository.
 - **Service:** ZEC exchange rate from CoinGecko, or from Kraken and [ExchangeRate-API](https://www.exchangerate-api.com) if it refuses. No customer data is sent there.
 
 ## 10. Repository map
