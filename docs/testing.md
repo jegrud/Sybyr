@@ -110,6 +110,17 @@ Only the first run was on contracts the prompt had never met. The list was writt
 
 So the paid review misses very little and is still strict: a quarter of the fair clauses get a question mark. The lists and every flagged clause are in [`eval/unseen.md`](../eval/unseen.md); `npm run eval:unseen` repeats it for about 70 cents.
 
+## Other browsers
+
+On December 20 a Playwright script, installed outside this repository, walked the whole path against `npm run dev` in Firefox and in WebKit, the engine of Safari, at 1280 and at 375 pixels wide. The payment was the simulated one: the script pasted the payment link into the `npm run dev` process.
+
+| Browser | Version | Passed | Not passed or not checked |
+| --- | --- | --- | --- |
+| Firefox | 162.0.1 | 17 of 17 steps at each width | Firefox warns once that it "reordered microtasks"; it is a warning, not an error, and nothing on the page changes |
+| WebKit | 27.2 (Playwright build for Windows) | 17 of 17 steps at each width | not Safari itself, not on an iPhone or a Mac |
+
+The steps: Kazakh, Russian and English with nothing wider than the window and no empty text; opening a .txt, a .docx and a .pdf; the example with 8 values hidden; encryption and *See what was sent to the server* with all 4 checks green; payment and review; the letter; *Show to someone else* with names, opened in a new tab; comparing versions; the memo in a clean window; *Erase from the server*; *Try to cheat us* with every request unfolded, 8 attempts blocked; *Attack it yourself*. The console showed no errors in Firefox. In WebKit the only errors were the 403, 404 and 409 answers to the attacks, and a stylesheet that the screenshot tool itself injects, which our Content-Security-Policy refuses; without screenshots it does not appear.
+
 ## Live checks
 
 **Live checks**, which use the real network:
