@@ -10,7 +10,7 @@ import {
   parseMemo,
   unseal,
 } from './envelope.js';
-import { isShieldedAddress, parseZec } from './zip321.js';
+import { inspectAddress, isShieldedAddress, parseZec } from './zip321.js';
 
 const EDGE = 48;
 const EMBEDDED_MEMO = /(?:^|\s)(SYBYR1 [A-Za-z0-9_-]{43})(?![^\s\0])/;
@@ -59,18 +59,21 @@ export function extractAccessKey(input) {
     const match = /^zcash:([a-z0-9]+)\?([^#]+)$/i.exec(trimmed);
     if (!match) return null;
     try {
-      const address = match[1].toLowerCase();
+      const rawAddress = match[1];
+      const address = rawAddress.toLowerCase();
       const params = new URLSearchParams(match[2]);
       const encodedMemo = params.get('memo');
       if (!encodedMemo) return null;
       const decodedMemo = new TextDecoder('utf-8', { fatal: true }).decode(fromBase64Url(encodedMemo));
       const key = parseMemo(decodedMemo);
       if (!key) return null;
+      const hintedNet = /^(?:u1|zs1|tex1|t1|t3)/.test(address) ? 'main' : 'test';
+      const addressInfo = inspectAddress(rawAddress, hintedNet);
       const network = isShieldedAddress(address, 'main')
         ? 'main'
         : isShieldedAddress(address, 'test')
           ? 'test'
-          : null;
+          : addressInfo.network;
       let zatoshis = null;
       if (params.get('amount')) {
         try {
@@ -83,7 +86,7 @@ export function extractAccessKey(input) {
         key,
         memo: buildMemo(key),
         source: 'uri',
-        uri: { address, network, zatoshis },
+        uri: { address, network, zatoshis, addressInfo },
       };
     } catch {
       return null;

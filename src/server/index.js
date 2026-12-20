@@ -16,6 +16,7 @@ import { createRefundMarks, Refunder } from './refunds.js';
 import { readSettings, Treasury } from './treasury.js';
 import { Worker } from './worker.js';
 import { ZecdClient } from './zecd.js';
+import { isPayableAddress } from '../shared/zip321.js';
 
 const { env } = process;
 const PORT = Number(env.PORT ?? 3000);
@@ -126,6 +127,7 @@ function createRefunder() {
     largest: demoWallet ? 500_000n : null,
     pay: (...payments) => sender.pay(...payments),
     onFailed: (id) => worker.rescan(id),
+    isAddress: isPayableAddress,
   });
 }
 

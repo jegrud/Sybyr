@@ -11,7 +11,7 @@ import { TEXTS } from '../public/i18n.js';
 import { buildMemo, createOrderKey, deriveErasePassword, deriveOrderId, fingerprint, seal, toBase64Url } from '../src/shared/envelope.js';
 import { redact } from '../src/shared/redact.js';
 import { decodeShareFragment, encodeShareFragment } from '../src/shared/share.js';
-import { buildPaymentUri } from '../src/shared/zip321.js';
+import { buildPaymentUri, encodeUnifiedAddress } from '../src/shared/zip321.js';
 
 // The server maps /shared/ and /vendor/ onto other folders (see folders.js).
 function resolveBrowserImport(specifier, context, nextResolve) {
@@ -842,8 +842,11 @@ test('economics panel renders active auto-refill states and report download crea
   await page.$('recover-open').click();
   await page.waitUntil(() => !page.$('step-result').hidden, 'recovered review');
   assert.equal(page.$('receipt').hidden, false);
-  assert.equal(page.$('receipt-checks').children[0].textContent, TEXTS.ru.receiptRecovered);
-  assert.equal(page.$('receipt-checks').children[1].textContent, TEXTS.ru.receiptKeyRecovered);
+  assert.ok(page.$('receipt-checks').children[0].textContent.includes(TEXTS.ru.receiptRecovered));
+  assert.equal(page.$('receipt-checks').children[0].dataset.source, 'browser');
+  assert.ok(page.$('receipt-checks').children[1].textContent.includes(TEXTS.ru.receiptKeyRecovered));
+  assert.equal(page.$('receipt-checks').children[1].dataset.source, 'zcash');
+  assert.equal(page.$('receipt-checks').children[2].dataset.source, 'server');
   assert.equal(page.$('proof').hidden, true, 'testnet explorer link stays hidden on mainnet');
 
   await page.$('save-report').click();
@@ -893,9 +896,12 @@ test('demo-paid order remembers across reload that the key passed through our se
   done = true;
   const reloaded = await openPage(t, { fetch: handleFetch, initialStorage: sharedStorage });
   await reloaded.waitUntil(() => !reloaded.$('step-result').hidden, 'reloaded finished review');
-  assert.equal(reloaded.$('receipt-checks').children[1].textContent, TEXTS.ru.receiptKeyDemo);
+  assert.ok(reloaded.$('receipt-checks').children[1].textContent.includes(TEXTS.ru.receiptKeyDemo));
+  assert.equal(reloaded.$('receipt-checks').children[1].dataset.source, 'warn');
+  assert.ok(reloaded.$('receipt-checks').children[1].textContent.includes(TEXTS.ru.trustDemoServer));
   await reloaded.languageButton('en').click();
-  assert.equal(reloaded.$('receipt-checks').children[1].textContent, TEXTS.en.receiptKeyDemo);
+  assert.ok(reloaded.$('receipt-checks').children[1].textContent.includes(TEXTS.en.receiptKeyDemo));
+  assert.ok(reloaded.$('receipt-checks').children[1].textContent.includes(TEXTS.en.trustDemoServer));
 });
 
 test('clipboard permission errors fall back cleanly instead of failing silently', async (t) => {
@@ -1056,14 +1062,23 @@ test('recovery inspects bearer keys and ZIP-321 links offline, and opens the rev
     },
   });
 
-  // Pasting a full ZIP-321 link shows offline HKDF derivation without hitting the server.
-  page.$('recover-memo').value = uri;
+  // Pasting a full ZIP-321 link with a real ZIP-316 address shows offline HKDF derivation and pool info.
+  const validUa = encodeUnifiedAddress('utest', [{ typecode: 0x03, bytes: new Uint8Array(43).fill(0x42) }]);
+  const validUri = buildPaymentUri({ address: validUa, zatoshis: 160_000n, memo, network: 'test' });
+  page.$('recover-memo').value = validUri;
   await page.$('recover-memo').dispatch('input');
   await page.waitUntil(() => !page.$('recover-preview').hidden, 'offline key preview');
   assert.equal(orderCalls, 0, 'offline inspection must not contact the server');
   assert.equal(page.$('recover-preview').dataset.tone, 'good');
   assert.ok(page.$('recover-preview').textContent.includes(id));
   assert.ok(page.$('recover-preview').textContent.includes('0.0016 TAZ'));
+  assert.ok(page.$('recover-preview').textContent.includes('ZIP-316 · Orchard · testnet'));
+
+  // A 1-character typo in the link address is flagged in the preview while still deriving the key.
+  page.$('recover-memo').value = uri;
+  await page.$('recover-memo').dispatch('input');
+  await page.waitUntil(() => page.$('recover-preview').textContent.includes(TEXTS.ru.keyInspectAddressBad), 'bad checksum warning');
+  assert.equal(orderCalls, 0);
 
   // Clicking Open review extracts the key from the ZIP-321 link and opens the finished review.
   await page.$('recover-open').click();
@@ -1075,6 +1090,7 @@ test('recovery inspects bearer keys and ZIP-321 links offline, and opens the rev
 test('refund form rejects transparent and wrong-network addresses in the browser before calling the server', async (t) => {
   let orderId = null;
   let refundRequests = 0;
+  let lastRefundAddress = null;
   const page = await openPage(t, {
     fetch: async (url, options = {}) => {
       if (url === '/api/info') return json(200, INFO);
@@ -1093,6 +1109,7 @@ test('refund form rejects transparent and wrong-network addresses in the browser
       }
       if (url === `/api/orders/${orderId}/refund`) {
         refundRequests += 1;
+        lastRefundAddress = JSON.parse(options.body).address;
         return json(202, {
           state: 'refund',
           zatoshis: '160000',
@@ -1119,21 +1136,43 @@ test('refund form rejects transparent and wrong-network addresses in the browser
   await page.$('refund-send').click();
   assert.equal(refundRequests, 0, 'transparent address must never be posted to the server');
 
-  // 2) Mainnet shielded address on testnet: blocked locally, never sent.
-  page.$('refund-address').value = `u1${'q'.repeat(100)}`;
+  // 2) Mainnet ZIP-316 Unified Address on testnet: blocked locally, never sent.
+  const mainUa = encodeUnifiedAddress('u', [{ typecode: 0x03, bytes: new Uint8Array(43).fill(0x11) }]);
+  page.$('refund-address').value = mainUa;
   await page.$('refund-address').dispatch('input');
   assert.equal(page.$('refund-hint').dataset.tone, 'problem');
   assert.ok(page.$('refund-hint').textContent.includes('другой сети'));
   await page.$('refund-send').click();
   assert.equal(refundRequests, 0, 'wrong-network address must never be posted to the server');
 
-  // 3) Valid testnet shielded address: green local confirmation and sent cleanly.
-  page.$('refund-address').value = `utest1${'p'.repeat(100)}`;
+  // 3) 1-character typo in a valid testnet UA: caught locally by Bech32m checksum, never sent.
+  const validTestUa = encodeUnifiedAddress('utest', [
+    { typecode: 0x02, bytes: new Uint8Array(43).fill(0x22) },
+    { typecode: 0x03, bytes: new Uint8Array(43).fill(0x33) },
+  ]);
+  const typoUa = `${validTestUa.slice(0, 15)}${validTestUa[15] === 'q' ? 'p' : 'q'}${validTestUa.slice(16)}`;
+  page.$('refund-address').value = typoUa;
+  await page.$('refund-address').dispatch('input');
+  assert.equal(page.$('refund-hint').dataset.tone, 'problem');
+  assert.equal(page.$('refund-hint').textContent, TEXTS.ru.refundBadChecksum);
+  await page.$('refund-send').click();
+  assert.equal(refundRequests, 0, 'typo address must never be posted to the server');
+
+  // 4) Sapling-only UA: verified with clear Sapling note across languages.
+  const saplingOnlyUa = encodeUnifiedAddress('utest', [{ typecode: 0x02, bytes: new Uint8Array(43).fill(0x44) }]);
+  page.$('refund-address').value = saplingOnlyUa;
   await page.$('refund-address').dispatch('input');
   assert.equal(page.$('refund-hint').dataset.tone, 'good');
-  assert.equal(page.$('refund-hint').textContent, TEXTS.ru.refundAddressOk);
+  assert.ok(page.$('refund-hint').textContent.includes('Sapling'));
+
+  // 5) Valid testnet Unified Address (even pasted in ALL CAPS): verified with pools and sent lowercased.
+  page.$('refund-address').value = validTestUa.toUpperCase();
+  await page.$('refund-address').dispatch('input');
+  assert.equal(page.$('refund-hint').dataset.tone, 'good');
+  assert.ok(page.$('refund-hint').textContent.includes('Orchard + Sapling'));
   await page.$('refund-send').click();
   assert.equal(refundRequests, 1);
+  assert.equal(lastRefundAddress, validTestUa, 'uppercase Bech32m address must be lowercased before sending');
 });
 
 test('an AI that cannot be reached is named before the payment, and the example is offered meanwhile', async (t) => {
@@ -1315,7 +1354,7 @@ test('cancelling an order while demo-pay or refund is in flight does not crash',
   await page.$('to-review').click();
   await page.$('to-payment').click();
   await page.waitUntil(() => !page.$('refund').hidden, 'refund form');
-  page.$('refund-address').value = `utest1${'p'.repeat(100)}`;
+  page.$('refund-address').value = encodeUnifiedAddress('utest', [{ typecode: 0x03, bytes: new Uint8Array(43).fill(0x55) }]);
   const refundClick = page.$('refund-send').click();
   await page.waitUntil(() => typeof releaseRefund === 'function', 'refund in flight');
   await page.$('cancel').click();
@@ -2641,4 +2680,120 @@ test('Authorization header on memo recovery, server restart, deleted order, unau
   flowPage.fireTimers();
   await flowPage.tick();
   assert.equal(pollsAfterLost, countAtLost, 'polling stops once order is lost');
+});
+
+test('receipt shows trust-source badges, collapsed honest limits, and exports clean JSON without secrets or PII', async (t) => {
+  const review = {
+    isContract: true,
+    documentType: 'Договор аренды',
+    summary: 'Найден риск по депозиту.',
+    findings: [
+      { severity: 'high', quote: 'Депозит не возвращается.', problem: 'Риск для [ИМЯ_1].', suggestion: 'Вернуть.' },
+    ],
+    missing: [],
+    costCents: 3,
+    model: 'claude-sonnet',
+    recorded: '2026-12-19',
+  };
+  let orderId = null;
+  let sealedDoc = null;
+  let capturedBlob = null;
+  const savedStorage = new Map();
+  const txid = 'b'.repeat(64);
+  const address = encodeUnifiedAddress('utest', [{ typecode: 0x03, bytes: new Uint8Array(43).fill(0x7a) }]);
+  const secretName = 'Сериков Алмас Болатұлы';
+  const secretIin = '020202500456';
+  const contract = `ДОГОВОР АРЕНДЫ. Арендатор ${secretName}, ИИН ${secretIin}, тел. +7 701 123 45 67. Депозит 500 000 тенге не возвращается при досрочном выезде.`;
+
+  const origCreate = URL.createObjectURL;
+  const origRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = (blob) => {
+    capturedBlob = blob;
+    return 'blob:receipt';
+  };
+  URL.revokeObjectURL = () => {};
+  t.after(() => {
+    URL.createObjectURL = origCreate;
+    URL.revokeObjectURL = origRevoke;
+  });
+
+  const page = await openPage(t, {
+    initialStorage: savedStorage,
+    fetch: async (url, options = {}) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/api/orders') {
+        const body = JSON.parse(options.body);
+        orderId = body.id;
+        sealedDoc = body.document;
+        return json(201, { address, zatoshis: '160000', network: 'test' });
+      }
+      if (url === `/api/orders/${orderId}`) {
+        const stored = JSON.parse(savedStorage.get('sybyr-order'));
+        const keyBytes = Uint8Array.from(atob(stored.key.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+        const answer = toBase64Url(await seal(keyBytes, 'answer', JSON.stringify(review)));
+        return json(200, {
+          state: 'done',
+          answer,
+          txids: [txid],
+          block: 4_764_328,
+          times: { created: 1_766_000_000_000, seen: 1_766_000_010_000, paid: 1_766_000_060_000, answered: 1_766_000_075_000 },
+        });
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  page.$('source').value = contract;
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-result').hidden, 'finished review step');
+
+  // Trust-source badges on each row across RU/EN/KK.
+  const rows = page.$('receipt-checks').children;
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map((r) => r.dataset.source), ['browser', 'zcash', 'server']);
+  assert.ok(rows[0].textContent.includes(TEXTS.ru.trustBrowser));
+  assert.ok(rows[1].textContent.includes(TEXTS.ru.trustZcash));
+  assert.ok(rows[2].textContent.includes(TEXTS.ru.trustServer));
+
+  // Honest limits: inside #receipt (so hidden for saved examples and shared links), collapsed, three items.
+  assert.equal(page.$('receipt-limits').open, false);
+  const receiptBlock = HTML.slice(HTML.indexOf('id="receipt"'), HTML.indexOf('</section>', HTML.indexOf('id="receipt"')));
+  for (const key of ['receiptLimitsTitle', 'receiptLimitErase', 'receiptLimitAi', 'receiptLimitWalletDb', 'saveReceiptJson']) {
+    assert.ok(receiptBlock.includes(`data-i18n="${key}"`), key);
+  }
+  assert.ok(!/<details id="receipt-limits"[^>]*\bopen\b/.test(HTML), 'limits start collapsed');
+
+  // Switch to English and verify badges translate.
+  await page.languageButton('en').click();
+  assert.ok(page.$('receipt-checks').children[0].textContent.includes(TEXTS.en.trustBrowser));
+  assert.ok(page.$('receipt-checks').children[1].textContent.includes(TEXTS.en.trustZcash));
+  assert.ok(page.$('receipt-checks').children[2].textContent.includes(TEXTS.en.trustServer));
+
+  // Export JSON receipt and verify every public field and strict absence of key/memo/PII/ciphertext.
+  const stored = JSON.parse(savedStorage.get('sybyr-order'));
+  await page.$('save-receipt-json').click();
+  assert.ok(capturedBlob instanceof Blob);
+  const rawJson = await capturedBlob.text();
+  const parsed = JSON.parse(rawJson);
+  assert.equal(parsed.schema, 'sybyr.receipt.v1');
+  assert.equal(parsed.orderId, orderId);
+  assert.equal(parsed.network, 'test');
+  assert.equal(parsed.block, 4_764_328);
+  assert.deepEqual(parsed.txids, [txid]);
+  assert.equal(parsed.demoPaid, false);
+  assert.equal(parsed.recoveredByMemo, false);
+  assert.equal(parsed.recordedReviewDate, '2026-12-19');
+  assert.ok(parsed.redaction.hiddenCount >= 3);
+  assert.equal(parsed.ai.model, 'claude-sonnet');
+  assert.equal(parsed.ai.costCents, 3);
+  assert.deepEqual(
+    parsed.guarantees.map((g) => g.verifiedBy),
+    ['browser', 'zcash_shielded_memo', 'server_claim'],
+  );
+  assert.equal(parsed.limits.length, 3);
+
+  for (const forbidden of [stored.key, 'SYBYR1', secretName, 'Сериков', secretIin, '+7 701 123 45 67', address, sealedDoc.slice(0, 32), 'Депозит не возвращается']) {
+    assert.equal(rawJson.includes(forbidden), false, `JSON receipt must never leak: ${forbidden}`);
+  }
 });

@@ -26,9 +26,9 @@ import { countKinds, extractAccessKey, inspectAccessKey } from './shared/evidenc
 import { buildJournalEvents, formatBlock, formatClock, validTxids } from './shared/journal.js';
 import { quickCheck } from './shared/quick-check.js';
 import { redact, restore } from './shared/redact.js';
-import { formatReport } from './shared/report.js';
+import { buildReceiptJson, formatReport } from './shared/report.js';
 import { decodeShareFragment } from './shared/share.js';
-import { buildPaymentUri, classifyAddress, formatZec } from './shared/zip321.js';
+import { buildPaymentUri, classifyAddress, formatZec, inspectAddress } from './shared/zip321.js';
 
 const POLL_MS = 2_000;
 // The block in the header grows about once in 25 seconds on testnet.
@@ -788,6 +788,7 @@ function clearOrder() {
   $('storage-warning').hidden = true;
   $('journey-current').textContent = '';
   $('receipt').hidden = true;
+  $('receipt-limits').open = false;
   $('proof').hidden = true;
   $('cost').hidden = true;
   $('cost').textContent = '';
@@ -871,10 +872,19 @@ function refundNetwork() {
   return order?.network ?? info?.network ?? 'test';
 }
 
+function formatPools(receivers) {
+  const names = [];
+  if (receivers.includes('orchard')) names.push('Orchard');
+  if (receivers.includes('sapling')) names.push('Sapling');
+  if (receivers.includes('p2pkh') || receivers.includes('p2sh')) names.push(t('poolTransparent'));
+  return names.join(' + ');
+}
+
 function refundAlertFor(kind, network) {
   const prefix = network === 'main' ? 'u1…' : 'utest1…';
   if (kind === 'transparent') return ['refundTransparent', { prefix }];
   if (kind === 'wrong_network') return ['refundWrongNetwork', { prefix }];
+  if (kind === 'bad_checksum') return ['refundBadChecksum', {}];
   return ['refundBadAddress', {}];
 }
 
@@ -887,12 +897,16 @@ function updateRefundHint() {
     return;
   }
   const network = refundNetwork();
-  const kind = classifyAddress(address, network);
-  if (kind === 'ok') {
+  const checked = inspectAddress(address, network);
+  if (checked.status === 'ok') {
     hint.dataset.tone = 'good';
-    hint.textContent = t('refundAddressOk');
+    hint.textContent = t('refundAddressOk', { pools: formatPools(checked.receivers) });
+  } else if (checked.status === 'sapling_only') {
+    const prefix = network === 'main' ? 'u1…' : 'utest1…';
+    hint.dataset.tone = 'good';
+    hint.textContent = t('refundSaplingNote', { prefix });
   } else {
-    const [key, values] = refundAlertFor(kind, network);
+    const [key, values] = refundAlertFor(checked.status, network);
     hint.dataset.tone = 'problem';
     hint.textContent = t(key, values);
   }
@@ -919,17 +933,18 @@ async function askRefund() {
   if (!id) return;
   const address = $('refund-address').value.trim();
   const network = refundNetwork();
-  const kind = classifyAddress(address, network);
-  if (kind !== 'ok') {
-    const [key, values] = refundAlertFor(kind, network);
+  const checked = inspectAddress(address, network);
+  if (checked.status !== 'ok' && checked.status !== 'sapling_only') {
+    const [key, values] = refundAlertFor(checked.status, network);
     updateRefundHint();
     return showAlert(key, values);
   }
+  const canonicalAddress = address.toLowerCase();
   clearTimeout(pollTimer);
   $('refund-send').disabled = true;
   try {
     const password = await deriveErasePassword(fromBase64Url(order.key));
-    const next = await api('POST', `/orders/${id}/refund`, { password, address });
+    const next = await api('POST', `/orders/${id}/refund`, { password, address: canonicalAddress });
     if (order?.id !== id) return;
     status = next;
     $('refund-address').value = '';
@@ -989,7 +1004,7 @@ function renderJourney(slow) {
   current.textContent = activeTitle ? `${activeTitle}: ${activeNote}` : '';
 }
 
-function renderJournal(box, list, { times, block, txids, sealedAt = null, demoPaid = false }) {
+function renderJournal(box, list, { times, block, txids, sealedAt = null, demoPaid = false, recorded = false }) {
   const network = order?.network ?? info?.network ?? null;
   const events = buildJournalEvents({ times, block, txids, network, sealedAt });
   box.hidden = events.length === 0;
@@ -1005,7 +1020,7 @@ function renderJournal(box, list, { times, block, txids, sealedAt = null, demoPa
       const formatted = formatBlock(event.block);
       label = formatted ? t('journalPaidBlock', { block: formatted }) : t('journalPaidNoBlock');
     } else if (event.kind === 'answered') {
-      label = t('journalAnswered');
+      label = t(recorded ? 'journalAnsweredRecorded' : 'journalAnswered');
     }
     const text = element('span', { className: 'journal-text', textContent: label });
     for (const txid of event.txids) {
@@ -1091,6 +1106,26 @@ async function updateRecoverPreview() {
     element('dt', { textContent: t('sentErase') }),
     element('dd', {}, element('code', { textContent: inspected.eraseHash })),
   ];
+  if (inspected.source === 'uri' && inspected.uri?.addressInfo) {
+    const addr = inspected.uri.addressInfo;
+    const netLabel = addr.network === 'main' ? 'mainnet' : addr.network === 'test' ? 'testnet' : null;
+    let summary = null;
+    if (addr.checksumOk && (addr.hasOrchard || addr.hasSapling)) {
+      const pools = formatPools(addr.receivers);
+      const spec = addr.kind === 'unified' ? `ZIP-316 · ${pools}` : pools;
+      summary = [spec, netLabel].filter(Boolean).join(' · ');
+    } else if (addr.status === 'bad_checksum') {
+      summary = t('keyInspectAddressBad');
+    } else if (addr.status === 'transparent') {
+      summary = [t('poolTransparent'), netLabel].filter(Boolean).join(' · ');
+    }
+    if (summary) {
+      rows.push(
+        element('dt', { textContent: t('keyInspectAddress') }),
+        element('dd', {}, element('code', { textContent: summary })),
+      );
+    }
+  }
   if (inspected.source === 'uri' && inspected.uri?.zatoshis !== null) {
     const unit = inspected.uri.network === 'main' ? 'ZEC' : 'TAZ';
     rows.push(
@@ -1354,10 +1389,19 @@ function renderReviewInfo() {
       : order.address
         ? t('receiptKeyMemo')
         : t('receiptKeyRecovered');
+    const keySource = order.demoPaid ? 'warn' : 'zcash';
+    const keyBadge = order.demoPaid ? 'trustDemoServer' : 'trustZcash';
+    const receiptRow = (text, source, badgeKey) => {
+      const badge = element('span', { className: 'trust-badge', textContent: t(badgeKey) });
+      badge.dataset.source = source;
+      const item = element('li', {}, element('span', { className: 'receipt-text', textContent: text }), ' ', badge);
+      item.dataset.source = source;
+      return item;
+    };
     $('receipt-checks').replaceChildren(
-      element('li', { textContent: privacyLine }),
-      element('li', { textContent: keyLine }),
-      element('li', { textContent: t('receiptErased') }),
+      receiptRow(privacyLine, 'browser', 'trustBrowser'),
+      receiptRow(keyLine, keySource, keyBadge),
+      receiptRow(t('receiptErased'), 'server', 'trustServer'),
     );
     renderJournal($('result-journal'), $('result-journal-list'), {
       times: order.times ?? null,
@@ -1365,6 +1409,7 @@ function renderReviewInfo() {
       txids: order.txids ?? [],
       sealedAt: order.sealedAt ?? null,
       demoPaid: Boolean(order.demoPaid),
+      recorded: Boolean(review.recorded),
     });
   } else {
     $('result-journal').hidden = true;
@@ -1616,6 +1661,13 @@ $('save-report').addEventListener('click', () => {
   // The byte order mark lets the simplest Windows editors read Cyrillic.
   const url = URL.createObjectURL(new Blob(['\uFEFF', text.replaceAll('\n', '\r\n')], { type: 'text/plain' }));
   element('a', { href: url, download: 'sybyr-review.txt' }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+});
+$('save-receipt-json').addEventListener('click', () => {
+  if (!order || !review || order.saved || order.shared) return;
+  const payload = JSON.stringify(buildReceiptJson({ order, review, info }), null, 2);
+  const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+  element('a', { href: url, download: 'sybyr-receipt.json' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 });
 

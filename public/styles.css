@@ -569,7 +569,29 @@ details li { margin: .375rem 0; overflow-wrap: anywhere; }
 .receipt { margin: 1.5rem 0; padding: 1.125rem 1.375rem; border: 1px solid var(--accent); border-left: 4px solid var(--accent); border-radius: .5rem; background: var(--paper); }
 .receipt h3 { margin: 0 0 .625rem; }
 .receipt-checks { margin: 0 0 .625rem; padding-left: 1.25rem; }
-.receipt-checks li { margin: .3rem 0; }
+.receipt-checks li { margin: .42rem 0; line-height: 1.45; }
+.trust-badge {
+  display: inline-block;
+  margin-left: .4rem;
+  padding: .08rem .48rem;
+  border: 1px solid #c8c4ba;
+  border-radius: 1rem;
+  background: #f0ede6;
+  color: #454b52;
+  font-size: .78125rem;
+  font-weight: 640;
+  line-height: 1.4;
+  vertical-align: .05em;
+  white-space: nowrap;
+}
+.trust-badge[data-source="browser"] { border-color: #8fc5b9; background: #e3f3ee; color: #0d5245; }
+.trust-badge[data-source="zcash"] { border-color: #ddb65c; background: #fcf1d2; color: #6b4400; }
+.trust-badge[data-source="warn"] { border-color: #e3a396; background: #fdeae5; color: #8e2214; }
+.receipt-limits { margin: .65rem 0 0; }
+.receipt-limits ul { margin: .45rem 0 0; padding-left: 1.2rem; color: var(--muted); font-size: .90625rem; }
+.receipt-limits li { margin: .3rem 0; }
+.receipt-actions { margin: .75rem 0 0; }
+.receipt-actions button { min-height: 2.25rem; padding: .25rem .85rem; font-size: .875rem; }
 .receipt .note { margin: .45rem 0 0; }
 
 .journal {

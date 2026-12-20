@@ -11,7 +11,8 @@ import {
   seal,
   toBase64Url,
 } from '../src/shared/envelope.js';
-import { buildPaymentUri } from '../src/shared/zip321.js';
+import { buildReceiptJson } from '../src/shared/report.js';
+import { buildPaymentUri, encodeUnifiedAddress } from '../src/shared/zip321.js';
 
 test('hidden values are counted by kind and never named', () => {
   const entries = [
@@ -54,6 +55,17 @@ test('extractAccessKey and inspectAccessKey parse SYBYR1 memos, wallet notes and
   assert.equal(fromMemo.orderId, expectedId);
   assert.equal(fromMemo.eraseHash, expectedErase);
 
+  const realUa = encodeUnifiedAddress('utest', [{ typecode: 0x03, bytes: new Uint8Array(43).fill(0x19) }]);
+  const validUri = buildPaymentUri({
+    address: realUa,
+    zatoshis: 160_000n,
+    memo,
+    network: 'test',
+  });
+  const fromValidUri = await inspectAccessKey(validUri);
+  assert.equal(fromValidUri.uri.addressInfo.status, 'ok');
+  assert.deepEqual(fromValidUri.uri.addressInfo.receivers, ['orchard']);
+
   const uri = buildPaymentUri({
     address: `utest1${'q'.repeat(100)}`,
     zatoshis: 160_000n,
@@ -66,6 +78,7 @@ test('extractAccessKey and inspectAccessKey parse SYBYR1 memos, wallet notes and
   assert.equal(fromUri.eraseHash, expectedErase);
   assert.equal(fromUri.uri.network, 'test');
   assert.equal(fromUri.uri.zatoshis, 160_000n);
+  assert.equal(fromUri.uri.addressInfo.status, 'bad_checksum');
 
   const fromNote = extractAccessKey(`Wallet receipt:\n${memo}\nPaid`);
   assert.deepEqual(fromNote.key, key);
@@ -73,5 +86,40 @@ test('extractAccessKey and inspectAccessKey parse SYBYR1 memos, wallet notes and
   for (const bad of ['', 'hello', 'SYBYR1 short', 'zcash:utest1qq?amount=1']) {
     assert.equal(extractAccessKey(bad), null, bad);
     assert.equal(await inspectAccessKey(bad), null, bad);
+  }
+});
+
+test('buildReceiptJson produces structured proof metadata and omits keys, memos, addresses and raw PII', () => {
+  const receipt = buildReceiptJson({
+    order: {
+      id: 'order123',
+      key: 'SUPER_SECRET_ORDER_KEY_BASE64',
+      address: 'utest1secretshopaddress',
+      network: 'test',
+      demoPaid: true,
+      block: 4764328,
+      txids: ['a'.repeat(64), 'bad-txid'],
+      sealedAt: 1_766_000_000_000,
+      times: { created: 1_766_000_001_000, paid: 1_766_000_050_000 },
+      entries: [
+        { kind: 'ИМЯ', token: '[ИМЯ_1]', value: 'Иванов Иван' },
+        { kind: 'ИИН', token: '[ИИН_1]', value: '990101300123' },
+      ],
+    },
+    review: {
+      model: 'claude-sonnet',
+      costCents: 2.5,
+      summary: 'Секретный текст договора',
+      findings: [],
+    },
+    info: { network: 'test', tenge: 500, priceCents: 108 },
+  });
+  const text = JSON.stringify(receipt);
+  assert.equal(receipt.schema, 'sybyr.receipt.v1');
+  assert.deepEqual(receipt.txids, ['a'.repeat(64)]);
+  assert.deepEqual(receipt.redaction, { hiddenCount: 2, hiddenKinds: { ИМЯ: 1, ИИН: 1 } });
+  assert.equal(receipt.guarantees[1].verifiedBy, 'demo_server');
+  for (const secret of ['SUPER_SECRET_ORDER_KEY_BASE64', 'utest1secretshopaddress', 'Иванов', '990101300123', 'Секретный текст']) {
+    assert.equal(text.includes(secret), false, `must not leak ${secret}`);
   }
 });

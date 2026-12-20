@@ -35,6 +35,10 @@ export function createRefundMarks(secret) {
   };
 }
 
+// A paid order waits for the AI as long as it is kept. Who does not want to wait any
+// longer than this gets the money back instead.
+export const PATIENCE_MS = 10 * 60 * 1000;
+
 export class RefundError extends Error {
   constructor(code) {
     super(code);
@@ -51,6 +55,7 @@ export class Refunder {
   #largest;
   #marks;
   #onFailed;
+  #isAddress;
   #now;
   #log;
   #times = [];
@@ -69,6 +74,7 @@ export class Refunder {
     largest = null,
     marks = null,
     onFailed = () => {},
+    isAddress = isShieldedAddress,
     now = Date.now,
     log = console.error,
   }) {
@@ -79,6 +85,7 @@ export class Refunder {
     this.#largest = largest;
     this.#marks = marks;
     this.#onFailed = onFailed;
+    this.#isAddress = isAddress;
     this.#now = now;
     this.#log = log;
     // The process died while sending. The wallet may have finished on its own.
@@ -93,9 +100,10 @@ export class Refunder {
   }
 
   // What would be sent back for this order now, 0 if nothing.
-  quote({ state, demo, arrivedZatoshis = '0' }) {
+  quote({ state, demo, arrivedZatoshis = '0', paidAt, createdAt }) {
+    const tired = state === 'delayed' && this.#now() - (paidAt ?? createdAt) >= PATIENCE_MS;
     // We paid for this one ourselves.
-    if (demo || !REFUNDABLE.has(state)) return 0n;
+    if (demo || !(REFUNDABLE.has(state) || tired)) return 0n;
     const rest = BigInt(arrivedZatoshis) - REFUND_FEE;
     return rest > 0n ? rest : 0n;
   }
@@ -106,7 +114,7 @@ export class Refunder {
     const zatoshis = this.quote(order);
     if (zatoshis === 0n) throw new RefundError('nothing_to_refund');
     // Not to an address of ours either: the money would come round again.
-    if (!isShieldedAddress(address, this.#network) || this.#store.findByAddress(address)) {
+    if (!this.#isAddress(address, this.#network) || this.#store.findByAddress(address)) {
       throw new RefundError('bad_address');
     }
     if (this.#largest !== null && zatoshis > this.#largest) throw new RefundError('too_large');

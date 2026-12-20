@@ -12,9 +12,9 @@ import { test } from 'node:test';
 
 import { analyzeContract, MODELS } from '../src/server/analyze.js';
 import { createApp } from '../src/server/app.js';
-import { KEEP_MS, KEEP_PAID_MS, OrderStore } from '../src/server/orders.js';
+import { KEEP_MS, OrderStore } from '../src/server/orders.js';
 import { PriceFeed, tengeToZatoshis } from '../src/server/price.js';
-import { Refunder } from '../src/server/refunds.js';
+import { PATIENCE_MS, Refunder } from '../src/server/refunds.js';
 import { Worker } from '../src/server/worker.js';
 import { ZecdClient } from '../src/server/zecd.js';
 import { quickCheck } from '../src/shared/quick-check.js';
@@ -280,25 +280,23 @@ test('a payment that waits hours for a block stays seen, is kept, and counts onc
 
 // ---- 10. The AI is down for longer than the order is kept ----
 
-test('known issue: a paid order the AI never reviewed is deleted after a week without a refund', {
-  todo: 'a paid order stuck in "delayed" cannot be refunded and is removed after KEEP_PAID_MS with the money',
-}, async (t) => {
-  let round = 0;
-  const s = await start(t, {
-    complete: async () => {
-      round += 1;
-      if (round <= MODELS.length) throw outage();
-      return new Promise(() => {}); // Still down: the next run never ends here.
-    },
-  });
+test('a customer who is tired of waiting for the AI gets the money back', async (t) => {
+  const s = await start(t, { complete: async () => { throw outage(); } });
   const order = await s.order();
   s.wallet.payments = [s.payment(order)];
   await s.worker.poll();
   while (s.store.get(order.id)?.state !== 'delayed') await wait();
-  assert.deepEqual((await order.refund()).body, { error: 'nothing_to_refund' }, 'no refund while the AI may come back');
+  assert.deepEqual((await order.refund()).body, { error: 'nothing_to_refund' }, 'not at once: the AI may come back');
 
-  s.store.removeExpired(s.store.get(order.id).createdAt + KEEP_PAID_MS + 1);
-  assert.ok(s.store.get(order.id), 'the paid order should stay until its money can go back');
+  s.clock.now += PATIENCE_MS + 1;
+  assert.equal((await order.refund()).status, 202);
+  assert.equal(s.store.get(order.id).state, 'refund');
+  assert.deepEqual((await order.refund()).body, { error: 'nothing_to_refund' }, 'and only once');
+  // The worker wakes up later and must not review a closed order.
+  await s.worker.poll();
+  await s.worker.idle();
+  assert.equal(s.store.get(order.id).state, 'refund');
+  assert.equal(s.store.get(order.id).answer, undefined);
 });
 
 // ---- 13. No exchange rate ----
