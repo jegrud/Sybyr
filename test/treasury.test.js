@@ -8,11 +8,12 @@ import { readSettings, Treasury } from '../src/server/treasury.js';
 import { ZecdClient } from '../src/server/zecd.js';
 
 const ADDRESS = `u1${'q'.repeat(104)}`;
+const TEST_ADDRESS = `utest1${'q'.repeat(104)}`;
 const MINUTE = 60_000;
 const START = 1_800_000_000_000;
 
 // The wallet, Overpay and the clock are simulated. No real ZEC is involved.
-function setup(t, { network = 'main', env = {} } = {}) {
+function setup(t, { network = 'main', env = {}, rehearsal = false } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'sybyr-treasury-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const world = {
@@ -44,6 +45,7 @@ function setup(t, { network = 'main', env = {} } = {}) {
     new Treasury({
       directory,
       network,
+      rehearsal,
       wallet,
       settings: readSettings({ TOPUP: 'on', ...env }),
       overpay: {
@@ -271,4 +273,15 @@ test('the wallet client sends exact amounts and reads its own payments', async (
   assert.deepEqual(await client.sentTo(ADDRESS), [
     { txid: 'a', zatoshis: 400_000n, confirmations: 2, abandoned: false, time: 5_000 },
   ]);
+});
+
+test('a rehearsal sends test coins to a testnet address, and is impossible on mainnet', async (t) => {
+  const { world, treasury } = setup(t, { network: 'test', rehearsal: true });
+  assert.equal(await treasury.tick(), 'address_refused', 'the mainnet address of Overpay gets no test coins');
+  const other = setup(t, { network: 'test', rehearsal: true });
+  other.world.address = TEST_ADDRESS;
+  assert.equal(await other.treasury.tick(), 'sending');
+  assert.equal(other.treasury.summary.simulated, false);
+  assert.deepEqual([world.attempts, other.world.attempts], [0, 1]);
+  assert.throws(() => setup(t, { network: 'main', rehearsal: true }), /testnet only/);
 });

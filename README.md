@@ -269,6 +269,7 @@ The contracts are in [`eval/contracts.js`](eval/contracts.js), the full table is
 | `npm run check:overpay` | The Overpay key works | free |
 | `npm run try:analysis -- samples/rental-en.txt en` | The real model reviews an invented rental contract with 7 planted traps ([English](samples/rental-en.txt), [Russian](samples/rental-ru.txt), [Kazakh](samples/rental-kk.txt)). It found all 7 in every run we recorded: three in Russian, two in English, one in Kazakh. A run took 10 to 25 seconds | about 3 cents |
 | `npm run try:payment` | Encrypts a text, forgets the key, and waits for a testnet payment whose memo brings it back | 0.001 TAZ |
+| `npm run try:topup` | The service pays for its AI on its own, with a second wallet of ours in the place of Overpay, and a restart in the middle does not make it pay twice | about 0.0015 TAZ, which stay ours |
 
 **The core demonstration.** Run the real version, press *Use the example*, hide, encrypt and pay. Expected: the page notices the payment within seconds, the network confirms it in about a minute, the review appears well under a minute later, and if the review mentions a hidden value, the browser puts it back although the server never had it.
 
@@ -299,7 +300,7 @@ Code that spends money on its own should rather do too little than too much:
 - The intention is written to disk before the payment leaves. After a crash or a timeout, the wallet history decides whether the money went out, and until then nothing else is sent. Tests cover both outcomes.
 - If the allowance address ever changes, it stops.
 
-**On testnet this is simulated:** Overpay accepts only real ZEC, so the server records what it would have sent, marks it as simulated, and sends nothing. No real top-up has been made yet.
+**What is proven and what is not.** Overpay accepts only real ZEC, so on testnet the server records what it would have sent, marks it as simulated, and sends nothing. No top-up with real ZEC has been made yet. The code itself was rehearsed with real test coins on December 20, with a second wallet of ours in the place of Overpay: `npm run try:topup` lets the credit run low, and the service paid 0.0014955 TAZ on its own ([`fa2bb4bd2422b6f2…`](https://testnet.zcashexplorer.app/transactions/fa2bb4bd2422b6f23d352a035bec41480083c37e58c73259a03adcfac99d1e82)), was restarted in the middle, did not pay twice, settled its books when the network confirmed the payment 46 seconds later, and then waited.
 
 ## 8. Project limitations
 

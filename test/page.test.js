@@ -2431,3 +2431,52 @@ test('first screen shows AI outage banner immediately with example button, multi
   assert.ok(!tengeOnly.$('price-pitch').textContent.includes('TAZ'));
   assert.ok(!tengeOnly.$('to-payment').textContent.includes('$'));
 });
+
+test('economics hides on steps 2-4 while honesty warnings and wallet key caveats stay intact', async (t) => {
+  const sampleReview = JSON.parse(readFileSync(new URL('../samples/review-ru.json', import.meta.url), 'utf8'));
+  const page = await openPage(t, {
+    fetch: async (url, options) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/samples/review-ru.json') return json(200, sampleReview);
+      if (url === '/api/orders' && options?.method === 'POST') {
+        return json(201, { address: `utest1${'q'.repeat(70)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url.startsWith('/api/orders/')) return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0', txids: [] });
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('economics').hidden, 'economics visible on step 1');
+  assert.equal(page.$('who').hidden, false);
+
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  assert.equal(page.$('economics').hidden, true, 'economics must not repeat on step 2');
+  assert.equal(page.$('who').hidden, false);
+
+  page.setManualTimers(true);
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'step 3 opened');
+  assert.equal(page.$('economics').hidden, true, 'economics must not repeat on step 3');
+
+  await page.$('cancel').click();
+  assert.equal(page.$('economics').hidden, false, 'economics returns on step 1');
+  await page.$('see-example').click();
+  await page.waitUntil(() => !page.$('step-result').hidden, 'step 4 opened');
+  assert.equal(page.$('economics').hidden, true, 'economics must not repeat on step 4');
+  assert.equal(page.$('who').hidden, false, 'privacy model stays visible even on direct example view');
+
+  // Mandatory safety and honesty invariants remain explicit after trimming copy.
+  assert.match(TEXTS.ru.testnet, /тестовая сеть/i);
+  assert.match(TEXTS.ru.simulated, /имитация/i);
+  assert.match(TEXTS.ru.temporary, /перезапуститься/i);
+  assert.match(TEXTS.ru.keepTab, /не закрывайте вкладку/i);
+  assert.match(TEXTS.ru.disclaimer, /ии может ошибаться/i);
+  assert.match(TEXTS.ru.seesWallet, /базе кошелька/i);
+  assert.match(TEXTS.en.testnet, /test network/i);
+  assert.match(TEXTS.en.simulated, /simulation/i);
+  assert.match(TEXTS.en.temporary, /restart and forget/i);
+  assert.match(TEXTS.en.keepTab, /keep this tab open/i);
+  assert.match(TEXTS.en.disclaimer, /ai can be wrong/i);
+  assert.match(TEXTS.en.seesWallet, /stay in its database/i);
+});

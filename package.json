@@ -17,7 +17,8 @@
     "eval:quick": "node eval/quick-check-exam.js",
     "pay": "node --env-file=.env scripts/pay-as-customer.js",
     "try:analysis": "node --env-file=.env scripts/try-analysis.js",
-    "try:payment": "node --env-file=.env scripts/try-payment.js"
+    "try:payment": "node --env-file=.env scripts/try-payment.js",
+    "try:topup": "node --env-file=.env scripts/try-topup.js"
   },
   "license": "MIT",
   "dependencies": {

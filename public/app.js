@@ -257,6 +257,7 @@ function showStep(step, { focus = true } = {}) {
   });
   $('intro').hidden = step !== 'write';
   $('compare').hidden = step !== 'write';
+  $('economics').hidden = !info || step !== 'write';
   updateAiDown();
   fourViews?.setVisible(step === 'write');
   if (focus) {
@@ -398,7 +399,7 @@ function renderInfo() {
 }
 
 function renderEconomics() {
-  $('economics').hidden = !info;
+  $('economics').hidden = !info || currentStep !== 'write';
   if (!info) return;
   const unit = info.network === 'main' ? 'ZEC' : 'TAZ';
   const priceUsd = info.priceCents ? ` · ~$${(info.priceCents / 100).toFixed(2)}` : '';

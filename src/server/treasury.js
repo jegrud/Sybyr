@@ -4,7 +4,8 @@
 //
 // This is the only code that spends money on its own, so it is built to do too
 // little rather than too much:
-//   - off unless TOPUP=on, and only simulated on testnet;
+//   - off unless TOPUP=on, and only simulated on testnet, where scripts/try-topup.js
+//     rehearses it with test coins and another wallet in the place of Overpay;
 //   - fixed amount, daily limit, pause between top-ups, reserve in the wallet;
 //   - the intention is on disk before the payment leaves. Until the wallet
 //     history says what became of it, nothing else is sent.
@@ -66,6 +67,7 @@ export class Treasury {
   #file;
   #settings;
   #network;
+  #rehearsal;
   #wallet;
   #overpay;
   #price;
@@ -76,10 +78,12 @@ export class Treasury {
   #creditsReadAt = -Infinity;
   #lastReason = null;
 
-  constructor({ directory, settings, network, wallet, overpay, price, now = Date.now, log = console.log }) {
+  constructor({ directory, settings, network, wallet, overpay, price, rehearsal = false, now = Date.now, log = console.log }) {
+    if (rehearsal && network !== 'test') throw new Error('A rehearsal is for testnet only');
     this.#file = join(directory, 'treasury.json');
     this.#settings = settings;
     this.#network = network;
+    this.#rehearsal = rehearsal;
     this.#wallet = wallet;
     this.#overpay = overpay;
     this.#price = price;
@@ -110,7 +114,7 @@ export class Treasury {
     const done = this.#state.topUps.filter((topUp) => ['sent', 'simulated'].includes(topUp.state));
     return {
       enabled: this.#settings.enabled,
-      simulated: this.#network !== 'main',
+      simulated: this.#network !== 'main' && !this.#rehearsal,
       creditCents: this.#creditCents,
       topUps: done.length,
       toppedUpCents: done.reduce((sum, topUp) => sum + topUp.cents, 0),
@@ -159,7 +163,7 @@ export class Treasury {
     const zatoshis = BigInt(Math.floor((cents / 100 / usdPerZec) * Number(ZATOSHIS_PER_ZEC)));
     if ((await this.#wallet.balance()) < zatoshis + reserveZatoshis + FEE_MARGIN) return 'reserve';
 
-    const simulated = this.#network !== 'main';
+    const simulated = this.#network !== 'main' && !this.#rehearsal;
     const topUp = {
       id: crypto.randomUUID(),
       createdAt: now,
@@ -206,7 +210,7 @@ export class Treasury {
   // The address is fixed for the life of the account. If it ever changes, the
   // answer may not come from Overpay, so nothing is sent until a person looks.
   #addressIsTrusted(address) {
-    if (!isShieldedAddress(address, 'main')) return false;
+    if (!isShieldedAddress(address, this.#rehearsal ? 'test' : 'main')) return false;
     if (this.#state.address === null) this.#save({ address });
     return this.#state.address === address;
   }
