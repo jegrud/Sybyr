@@ -41,7 +41,7 @@ The last row is the honest one: rules do worse on what their author did not thin
 | 4 used for the changes, after | 25 of 25 | 13 of 13 |
 | 4 kept aside, old rules and new rules | 28 of 28 | 14 of 14 |
 
-The kept-aside texts turned out too easy: the old rules already passed them. Two faults were fixed. The name "Аяулым" was read as a patronymic because it holds the letters "улы", so the role word in front ("Работника") was hidden in the whole text while the real patronymic stayed visible. And "Адрес Поручителя: Костанайская обл." hid the region as a name; this second fault was seen on the kept-aside texts and fixed after that run. Still visible: a flat number written before the street in English ("Unit 9C"), and the BIN of a company is hidden although it is public.
+The kept-aside texts turned out too easy: the old rules already passed them. Two faults were fixed. The name "Аяулым" was read as a patronymic because it holds the letters "улы", so the role word in front ("Работника") was hidden in the whole text while the real patronymic stayed visible. And "Адрес Поручителя: Костанайская обл." hid the region as a name; this second fault was seen on the kept-aside texts and fixed after that run. A flat number written before the street in English ("Unit 9C, 3 Saryarka Avenue") was left visible at first and is hidden now. Still not right: the BIN of a company is hidden although it is public.
 
 ## The free check for traps
 

@@ -69,3 +69,10 @@ test('the longest roles stay in front of a name too', () => {
     assert.equal(text, `${role} [ИМЯ_1] подписала договор.`);
   }
 });
+
+test('a flat written before the house number is hidden with the street, a lone "Suite 200" is not', () => {
+  assert.equal(redact('The Borrower lives at Unit 9C, 3 Saryarka Avenue, Astana.').text, 'The Borrower lives at [АДРЕС_1], Astana.');
+  assert.equal(redact('Tenant lives at Apt 4, 12 Oak Street, Almaty.').text, 'Tenant lives at [АДРЕС_1], Almaty.');
+  assert.equal(redact('Suite 200 of the business centre is shared.').text, 'Suite 200 of the business centre is shared.');
+  assert.equal(redact('The Unit 3 price is fixed.').text, 'The Unit 3 price is fixed.');
+});
