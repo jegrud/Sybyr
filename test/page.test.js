@@ -147,7 +147,7 @@ const NATIVE_CLEAR_TIMEOUT = globalThis.clearTimeout;
 const NATIVE_FETCH = globalThis.fetch;
 
 // Boots a fresh copy of public/app.js against the ids declared in index.html.
-async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboardWrite = null, search = '' }) {
+async function openPage(t, { fetch: handleFetch, initialStorage = null, blockStorage = false, clipboardWrite = null, search = '' }) {
   const elements = new Map();
   const byAttr = { i18n: [], i18nLabel: [], language: [] };
   for (const [, tag, raw] of HTML.matchAll(/<([a-z0-9]+)\b([^>]*)>/gi)) {
@@ -205,11 +205,18 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboar
       selectNodeContents: (node) => selectedNodes.push(node),
     }),
   });
-  setGlobal('sessionStorage', {
-    getItem: (key) => storage.get(key) ?? null,
-    setItem: (key, value) => storage.set(key, String(value)),
-    removeItem: (key) => storage.delete(key),
-  });
+  const denyStorage = () => {
+    const error = new Error('Storage disabled');
+    error.name = 'SecurityError';
+    throw error;
+  };
+  setGlobal('sessionStorage', blockStorage
+    ? { getItem: denyStorage, setItem: denyStorage, removeItem: denyStorage }
+    : {
+        getItem: (key) => storage.get(key) ?? null,
+        setItem: (key, value) => storage.set(key, String(value)),
+        removeItem: (key) => storage.delete(key),
+      });
   const copied = [];
   setGlobal('navigator', {
     languages: ['ru'],
@@ -1691,4 +1698,48 @@ test('the block in the header keeps up with the chain while the page is looked a
   page.everyInterval();
   await page.tick();
   assert.equal(asked, before, 'a hidden tab asks nothing');
+});
+
+test('blocked sessionStorage never crashes the page and warns honestly on step 3', async (t) => {
+  let state = 'waiting';
+  const page = await openPage(t, {
+    blockStorage: true,
+    fetch: async (url, options) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/api/orders' && options?.method === 'POST') {
+        return json(201, { address: `utest1${'q'.repeat(70)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url.startsWith('/api/orders/') && options?.method === 'DELETE') return json(200, { state: 'deleted' });
+      if (url.startsWith('/api/orders/')) {
+        return json(200, { state, zatoshis: '160000', receivedZatoshis: state === 'waiting' ? '0' : '160000', txids: [] });
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  // Page booted cleanly even though sessionStorage.getItem threw SecurityError.
+  assert.equal(page.$('step-write').hidden, false);
+  page.setManualTimers(true);
+  page.$('source').value = SAMPLE_RU;
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'step 3 opened with blocked storage');
+
+  assert.equal(page.$('storage-warning').hidden, false, 'must warn user not to close or refresh the tab');
+  assert.ok(page.$('storage-warning').textContent.includes('не закрывайте'));
+  assert.ok(page.$('journey-current').textContent.includes(TEXTS.ru.journey2Title));
+  assert.equal(page.$('journey-current').dataset.state, 'active');
+
+  // Active stage caption updates as payment progresses and translates across languages.
+  state = 'seen';
+  await page.fireUntil(() => page.$('journey-current').textContent.includes(TEXTS.ru.journey3Title), 'seen active caption');
+  state = 'underpaid';
+  await page.fireUntil(() => page.$('journey-current').dataset.state === 'problem', 'problem caption');
+  await page.languageButton('en').click();
+  assert.ok(page.$('storage-warning').textContent.includes('do not close or refresh'));
+
+  // Cancel works cleanly even when sessionStorage.removeItem throws SecurityError.
+  await page.$('cancel').click();
+  assert.equal(page.$('step-write').hidden, false);
+  assert.equal(page.$('storage-warning').hidden, true);
 });

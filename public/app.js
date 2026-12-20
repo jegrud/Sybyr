@@ -75,6 +75,7 @@ let seenSince = null; // When this page first saw the payment wait for a block.
 let shownAlert = null;
 let placing = null; // AbortController for an order waiting for the server to wake up.
 let fourViews = null;
+let storageBlocked = false;
 
 const t = (key, values = {}) =>
   TEXTS[language][key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
@@ -83,8 +84,36 @@ const t = (key, values = {}) =>
 // the language of the page.
 const kindLabel = (kind) => TEXTS[language].kinds[kind] ?? kind;
 
+function readSavedOrder() {
+  try {
+    return sessionStorage.getItem(SAVED_ORDER);
+  } catch {
+    storageBlocked = true;
+    return null;
+  }
+}
+
+function removeSavedOrder() {
+  try {
+    sessionStorage.removeItem(SAVED_ORDER);
+  } catch {
+    storageBlocked = true;
+  }
+}
+
+function updateStorageWarning() {
+  $('storage-warning').hidden = !(storageBlocked && order?.address && !review);
+}
+
 function saveOrder() {
-  if (order?.address) sessionStorage.setItem(SAVED_ORDER, JSON.stringify(order));
+  if (!order?.address) return;
+  try {
+    sessionStorage.setItem(SAVED_ORDER, JSON.stringify(order));
+    storageBlocked = false;
+  } catch {
+    storageBlocked = true;
+  }
+  updateStorageWarning();
 }
 
 function selectNodeText(node) {
@@ -611,6 +640,8 @@ function clearOrder() {
   $('review-quick-note').textContent = '';
   $('pay-journal').hidden = true;
   $('result-journal').hidden = true;
+  $('storage-warning').hidden = true;
+  $('journey-current').textContent = '';
   $('receipt').hidden = true;
   $('proof').hidden = true;
   $('cost').hidden = true;
@@ -765,10 +796,18 @@ function renderJourney(slow) {
   const confirmed = ['paid', 'delayed'].includes(state);
   const seen = state === 'seen' || confirmed;
 
+  let activeTitle = '';
+  let activeNote = '';
+  const titleKeys = ['', 'journey1Title', 'journey2Title', 'journey3Title', 'journey4Title'];
   const set = (index, tone, noteKey) => {
     const item = $(`journey-${index}`);
     item.dataset.state = tone;
-    $(`journey-${index}-note`).textContent = t(noteKey);
+    const note = t(noteKey);
+    $(`journey-${index}-note`).textContent = note;
+    if (tone === 'active' || tone === 'problem') {
+      activeTitle = t(titleKeys[index]);
+      activeNote = note;
+    }
   };
 
   set(1, 'done', order.demoPaid ? 'journey1Demo' : 'journey1Locked');
@@ -776,19 +815,22 @@ function renderJourney(slow) {
     set(2, 'problem', 'journey2Problem');
     set(3, 'todo', 'journey3Wait');
     set(4, 'todo', 'journey4Wait');
-    return;
+  } else {
+    set(2, seen ? 'done' : 'active', seen ? 'journey2Done' : demo === 'sending' ? 'journey2Sending' : 'journey2Wait');
+    set(
+      3,
+      confirmed ? 'done' : state === 'seen' ? 'active' : 'todo',
+      confirmed ? 'journey3Done' : state === 'seen' ? (slow ? 'journey3Slow' : 'journey3Active') : 'journey3Wait',
+    );
+    set(
+      4,
+      confirmed ? 'active' : 'todo',
+      state === 'delayed' ? 'journey4Delayed' : confirmed ? 'journey4Active' : 'journey4Wait',
+    );
   }
-  set(2, seen ? 'done' : 'active', seen ? 'journey2Done' : demo === 'sending' ? 'journey2Sending' : 'journey2Wait');
-  set(
-    3,
-    confirmed ? 'done' : state === 'seen' ? 'active' : 'todo',
-    confirmed ? 'journey3Done' : state === 'seen' ? (slow ? 'journey3Slow' : 'journey3Active') : 'journey3Wait',
-  );
-  set(
-    4,
-    confirmed ? 'active' : 'todo',
-    state === 'delayed' ? 'journey4Delayed' : confirmed ? 'journey4Active' : 'journey4Wait',
-  );
+  const current = $('journey-current');
+  current.dataset.state = problem ? 'problem' : 'active';
+  current.textContent = activeTitle ? `${activeTitle}: ${activeNote}` : '';
 }
 
 function renderJournal(box, list, { times, block, txids, sealedAt = null, demoPaid = false }) {
@@ -845,6 +887,7 @@ function renderStatus() {
   });
   $('status').dataset.tone = PROBLEMS.has(state) ? 'problem' : state === 'waiting' ? '' : 'good';
   renderJourney(slow);
+  updateStorageWarning();
   renderJournal($('pay-journal'), $('pay-journal-list'), {
     times: status.times ?? null,
     block: status.block ?? null,
@@ -1171,7 +1214,7 @@ async function discard() {
   status = null;
   redacted = null;
   quickFindings = [];
-  sessionStorage.removeItem(SAVED_ORDER);
+  removeSavedOrder();
   $('source').value = '';
   updateLiveRedact();
   clearOrder();
@@ -1306,7 +1349,7 @@ setInterval(() => {
 }, INFO_MS);
 
 // Browsers allow encryption only on https pages and on localhost.
-const saved = sessionStorage.getItem(SAVED_ORDER);
+const saved = readSavedOrder();
 if (!isSecureContext) {
   showAlert('errorInsecure');
   $('to-review').disabled = true;
@@ -1317,7 +1360,7 @@ if (!isSecureContext) {
   try {
     restored = JSON.parse(saved);
   } catch {
-    sessionStorage.removeItem(SAVED_ORDER);
+    removeSavedOrder();
   }
   if (restored?.id && restored?.key) {
     order = restored;
@@ -1325,6 +1368,6 @@ if (!isSecureContext) {
     if (order.done) poll({ showPay: true });
     else openPayment();
   } else if (saved) {
-    sessionStorage.removeItem(SAVED_ORDER);
+    removeSavedOrder();
   }
 }
