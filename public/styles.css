@@ -458,8 +458,9 @@ textarea.sheet:focus { border-color: var(--accent); }
 
 .sheet-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .625rem; margin: .5rem 0 .45rem; }
 .sheet-tool-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
-.hide-word-row { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .5rem; }
+.hide-word-row { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 .35rem; }
 .hide-word-row input { flex: 1 1 16rem; min-width: 0; min-height: 2.5rem; padding: .375rem .75rem; border: 1px solid var(--line); border-radius: .4375rem; background: var(--paper); color: var(--ink); font: inherit; }
+.hide-word-hint { margin: 0 0 .5rem; }
 .count { font-weight: 680; }
 
 .bar {

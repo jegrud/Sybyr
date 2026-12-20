@@ -253,3 +253,42 @@ test('a name after a title in a contract opening is still found', () => {
   assert.deepEqual(hiddenIn('в лице Генерального Директора Сидорова Петра, действующего на основании Устава'), ['Сидорова Петра']);
   assert.deepEqual(hiddenIn('атынан Бас Директор Әлиев Бауыржан, Жарғы негізінде'), ['Әлиев Бауыржан']);
 });
+
+test('cadastral numbers and non-standard BIN/BSN formats are hidden without false positives', () => {
+  // Cadastral numbers (4-group land/building, 5-group apartment, hyphenated after keyword).
+  const cadastralSamples = [
+    ['Квартира с кадастровым номером 20:313:044:123 сдаётся в аренду.', '20:313:044:123'],
+    ['Участок 01:002:034:1234 и помещение 20:313:044:123:45/2 передаются по акту.', '20:313:044:123:45/2'],
+    ['Кадастровый номер: 20-313-044-123.', '20-313-044-123'],
+    ['Кадастрлық нөмірі: 20-313-044-123-45.', '20-313-044-123-45'],
+    ['Cadastral number: 01:002:034:5678.', '01:002:034:5678'],
+  ];
+  for (const [sample, expected] of cadastralSamples) {
+    const res = redact(sample);
+    assert.ok(res.entries.some((e) => e.kind === 'КАДАСТР' && e.value === expected), `${sample} -> ${res.text}`);
+    assert.equal(restore(res.text, res.entries), sample);
+  }
+
+  // Non-standard BIN/BSN/IIN formatting (spaces, hyphens, №, parentheses).
+  const binSamples = [
+    ['ТОО «Алматы Строй», БИН 1905 4001 2345, далее Арендодатель.', '1905 4001 2345'],
+    ['ЖШС «Нұр Сервис» (БСН № 1905-4001-2345) шарт жасасты.', '1905-4001-2345'],
+    ['БИН (1905-4001-2345), расчётный срок 30 дней.', '1905-4001-2345'],
+    ['ИИН/БИН № 2103 4000 9876 указан в реквизитах.', '2103 4000 9876'],
+    ['Partner LLP (BIN: 1905 4001 2345) agrees to supply goods.', '1905 4001 2345'],
+  ];
+  for (const [sample, expected] of binSamples) {
+    const res = redact(sample);
+    assert.ok(res.entries.some((e) => e.kind === 'ИИН' && e.value === expected), `${sample} -> ${res.text}`);
+    assert.ok(!res.text.includes(expected), `leaked BIN in ${sample}`);
+    assert.equal(restore(res.text, res.entries), sample);
+  }
+
+  // Company names stay visible by default (not hidden automatically), and non-cadastral codes stay untouched.
+  const safe = [
+    'ТОО «Алматы Строй», ЖШС «Қазақтелеком» и АО «Народный Банк» действуют по уставу.',
+    'Время оплаты 14:02:07, таймкод 01:02:03:04, пункт 1.2.3.4, сервер 192.168.1.1.',
+    'CABIN 123456789012, КОМБИНАТ 123456789012, артикул 20-313-044-123.',
+  ].join('\n');
+  assert.deepEqual(redact(safe), { text: safe, entries: [] });
+});

@@ -321,7 +321,10 @@ const RULES = [
   ['СЧЁТ', /(?<![\p{L}\d])(?=(?:[ -]?[A-Z\d]){2}(?:[ -]?[A-Z]*[ -]?\d){10})[A-Z]{2}\d{2}(?:[ -]?[A-Z\d]{4}){2,7}(?:[ -]?[A-Z\d]{1,3})?(?![\p{L}\d])/gu],
   // A Russian account has 20 digits.
   ['СЧЁТ', /(?<!\d)(?:[1-9]\d{19}|(?:\d{4} ){4}\d{4}|\d{5} \d{3} \d \d{4} \d{7})(?!\d)/gu],
-  ['ИИН', after('(?:ИИН|ЖСН|IIN)[^\\d\\n]{0,25}', '\\d(?:[ -]?\\d){11}(?!\\d)')],
+  ['ИИН', after('(?<![\\p{L}])(?:ИИН|ЖСН|БИН|БСН|IIN|BIN)(?![\\p{L}])[^\\d\\n]{0,25}', '\\d(?:[ \\u00a0–—-]?\\d){11}(?!\\d)')],
+  // Kazakhstan cadastral number uniquely identifies an apartment/plot and its owner via eGov.
+  ['КАДАСТР', /(?<![\p{L}\d:])\d{2}:\d{3}:\d{3}:\d{3,4}(?::\d{1,4}(?:\/\d{1,3})?)?(?![\p{L}\d:])/gu],
+  ['КАДАСТР', after('(?<![\\p{L}])(?:кадастр\\p{L}*(?:\\s+(?:номер\\p{L}*|нөмір\\p{L}*))?|кад\\.?\\s*№|cadastral(?:\\s+(?:number|no\\.?|id))?)[^\\d\\n]{0,20}', '\\d{2}[:-]\\d{3}[:-]\\d{3}[:-]\\d{3,4}(?:[:-]\\d{1,4}(?:/\\d{1,3})?)?(?![\\p{L}\\d])')],
   ['КАРТА', /(?<!\d)(?:\d{4}[ -]?){3}\d{4}(?!\d)/gu],
   // Starts with a date: year, month, day for a person, year, month and 4 to 6 for
   // a company. Other numbers of 12 digits are contracts and invoices.
