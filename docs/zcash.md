@@ -49,6 +49,17 @@ A server that forgets everything could be asked for the same refund twice. So th
 
 **The chain is our backup.** A cheap host may wipe its disk at any time. The wallet then rebuilds itself from the viewing key, and the customer's open tab brings back the encrypted order with a ticket the server signed earlier, which fixes the address, the price and the document. The server finds the payment on the chain again and finishes the job. We tested it by deleting the server between two partial payments of one order, see [the live payments](testing.md#payments-on-testnet).
 
+## Check it yourself
+
+Four checks that need no trust in us, with what each one proves and what it does not. The first two need nothing but a browser.
+
+1. **The key never reaches the server before the payment.** Open https://sybyr.onrender.com, open the developer tools on the *Network* tab, then press *Use the example*, *Hide personal data* and *Encrypt and go to payment*. Copy *Everything in one link* and paste it under *Already paid?*. The page reads the key out of the link in your browser and shows the order number and the fingerprint of the erase password, both derived from the key with HKDF-SHA256, with the words "nothing has been sent yet". The same order number is in *See what was sent to the server*: the server knows only what is derived from the key, not the key. The 43 characters after `SYBYR1 ` in your wallet's memo appear in none of the requests. We ran this in a headless browser on December 20: 34 requests, the key in none of them, the same order number on both sides. This does not hold for *Pay from our wallet*, where the key passes through our server; the page says so.
+2. **A payment shows nothing on chain.** Open any payment in [the table of live payments](testing.md#payments-on-testnet) in the public explorer, which is not ours. Or run `npm run verify:chain`: it asks a public light server for the raw bytes of every payment named in these pages and finds no transparent input or output. That proves that no address and no amount are public. It cannot show what a payment was for: only our viewing key reads the memo, and publishing it would open every past order. If `testnet.zec.rocks` cannot be reached from your network, the script says so and nothing about the payments; name another light server with `LIGHTWALLETD=https://host:port npm run verify:chain`.
+3. **Paying and getting access are one event.** Pay one order from your own testnet wallet (in Zingo, *Wallet → Pay URI*). When the review is there, open the site in a private window, take the memo from your wallet's history and paste it under *Already paid?*. The review opens with no login. That proves the memo is the key, and also that it is a bearer key: keep it like a password for as long as the review is stored.
+4. **Try to break an order.** Under *Try to cheat us* one button makes your browser place a real order and attack it in nine ways; `npm run check:site` does the same from a separate program. Every attack should be refused, and the trial order is erased at the end.
+
+What you cannot check from outside is listed under [who guarantees what](#who-guarantees-what): that our server erases the text after the review, keeps no log, and serves the code in this repository. The server runs with a viewing key only ([`scripts/wallet.sh`](../scripts/wallet.sh)), so it cannot spend what it earns, but from outside you have our word for which wallet it runs.
+
 ## Who can see what
 
 | Who | Sees | Does not see |
