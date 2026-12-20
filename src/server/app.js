@@ -152,6 +152,8 @@ export function createApp({
   refunder = null,
   countOrders = () => 0,
   aiProblem = () => null,
+  aiCheckedAt = () => null,
+  backupAi = null,
   block = () => null,
   now = Date.now,
 }) {
@@ -180,6 +182,13 @@ export function createApp({
       aiDown: aiProblem() === undefined ? null : aiProblem() !== null,
       // Ours to fix when it says insufficient_credits or spend_limit_reached.
       aiProblem: aiProblem() ?? null,
+      // When Overpay was last checked (ISO timestamp), or null before the first check.
+      aiCheckedAt: aiCheckedAt() ?? null,
+      // Safe public description of the backup AI provider, never key or URL.
+      backupAi: (() => {
+        const backup = typeof backupAi === 'function' ? backupAi() : backupAi;
+        return backup ? { name: String(backup.name), model: String(backup.model) } : null;
+      })(),
       // The last block our wallet has read.
       block: block(),
       tenge,

@@ -19,3 +19,18 @@ services:
       # without a wallet. Never the merchant's.
       - key: DEMO_SEED
         sync: false
+      # Separate HMAC secret for restore tickets and on-chain refund marks so rotating
+      # OVERPAY_TOKEN does not invalidate open tickets or past refund marks.
+      - key: TICKET_SECRET
+        sync: false
+      # Optional OpenAI-compatible HTTPS backup AI when every Overpay model refuses.
+      - key: BACKUP_AI_URL
+        sync: false
+      - key: BACKUP_AI_KEY
+        sync: false
+      - key: BACKUP_AI_MODEL
+        sync: false
+      - key: BACKUP_AI_NAME
+        sync: false
+      - key: BACKUP_AI_PER_DAY
+        sync: false

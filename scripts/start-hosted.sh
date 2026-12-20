@@ -31,8 +31,8 @@ if [ -n "${DEMO_SEED:-}" ]; then
   unset DEMO_SEED
 fi
 
-# The wallet has no use for the key to the AI.
-env -u OVERPAY_TOKEN nice -n 5 scripts/wallet.sh run shop &
+# The wallet has no use for the keys to the AI.
+env -u OVERPAY_TOKEN -u BACKUP_AI_KEY nice -n 5 scripts/wallet.sh run shop &
 WALLET_PID=$!
 
 export ZECD_URL=http://127.0.0.1:18234 ZECD_USER=sybyr

@@ -15,7 +15,7 @@
 // payment from the wallet again and hands the key back.
 
 import { seal, unseal, fromBase64Url, toBase64Url } from '../shared/envelope.js';
-import { analyzeContract, findAiProblem } from './analyze.js';
+import { analyzeContract, analyzeWithBackup, findAiProblem } from './analyze.js';
 import { PaymentWatcher } from './payments.js';
 
 const MAX_UNUSABLE_ANSWERS = 3;
@@ -56,16 +56,30 @@ export class Worker {
   #log;
   #now;
   #recorded;
+  #backup;
   #active = new Map();
   // The code of the last outage, such as 'upstream_unavailable', null when the AI answered,
   // and undefined until we have heard anything: a fresh start must not claim that all is well.
   #aiProblem;
+  #aiCheckedAt = null;
   #heard = 0; // How often an order has told us something about the AI.
 
-  constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log, now = Date.now, readRefund, recorded = () => null }) {
+  constructor({
+    store,
+    wallet,
+    client,
+    backup = null,
+    minConfirmations,
+    retryMs = 5_000,
+    log = console.log,
+    now = Date.now,
+    readRefund,
+    recorded = () => null,
+  }) {
     this.#store = store;
     this.#recorded = recorded;
     this.#client = client;
+    this.#backup = backup;
     this.#retryMs = retryMs;
     this.#log = log;
     this.#now = now;
@@ -99,14 +113,20 @@ export class Worker {
     return this.#aiProblem;
   }
 
+  get aiCheckedAt() {
+    return this.#aiCheckedAt;
+  }
+
   #hearAi(problem) {
     this.#aiProblem = problem;
+    this.#aiCheckedAt = new Date(this.#now()).toISOString();
     this.#heard += 1;
   }
 
   async checkAi() {
     const heard = this.#heard;
     const problem = await findAiProblem(this.#client);
+    this.#aiCheckedAt = new Date(this.#now()).toISOString();
     // An order that ended meanwhile knows better than a check begun before it.
     if (heard === this.#heard) this.#hearAi(problem);
   }
@@ -205,28 +225,49 @@ export class Worker {
     // The run number is part of the payment key at Overpay: repeating a run
     // after a crash returns the same paid call, a new run buys a new one.
     let outage = null;
-    const { costCents, ...review } = await analyzeContract({
-      client: this.#client,
-      document,
-      language: order.language,
-      orderId: await callName(order.id, run),
-      taken: order.taken,
-    }).catch((error) => {
-      // Only for our own example, and marked with its date. See recorded.js.
-      const earlier = OUTAGES.has(error.code) && !error.unfinished ? this.#recorded(document) : null;
-      if (!earlier) throw error;
+    let usedBackup = false;
+    let costCents = 0;
+    let review;
+    try {
+      ({ costCents, ...review } = await analyzeContract({
+        client: this.#client,
+        document,
+        language: order.language,
+        orderId: await callName(order.id, run),
+        taken: order.taken,
+      }));
+    } catch (error) {
+      // Backup runs only after every Overpay model refused an outage without charging.
+      const canUseBackup = Boolean(this.#backup) && error.allRefused === true && !error.unfinished && !(error.costCents > 0);
+      let fallback = null;
+      if (canUseBackup) {
+        try {
+          fallback = await analyzeWithBackup({ client: this.#backup, document, language: order.language });
+          usedBackup = true;
+        } catch (backupError) {
+          // Only the error code is logged: never messages, documents, or API keys.
+          this.#log(`Backup AI failed: ${backupError.code ?? backupError.name}`);
+        }
+      }
+      if (!fallback && OUTAGES.has(error.code) && !error.unfinished) {
+        // For our own example: Overpay, then backup, then the review recorded on December 19.
+        const earlier = this.#recorded(document);
+        if (earlier) fallback = { ...earlier, costCents: error.costCents ?? 0 };
+      }
+      if (!fallback) throw error;
       outage = error.code;
-      return { ...earlier, costCents: error.costCents ?? 0 };
-    });
-    const spentCents = (order.spentCents ?? 0) + costCents;
-    // The customer sees what the review cost us, so the price can be judged.
-    const answer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify({ ...review, costCents: spentCents })));
+      ({ costCents, ...review } = fallback);
+    }
+    const spentCents = usedBackup ? (order.spentCents ?? 0) : (order.spentCents ?? 0) + (costCents ?? 0);
+    // The customer sees what the review cost at Overpay; backup reviews were not bought there.
+    const sealed = { ...review, costCents: usedBackup ? null : spentCents };
+    const answer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify(sealed)));
     // The document is no longer needed, so it goes away right now.
     const done = { state: 'done', answer, document: null, spentCents, answeredAt: this.#now() };
     const latest = this.#store.get(order.id);
     if (latest && !FINAL.has(latest.state) && this.#store.update(order.id, done)) {
       const zatoshis = order.receivedZatoshis ?? order.zatoshis;
-      // The totals on the page speak of reviews the AI wrote, not of repeated ones.
+      // The totals on the page speak of reviews bought from Overpay, not recorded or backup ones.
       if (!outage) this.#store.recordCompleted({ zatoshis, costCents: spentCents });
     }
     return outage;

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { AddressBook } from './addresses.js';
 import { createApp } from './app.js';
 import { keepAwake } from './awake.js';
+import { createBackupAi } from './backup-ai.js';
 import { DemoPayer } from './demo-payer.js';
 import { folders } from './folders.js';
 import { OrderStore } from './orders.js';
@@ -62,6 +63,7 @@ if (settings.enabled && !canSpend) {
 const directory = env.DATA_DIR ?? 'data';
 const store = new OrderStore(directory);
 const overpay = new OverpayClient({ token: env.OVERPAY_TOKEN?.trim() });
+const backupAi = createBackupAi(env);
 const price = new PriceFeed({
   tenge: Number(env.PRICE_KZT ?? 500),
   estimate: network === 'test' ? TESTNET_ESTIMATE : null,
@@ -82,6 +84,7 @@ const worker = new Worker({
   store,
   wallet,
   client: overpay,
+  backup: backupAi,
   minConfirmations: Number(env.MIN_CONFIRMATIONS ?? 1),
   readRefund: marks?.read,
   recorded: createRecordedReviews(
@@ -153,12 +156,15 @@ const app = createApp({
   onRestore: (id) => worker.rescan(id),
   countOrders: (minimum) => worker.countOrders(minimum),
   aiProblem: () => worker.aiProblem,
+  aiCheckedAt: () => worker.aiCheckedAt,
+  backupAi: () => (backupAi?.available ? backupAi.info : null),
   block: () => lastBlock,
 });
 app.listen(PORT, HOST, () => {
   const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;
   console.log(`Sybyr (${network}net) is at http://${shown}:${PORT}`);
   console.log(canSpend ? 'This server can spend from its wallet.' : 'This server sees payments but cannot spend.');
+  if (backupAi) console.log(`Backup AI configured: ${backupAi.name} (${backupAi.model}).`);
 });
 
 // Render names the public address of the site.

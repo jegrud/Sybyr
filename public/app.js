@@ -239,9 +239,18 @@ function abandonLoads() {
 }
 
 function updateAiDown() {
-  $('ai-down').hidden = !(info?.aiDown && (currentStep === 'write' || currentStep === 'review'));
-  // The warning brings the same button.
-  $('see-example').hidden = !$('ai-down').hidden;
+  const backup = info?.backupAi ?? null;
+  // When Overpay is down and a backup company will read the contract, disclose it before payment too.
+  const beforePayment =
+    currentStep === 'write' ||
+    currentStep === 'review' ||
+    (currentStep === 'pay' && !order?.done && (!status || PAYABLE.has(status.state)));
+  const show = Boolean(info?.aiDown && (backup ? beforePayment : currentStep === 'write' || currentStep === 'review'));
+  $('ai-down').hidden = !show;
+  $('ai-down-text').textContent = backup ? t('aiBackupActive', backup) : t('aiDown');
+  $('ai-down-example').hidden = Boolean(backup);
+  // The warning brings the same button when no backup is configured.
+  $('see-example').hidden = show && !backup;
 }
 
 function showStep(step, { focus = true } = {}) {
@@ -373,6 +382,11 @@ function renderInfo() {
   }
   updateAiDown();
   updatePaymentButton();
+  $('sees-model-text').textContent = info?.backupAi
+    ? info.aiDown
+      ? t('seesModelTextBackup', info.backupAi)
+      : t('seesModelTextWithBackup', info.backupAi)
+    : t('seesModelText');
   const price = formatPrice(info);
   $('price-pitch').hidden = !price;
   $('price-pitch').textContent = price ? t('pricePitch', { price }) : '';
@@ -531,7 +545,7 @@ function openReview() {
 function renderQuickCheck() {
   const box = $('quick-check');
   box.hidden = false;
-  box.dataset.highlight = info?.aiDown && quickFindings.length > 0 ? 'true' : 'false';
+  box.dataset.highlight = info?.aiDown && !info?.backupAi && quickFindings.length > 0 ? 'true' : 'false';
   $('quick-summary').textContent =
     quickFindings.length > 0 ? t('quickFound', { n: quickFindings.length }) : t('quickNone');
   const reasons = TEXTS[language].quickReasons;
@@ -794,6 +808,8 @@ function clearOrder() {
   $('proof').hidden = true;
   $('cost').hidden = true;
   $('cost').textContent = '';
+  $('backup-provider-note').hidden = true;
+  $('backup-provider-note').textContent = '';
   $('refund-address').value = '';
   $('refund-hint').hidden = true;
   $('refund-hint').textContent = '';
@@ -1083,6 +1099,7 @@ function renderStatus() {
   $('cancel').hidden = ['seen', 'paid', 'delayed'].includes(state) || status.refund?.status === 'sending';
   renderDemo();
   renderRefund();
+  updateAiDown();
 }
 
 // Offline bearer-key verification before touching the server: derives the
@@ -1319,6 +1336,8 @@ function renderSharePanel() {
   });
 }
 
+const isBackupReview = () => Boolean(review?.provider && review.provider !== 'Overpay' && !review.recorded);
+
 function renderReview() {
   renderReportBody();
   $('to-letter').hidden = review.findings.length === 0;
@@ -1330,6 +1349,11 @@ function renderReview() {
   const recorded = /^\d{4}-\d\d-\d\d$/.test(review.recorded ?? '') ? review.recorded.split('-').reverse().join('.') : null;
   $('recorded-note').hidden = !recorded;
   $('recorded-note').textContent = recorded ? t('recordedNote', { date: recorded }) : '';
+  const backupUsed = isBackupReview();
+  $('backup-provider-note').hidden = !backupUsed;
+  $('backup-provider-note').textContent = backupUsed
+    ? t('backupProviderNote', { model: review.model, provider: review.provider })
+    : '';
   const sharedNote = $('shared-note');
   sharedNote.hidden = !order.shared;
   if (order.shared) {
@@ -1363,20 +1387,26 @@ function renderReviewInfo() {
       element('a', { href: EXPLORER + txid, target: '_blank', rel: 'noreferrer', textContent: txid.slice(0, 12) }),
     ]),
   );
-  $('cost').hidden = !review.costCents;
-  const cost = ((review.costCents ?? 0) / 100).toFixed(2);
-  const tenge = info?.tenge ?? 500;
-  const ratio = info?.priceCents && review.costCents ? Math.round(info.priceCents / review.costCents) : 0;
-  if (ratio >= 2) {
-    $('cost').textContent = t(info?.network === 'test' ? 'costMarginTest' : 'costMargin', {
-      cost,
-      model: review.model,
-      tenge,
-      priceUsd: (info.priceCents / 100).toFixed(2),
-      ratio,
-    });
+  const backupUsed = isBackupReview();
+  // Backup reviews were not bought through Overpay, so never display Overpay cost for them.
+  $('cost').hidden = backupUsed || !review.costCents;
+  if (backupUsed) {
+    $('cost').textContent = '';
   } else {
-    $('cost').textContent = t('cost', { cost, model: review.model, tenge });
+    const cost = ((review.costCents ?? 0) / 100).toFixed(2);
+    const tenge = info?.tenge ?? 500;
+    const ratio = info?.priceCents && review.costCents ? Math.round(info.priceCents / review.costCents) : 0;
+    if (ratio >= 2) {
+      $('cost').textContent = t(info?.network === 'test' ? 'costMarginTest' : 'costMargin', {
+        cost,
+        model: review.model,
+        tenge,
+        priceUsd: (info.priceCents / 100).toFixed(2),
+        ratio,
+      });
+    } else {
+      $('cost').textContent = t('cost', { cost, model: review.model, tenge });
+    }
   }
   // Pre-saved examples and shared copies have no real server payment to certify.
   $('receipt').hidden = Boolean(order.saved || order.shared);
@@ -1404,11 +1434,18 @@ function renderReviewInfo() {
       item.dataset.source = source;
       return item;
     };
-    $('receipt-checks').replaceChildren(
+    const checks = [
       receiptRow(privacyLine, 'browser', 'trustBrowser'),
       receiptRow(keyLine, keySource, keyBadge),
       receiptRow(t('receiptErased'), 'server', 'trustServer'),
-    );
+    ];
+    if (backupUsed) {
+      checks.push(receiptRow(t('backupProviderNote', { model: review.model, provider: review.provider }), 'warn', 'trustBackupAi'));
+    }
+    $('receipt-checks').replaceChildren(...checks);
+    $('receipt-limit-ai').textContent = backupUsed
+      ? t('receiptLimitAiBackup', { provider: review.provider, model: review.model })
+      : t('receiptLimitAi');
     renderJournal($('result-journal'), $('result-journal-list'), {
       times: order.times ?? null,
       block: order.block ?? null,
@@ -1696,7 +1733,18 @@ $('save-report').addEventListener('click', () => {
 });
 $('save-receipt-json').addEventListener('click', () => {
   if (!order || !review || order.saved || order.shared) return;
-  const payload = JSON.stringify(buildReceiptJson({ order, review, info }), null, 2);
+  const receipt = buildReceiptJson({ order, review, info });
+  if (review.provider) receipt.ai.provider = review.provider;
+  if (isBackupReview()) {
+    receipt.ai.costCents = null;
+    receipt.ai.note = t('backupProviderNote', { model: review.model, provider: review.provider });
+    receipt.limits = receipt.limits.map((line) =>
+      line.includes('Overpay')
+        ? `${review.provider} (${review.model}) received the redacted contract text directly because Overpay was unavailable.`
+        : line,
+    );
+  }
+  const payload = JSON.stringify(receipt, null, 2);
   const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
   element('a', { href: url, download: 'sybyr-receipt.json' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);

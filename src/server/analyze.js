@@ -139,7 +139,11 @@ async function askAny(client, models, idempotencyKey, request, first = 0) {
     } catch (error) {
       // An unfinished call may still be answered, so it stays with its model.
       if (error.unfinished) error.modelIndex = i;
-      if (error.unfinished || !REFUSALS.has(error.code) || i >= models.length - 1) throw error;
+      const refused = !error.unfinished && REFUSALS.has(error.code);
+      if (!refused || i >= models.length - 1) {
+        if (refused && i >= models.length - 1) error.allRefused = true;
+        throw error;
+      }
     }
   }
 }
@@ -159,9 +163,7 @@ export async function findAiProblem(client) {
   }
 }
 
-// `orderId` makes retries safe: the same attempt is never paid for twice. `taken`
-// comes from the error of an earlier try and says which model took which attempt.
-export async function analyzeContract({ client, document, language, orderId, models = MODELS, taken = {} }) {
+function buildMessages(document, language) {
   if (!Object.hasOwn(LANGUAGES, language)) {
     throw new AnalysisError(`Unsupported language: ${language}`, 'bad_language');
   }
@@ -172,23 +174,31 @@ export async function analyzeContract({ client, document, language, orderId, mod
 
   // A contract must not be able to close its own frame and speak as if it were us.
   const framed = document.replace(/<(?=\s*\/?\s*document\b)/gi, '‹');
-  const messages = [
+  return [
     { role: 'system', content: systemPrompt(language) },
     { role: 'user', content: `<document>\n${framed}\n</document>` },
   ];
+}
+
+// `orderId` makes retries safe: the same attempt is never paid for twice. `taken`
+// comes from the error of an earlier try and says which model took which attempt.
+export async function analyzeContract({ client, document, language, orderId, models = MODELS, taken = {} }) {
+  const messages = buildMessages(document, language);
   const request = { messages, maxTokens: MAX_OUTPUT_TOKENS, authorizationCents: AUTHORIZATION_CENTS };
   const takenBy = { ...taken };
   let costCents = 0;
   for (let attempt = 1; ; attempt += 1) {
     const { reply, index } = await askAny(client, models, `${orderId}:${attempt}`, request, takenBy[attempt]).catch((error) => {
       if (error.modelIndex !== undefined) takenBy[attempt] = error.modelIndex;
+      // Only a clean refusal on the first attempt guarantees nothing was charged at Overpay.
+      const allRefused = attempt === 1 && costCents === 0 && Boolean(error.allRefused);
       // An earlier attempt may have been paid for already and been of no use.
-      throw Object.assign(error, { costCents, taken: takenBy, unusable: attempt > 1 });
+      throw Object.assign(error, { costCents, taken: takenBy, unusable: attempt > 1, allRefused });
     });
     takenBy[attempt] = index;
     costCents += reply.chargedCents;
     try {
-      return { ...readAnswer(reply.text, document), costCents, model: reply.model };
+      return { ...readAnswer(reply.text, document), costCents, model: reply.model, provider: 'Overpay' };
     } catch (error) {
       if (attempt >= ATTEMPTS) {
         error.costCents = costCents;
@@ -196,4 +206,17 @@ export async function analyzeContract({ client, document, language, orderId, mod
       }
     }
   }
+}
+
+// Direct backup review used only after every Overpay model refused without charging.
+// Runs the exact same prompt framing and quote verification as Overpay reviews.
+export async function analyzeWithBackup({ client, document, language }) {
+  const messages = buildMessages(document, language);
+  const reply = await client.complete({ messages, maxTokens: MAX_OUTPUT_TOKENS });
+  return {
+    ...readAnswer(reply.text, document),
+    costCents: null,
+    model: reply.model,
+    provider: reply.provider ?? client.name,
+  };
 }

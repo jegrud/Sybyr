@@ -55,7 +55,7 @@ export class PayerWallet {
     if (this.#process) return;
     const [program, ...args] = this.#command;
     // The wallet has no use for our other secrets.
-    const { OVERPAY_TOKEN, TICKET_SECRET, ...env } = process.env;
+    const { OVERPAY_TOKEN, TICKET_SECRET, BACKUP_AI_KEY, ...env } = process.env;
     const child = spawn(program, args, { stdio: 'ignore', env });
     const gone = () => {
       if (this.#process === child) this.#process = null;

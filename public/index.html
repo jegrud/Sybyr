@@ -118,7 +118,7 @@
 
       <p class="alert" id="alert" role="alert" hidden></p>
       <div class="alert calm ai-down-bar" id="ai-down" role="status" hidden>
-        <span data-i18n="aiDown"></span>
+        <span id="ai-down-text" data-i18n="aiDown"></span>
         <button type="button" id="ai-down-example" data-i18n="seeExample"></button>
       </div>
 
@@ -265,6 +265,7 @@
         <p class="alert calm" id="shared-note" data-i18n="sharedNote" hidden></p>
         <div id="report"></div>
         <p class="alert calm" id="recorded-note" hidden></p>
+        <p class="alert calm" id="backup-provider-note" hidden></p>
         <p class="note" id="recovered-note" data-i18n="recoveredNote" hidden></p>
         <p class="alert calm" id="erased-note" data-i18n="erasedNote" role="status" hidden></p>
         <div id="backup" class="backup" hidden>
@@ -285,7 +286,7 @@
             <summary data-i18n="receiptLimitsTitle"></summary>
             <ul>
               <li data-i18n="receiptLimitErase"></li>
-              <li data-i18n="receiptLimitAi"></li>
+              <li id="receipt-limit-ai" data-i18n="receiptLimitAi"></li>
               <li data-i18n="receiptLimitWalletDb"></li>
             </ul>
           </details>
@@ -395,7 +396,7 @@
         <dl>
           <div><dt data-i18n="seesBrowser"></dt><dd data-i18n="seesBrowserText"></dd></div>
           <div><dt data-i18n="seesServer"></dt><dd data-i18n="seesServerText"></dd></div>
-          <div><dt data-i18n="seesModel"></dt><dd data-i18n="seesModelText"></dd></div>
+          <div><dt data-i18n="seesModel"></dt><dd id="sees-model-text" data-i18n="seesModelText"></dd></div>
           <div><dt data-i18n="seesChain"></dt><dd data-i18n="seesChainText"></dd></div>
         </dl>
         <p id="who-wallet" class="who-wallet" data-i18n="seesWallet"></p>
