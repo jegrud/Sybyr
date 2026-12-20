@@ -23,9 +23,9 @@
 | **Attack it yourself** | On the site, under *Try to cheat us*, one button makes your own browser place a real order on the live server and try to break it in eight ways: open it with another key, read it without paying, delete it as a stranger and so on. Nothing to install or pay |
 | **Real shielded payments** | More than 25 orders paid on testnet, from an ordinary wallet ([`d016f66521ca280d…`](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6)) and from ours. The memo of each carried the key |
 | **A real AI, bought from Overpay** | 33 of 33 planted traps found in [8 contracts](eval/results.md), for 0.6 to 3.2 cents a review |
-| **It can pay for its AI itself** | Rehearsed with real test coins and a restart in the middle: [`fa2bb4bd2422b6f2…`](https://testnet.zcashexplorer.app/transactions/fa2bb4bd2422b6f23d352a035bec41480083c37e58c73259a03adcfac99d1e82), see [Business](#7-business) |
+| **It can pay for its AI itself** | Rehearsed with real test coins and a restart in the middle: [`fa2bb4bd2422b6f2…`](https://testnet.zcashexplorer.app/transactions/fa2bb4bd2422b6f23d352a035bec41480083c37e58c73259a03adcfac99d1e82), see [Business](#8-business) |
 | **Personal data stays home** | [Measured](#6-testing) on 22 invented contracts in three languages, with the misses written down |
-| **Not proven yet** | Mainnet, real phones, and what a native speaker says about the Kazakh. See [limitations](#8-project-limitations) |
+| **Not proven yet** | Mainnet, real phones, and what a native speaker says about the Kazakh. See [limitations](#7-project-limitations) |
 
 ![Eight attacks on a real order, all of them blocked by the live server](docs/images/cheat.jpg)
 
@@ -301,23 +301,7 @@ We did this on testnet on December 19, 2026. The links lead to a public block ex
 
 In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one link* on the page. Address, amount and memo fill themselves in. With Zingo, the payment was confirmed 56 seconds after the server first saw it, and the review was ready 14 seconds later.
 
-## 7. Business
-
-One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us about 3 cents of AI. Every review shows what it cost us at Overpay. The page shows the running totals, which start over when the demo host wipes its disk, and the number of orders paid on chain, which does not. Revenue on testnet is in test coins and has no value; the AI costs are real.
-
-### It can pay for its own AI
-
-With `TOPUP=on` and the `merchant` wallet, the server watches its Overpay credits. When they run low, it sends part of the ZEC it earned to the [allowance address](https://overpay.com/docs/guides/self-funding-agent) of the account, with nobody pressing anything. The code is in [`src/server/treasury.js`](src/server/treasury.js).
-
-Code that spends money on its own should rather do too little than too much:
-
-- It is off by default. The size of a top-up, the daily limit and the reserve that stays in the wallet are fixed in `.env`, and there is at most one top-up per hour.
-- The intention is written to disk before the payment leaves. After a crash or a timeout, the wallet history decides whether the money went out, and until then nothing else is sent. Tests cover both outcomes.
-- If the allowance address ever changes, it stops.
-
-**What is proven and what is not.** Overpay accepts only real ZEC, so on testnet the server records what it would have sent, marks it as simulated, and sends nothing. No top-up with real ZEC has been made yet. The code itself was rehearsed with real test coins on December 20, with a second wallet of ours in the place of Overpay: `npm run try:topup` lets the credit run low, and the service paid 0.0014955 TAZ on its own ([`fa2bb4bd2422b6f2…`](https://testnet.zcashexplorer.app/transactions/fa2bb4bd2422b6f23d352a035bec41480083c37e58c73259a03adcfac99d1e82)), was restarted in the middle, did not pay twice, settled its books when the network confirmed the payment 46 seconds later, and then waited.
-
-## 8. Project limitations
+## 7. Project limitations
 
 **Incomplete**
 
@@ -339,6 +323,22 @@ Code that spends money on its own should rather do too little than too much:
 - Smaller ones: the size of the ciphertext shows how long the contract is; a light server operator sees when our wallet fetches a transaction; the hidden data lives in one browser tab only; zecd 0.11.0-rc1 is a release candidate, the first version that can send since network upgrade NU8.
 
 **Simulated:** `npm run dev`, the automated tests, and automatic top-ups on testnet. Everything else in `npm start` uses the real wallet, network and model.
+
+## 8. Business
+
+One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us about 3 cents of AI. Every review shows what it cost us at Overpay. The page shows the running totals, which start over when the demo host wipes its disk, and the number of orders paid on chain, which does not. Revenue on testnet is in test coins and has no value; the AI costs are real.
+
+### It can pay for its own AI
+
+With `TOPUP=on` and the `merchant` wallet, the server watches its Overpay credits. When they run low, it sends part of the ZEC it earned to the [allowance address](https://overpay.com/docs/guides/self-funding-agent) of the account, with nobody pressing anything. The code is in [`src/server/treasury.js`](src/server/treasury.js).
+
+Code that spends money on its own should rather do too little than too much:
+
+- It is off by default. The size of a top-up, the daily limit and the reserve that stays in the wallet are fixed in `.env`, and there is at most one top-up per hour.
+- The intention is written to disk before the payment leaves. After a crash or a timeout, the wallet history decides whether the money went out, and until then nothing else is sent. Tests cover both outcomes.
+- If the allowance address ever changes, it stops.
+
+**What is proven and what is not.** Overpay accepts only real ZEC, so on testnet the server records what it would have sent, marks it as simulated, and sends nothing. No top-up with real ZEC has been made yet. The code itself was rehearsed with real test coins on December 20, with a second wallet of ours in the place of Overpay: `npm run try:topup` lets the credit run low, and the service paid 0.0014955 TAZ on its own ([`fa2bb4bd2422b6f2…`](https://testnet.zcashexplorer.app/transactions/fa2bb4bd2422b6f23d352a035bec41480083c37e58c73259a03adcfac99d1e82)), was restarted in the middle, did not pay twice, settled its books when the network confirmed the payment 46 seconds later, and then waited.
 
 ## 9. Existing work and AI assistance
 
