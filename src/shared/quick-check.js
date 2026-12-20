@@ -444,6 +444,16 @@ function hasExcessivePenalty(s) {
   // 1) >= 1% per day (365%+ APR) — penalty or loan daily interest.
   if (daily && percents.some((p) => p.value >= 1)) return true;
 
+  // 1b) Interest for using the money, not a penalty: 0.5% a day is already over 180% a year.
+  if (
+    daily &&
+    !hasPenalty &&
+    /(?:вознагражден|пользовани|суммы\s+займа|қарыз\s+сомасының|of\s+the\s+loan|процент[а-я]*\s+за\s+(?:каждый\s+)?день|сыйақы|пайдаланғаны\s+үшін|\binterest\b)/.test(s) &&
+    percents.some((p) => p.value >= 0.5)
+  ) {
+    return true;
+  }
+
   // 2) >= 20% flat penalty/fine (non-early-repayment, uncapped).
   if (hasPenalty && !/(?:досрочн[а-я]*\s+погашен|мерзімінен\s+бұрын\s+өтеу|early\s+repayment)/.test(s)) {
     if (percents.some((p) => p.value >= 20)) return true;

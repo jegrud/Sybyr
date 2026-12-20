@@ -184,3 +184,17 @@ test('a whole loan due within hours of a late payment, and a car taken without a
   assert.ok(ids('If any payment is late, the Lender may demand repayment of the whole loan within 24 hours.').includes('debt_acceleration'));
   assert.ok(ids('Төлем 3 күнге кешіксе, Қарыз алушының көлігі сот шешімінсіз Қарыз берушінің меншігіне өтеді.').includes('out_of_court_seizure'));
 });
+
+test('twelve loan sentences in three languages: every trap flagged, none of the fair look-alikes', () => {
+  const loans = JSON.parse(readFileSync(new URL('./fixtures/loan-sentences.json', import.meta.url), 'utf8'));
+  assert.equal(loans.traps.length, 12);
+  assert.equal(loans.fair.length, 12);
+  assert.deepEqual(loans.traps.filter((text) => ids(text).length === 0), []);
+  assert.deepEqual(loans.fair.filter((text) => ids(text).length > 0), []);
+});
+
+test('daily interest for using the money counts from 0.5% a day, a capped daily penalty does not', () => {
+  assert.ok(ids('Заемщик уплачивает 0,9% от суммы займа за каждый день пользования деньгами.').includes('excessive_penalty'));
+  assert.deepEqual(ids('Вознаграждение 0,2% в день.'), []);
+  assert.deepEqual(ids('Пеня 0,5% от суммы займа за каждый день просрочки, но не более 10% суммы.'), []);
+});
