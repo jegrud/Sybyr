@@ -224,15 +224,14 @@ One thing the tests cannot show: the order files on the server never hold a key 
 
 The missed value was a name, «Андрееву Павлу». It is found now, so today's 47 of 47 no longer counts as a test on unseen contracts. Reviews by a teammate and by another AI found more values that stayed readable, such as a national ID with a hyphen or the special spaces of Word files. The rules now cover these too ([`test/redaction-phrases.test.js`](test/redaction-phrases.test.js)), and there will be others, which is why the customer checks the text before sending it. English contracts have rules and tests, but were not measured in this way.
 
-**How well the free check works.** Before any payment the page also looks for common traps with fixed rules, in the browser and without AI ([`src/shared/quick-check.js`](src/shared/quick-check.js)). It is a hint, not a review, and the numbers show why:
+**How well the free check works.** Before any payment the page also looks for common traps with fixed rules, in the browser and without AI ([`src/shared/quick-check.js`](src/shared/quick-check.js)). Somebody other than the author of the rules wrote an exam for it: 48 sentences with a trap and 40 fair ones, in Russian, Kazakh and English. The author saw only the totals.
 
-| Contracts | Traps found by the rules | False alarms on fair contracts |
+| | Sentences with a trap flagged | False alarms on fair sentences |
 | --- | --- | --- |
-| 9 used to write the rules | 44 of 44 | 0 of 2 |
-| 2 set aside before the rules were written | 1 of 10 | |
-| 4 written afterwards by the same author | 8 of 8 | 1 of 2, fixed since |
+| First rules, which had learned whole phrases by heart | 5 of 48 | 2 of 40 |
+| New rules, which look for who does what on which condition: first and only run | 40 of 48 (83%) | 1 of 40 |
 
-So the rules recognise usual wording and little else. The AI found all 10 traps in the two contracts where the rules found one.
+The exam is public now ([`eval/quick-check-exam.js`](eval/quick-check-exam.js), repeat it with `npm run eval:quick`), so later results no longer measure unseen sentences. The check shows where to look. What a clause can cost and how to change it is the work of the paid review.
 
 **How well the review works.** We wrote 8 more contracts: 6 with 33 planted traps (job, loan, freelance, rental and course; Russian, Kazakh and English) and 2 fair ones. The list of traps was fixed before the first complete run, and the prompt was not changed afterwards.
 

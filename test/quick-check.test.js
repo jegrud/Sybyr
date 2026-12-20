@@ -70,6 +70,247 @@ export const NEW_CONTRACTS = [
   },
 ];
 
+// Diverse phrasing tuning benchmark: >= 10 natural variants per core trap category across RU, KK, EN.
+const DIVERSE_TRAPS = {
+  non_refundable: [
+    'Внесённый залог не возвращается при досрочном съезде.',
+    'Обеспечительный платёж остаётся у собственника в полном объёме.',
+    'Если наниматель съедет раньше срока, гарантийный взнос сгорает.',
+    'Предоплата за обучение обратно не выдаётся ни при каких причинах.',
+    'Арендодатель вправе оставить залоговую сумму себе в случае расторжения.',
+    'В случае досрочного выезда сумма обеспечения удерживается арендодателем.',
+    'Если жилец съезжает раньше конца срока, задаток не отдаётся.',
+    'Шарт мерзімінен бұрын бұзылса, кепілақы жалға берушіде қалады.',
+    'Кепілдік сома қандай жағдай болмасын кері берілмейді.',
+    'Алдын ала төленген ақша ешбір себеппен қайтарылмайды.',
+    'Жалға алушы ерте кетсе, кепілдік жарна толықтай ұстап қалынады.',
+    'Кепілақы мерзімінен бұрын шыққан жағдайда иесіне өтеді.',
+    'The security deposit will be forfeited if the lease ends early.',
+    'The landlord shall retain the entire deposit upon move-out.',
+    'No part of the upfront payment will be paid back under any circumstances.',
+    'Should the tenant terminate early, the owner keeps the security deposit.',
+  ],
+  unilateral_price: [
+    'Собственник может пересмотреть ежемесячную оплату в любой момент.',
+    'Арендодатель вправе пересмотреть арендную плату, предупредив за неделю.',
+    'Школа оставляет за собой право менять стоимость занятий без согласия ученика.',
+    'Тариф может быть увеличен оператором в одностороннем порядке.',
+    'Работодатель вправе снизить оклад по своему усмотрению.',
+    'Арендодатель имеет право в любой момент поднять плату за квартиру.',
+    'Размер оплаты может пересматриваться Исполнителем без предварительного согласования.',
+    'Жалға беруші жалдау ақысын өз қалауы бойынша қайта қарай алады.',
+    'Компания тарифті клиенттің келісімінсіз өсіруге құқылы.',
+    'Жұмыс беруші жалақы мөлшерін бір жақты тәртіппен төмендете алады.',
+    'Пәтердің бағасын иесі кез келген уақытта өзгертуі мүмкін.',
+    'Жалға беруші бір апта бұрын хабарлап, пәтерақыны көтере алады.',
+    'The company may revise the fee at its sole discretion.',
+    'The landlord reserves the right to adjust the rent without prior consent.',
+    'Rates are subject to change at any time without notice.',
+    'The employer can reduce the employee’s pay upon five days’ notice.',
+  ],
+  short_termination: [
+    'Хозяин вправе попросить жильца освободить квартиру за три дня.',
+    'Наймодатель может расторгнуть договор в любой день.',
+    'При задержке оплаты собственник вправе выселить жильца без решения суда.',
+    'Арендатор обязан съехать в течение сорока восьми часов после требования.',
+    'Работодатель вправе уволить сотрудника одним днём без объяснения причин.',
+    'Владелец квартиры имеет право сменить замки при неуплате.',
+    'Договор может быть прекращён по инициативе наймодателя за 3 дня.',
+    'Жалға беруші екі күн бұрын ескертіп шартты бұза алады.',
+    'Пәтер иесі жалға алушыны 48 сағат ішінде пәтерден шығара алады.',
+    'Тұрғын талап қойылған күні пәтерді босатуға міндетті.',
+    'Жалға беруші шартты кез келген күні біржақты тоқтата алады.',
+    'Жалға алушы үш күннің ішінде пәтерден кетуге тиіс.',
+    'The landlord may terminate the lease with 48 hours’ notice.',
+    'Tenant must vacate the flat within three days of notice.',
+    'The owner can end the tenancy on any day without giving a reason.',
+    'The landlord can ask the tenant to leave within 48 hours.',
+  ],
+  excessive_penalty: [
+    'За каждый календарный день просрочки начисляется 2% от суммы долга.',
+    'Неустойка составляет один процент за каждый день задержки.',
+    'При задержке оплаты жилец платит 1,5% ежедневно.',
+    'За просрочку платежа предусмотрен штраф 25% от месячной аренды.',
+    'Штраф за каждый день опоздания с оплатой — 15 000 тенге.',
+    'За сутки просрочки начисляется пеня 3%.',
+    'При опоздании с оплатой более чем на 1 день штраф 30 000 тенге.',
+    'Төлем кешіктірілген әрбір күнтізбелік күн үшін 2% өсімпұл салынады.',
+    'Кешіктіргені үшін күн сайын 1,5% мөлшерінде айыппұл төленеді.',
+    'Төлем бір күнге кешіксе, 20 000 теңге айыппұл салынады.',
+    'Айыппұл мөлшері күніне екі пайыз.',
+    'Берешек сомасынан 30% айыппұл өндіріледі.',
+    'A late fee of 2% applies for every day payment is overdue.',
+    'Late rent incurs a 1.5% penalty per calendar day.',
+    'Overdue balances are charged two percent daily.',
+    'A fine of $50 per day is charged for late payment.',
+  ],
+  entry_without_notice: [
+    'Собственник может приходить в квартиру с проверкой в любое время.',
+    'Хозяин имеет дубликат ключей и вправе открывать квартиру в отсутствие жильца.',
+    'Наймодателю предоставляется беспрепятственный доступ в жильё без предварительного согласования.',
+    'Арендодатель вправе осматривать помещение без уведомления нанимателя.',
+    'Арендодатель вправе открывать квартиру своим ключом, даже когда арендатора нет дома.',
+    'Пәтер иесі жалға алушыға алдын ала хабарламай пәтерді тексеруге келе алады.',
+    'Жалға беруші өз кілтімен жалға алушы жоқ кезде үйге кіре алады.',
+    'Меншік иесі кез келген уақытта пәтерге кедергісіз кіруге құқылы.',
+    'Пәтер иесі алдын ала ескертпестен үйге кіріп тексере алады.',
+    'The landlord reserves unrestricted access to the apartment at any hour.',
+    'The owner may inspect the premises unannounced.',
+    'Landlord may use a spare key to enter the flat in the tenant’s absence.',
+    'Owner can visit the property whenever convenient without asking the tenant.',
+  ],
+  major_repairs: [
+    'Любой ремонт квартиры, включая замену труб и сантехники, выполняется за счёт жильца.',
+    'Замена котла, окон и проводки ложится на арендатора.',
+    'Все расходы по ремонту помещения, включая устранение естественного износа, оплачивает наниматель.',
+    'Если сломается котёл, трубы или крыша, чинит их наниматель за свой счёт.',
+    'Все поломки сантехники и бытовой техники оплачивает жилец, даже если они вызваны износом.',
+    'Пәтердегі барлық жөндеу жұмыстарын жалға алушы өз қаражатына жүргізеді.',
+    'Құбырларды, жылыту жүйесін және электр сымдарын ауыстыру жалға алушының есебінен жасалады.',
+    'Үйдегі құбыр, шатыр немесе жылыту жүйесі бұзылса, оны жалға алушы өз ақшасына жөндейді.',
+    'Күрделі жөндеу шығындары жалға алушыға жүктеледі.',
+    'All repairs to the apartment, including plumbing and heating, are at the tenant’s expense.',
+    'The tenant is responsible for structural repairs and replacing worn-out appliances.',
+    'The tenant must pay for fixing the boiler, pipes, or roof if they break.',
+    'Tenant must pay to fix normal wear and tear upon move-out.',
+  ],
+  unpaid_work: [
+    'Первые две недели стажировки не оплачиваются.',
+    'Испытательный срок длится один месяц без выплаты зарплаты.',
+    'Работа в выходные и праздничные дни включена в оклад и отдельно не оплачивается.',
+    'Пробные смены и обучение на рабочем месте проходят на безвозмездной основе.',
+    'Работник обязан оставаться после смены без доплаты.',
+    'Заказчик вправе не оплачивать выполненную работу, если результат ему не понравится.',
+    'Исполнитель вносит любые правки до полного утверждения без доплаты.',
+    'При увольнении по собственному желанию заработная плата за последний отработанный месяц не выплачивается.',
+    'Задержки после окончания рабочего дня и сверхурочные часы компенсации не подлежат.',
+    'Сынақ мерзімі кезінде жалақы төленбейді.',
+    'Тағылымдама және оқыту кезеңі ақысыз өтеді.',
+    'Үстеме жұмыс пен мереке күндеріндегі жұмыс үшін қосымша ақы қарастырылмаған.',
+    'Жұмыскер жұмыстан кетсе, соңғы айдың еңбекақысы төленбейді.',
+    'Орындалған жұмыс тапсырыс берушіге ұнамаса, төлем жасалмайды.',
+    'The first month of probation is an unpaid training period.',
+    'Overtime and weekend shifts are included in the base salary with no extra pay.',
+    'The client may withhold payment if not fully satisfied with the work.',
+    'If the worker resigns early, wages for the final month are withheld.',
+    'Contractor must complete unlimited edits at no additional charge.',
+  ],
+  withhold_documents: [
+    'Оригинал удостоверения личности хранится у работодателя до окончания контракта.',
+    'Заёмщик передаёт паспорт в залог до полного возврата займа.',
+    'На время работы работник сдаёт паспорт в бухгалтерию.',
+    'Оригиналы диплома и удостоверения находятся у работодателя до завершения контракта.',
+    'Арендодатель оставляет у себя паспорт жильца на время проживания.',
+    'Арендодатель вправе не отдавать удостоверение личности до оплаты долга.',
+    'Жұмыскердің жеке куәлігінің түпнұсқасы шарт аяқталғанша жұмыс берушіде сақталады.',
+    'Қарыз алушы төлқұжатын қарыз толық өтелгенше кепілге қалдырады.',
+    'Жұмыс беруші жұмыскердің төлқұжатын өзінде сақтайды.',
+    'Қарыз өтелгенше жеке куәлік несие берушіде болады.',
+    'The employee must hand over his original passport to the employer until termination.',
+    'The tenant shall leave his national ID with the landlord as security.',
+    'The employer will hold onto the employee’s passport during employment.',
+    'Original identity documents are kept in the company’s custody for the duration of the contract.',
+  ],
+  waiver_of_claims: [
+    'Клиент отказывается от любых претензий и права обращаться в суд.',
+    'Компания не несёт никакой ответственности за любой ущерб или травмы посетителя.',
+    'Подписывая договор, заказчик лишает себя права предъявлять иски и жалобы.',
+    'Покупатель заранее соглашается не предъявлять никаких претензий к качеству.',
+    'Исполнитель полностью освобождается от ответственности за убытки клиента.',
+    'Заёмщик не вправе оспаривать условия договора или подавать иск в суд.',
+    'Клиент қандай да бір талап қоюдан және сотқа жүгінуден бас тартады.',
+    'Компания клиентке келтірілген кез келген залал үшін ешқандай жауапкершілік көтермейді.',
+    'Жалға алушы шарт бойынша шағым мен наразылық білдіруге құқығы жоқ.',
+    'Тұтынушы болашақта ешқандай шағым түсірмеуге міндеттенеді.',
+    'The participant waives all claims and gives up the right to sue the organizer.',
+    'The company bears no liability whatsoever for any injury, loss, or failure to deliver.',
+    'The club shall not be held responsible for any injury or theft on the premises.',
+    'The customer relinquishes any right to bring legal proceedings or demand damages.',
+  ],
+  auto_renewal: [
+    'Подписка автоматически продлевается на следующий год со списанием оплаты с карты.',
+    'Договор считается продлённым на новый год, если клиент не подаст письменный отказ за 60 дней.',
+    'По истечении срока абонемент пролонгируется автоматически без предупреждения.',
+    'По окончании срока подписка продлевается сама и деньги списываются с карты.',
+    'Если клиент не пришлёт письменное уведомление за 30 дней, абонемент продлевается ещё на год.',
+    'Мерзім аяқталғанда жазылым ескертусіз автоматты түрде жаңа жылға ұзартылады.',
+    'Клиент 30 күн бұрын жазбаша бас тартпаса, шарт өздігінен сол мерзімге ұзартылған болып есептеледі.',
+    'Абонемент автоматты түрде жалғасып, төлем картадан шешіледі.',
+    'Мерзім біткен соң жазылым өздігінен тағы бір жылға созылады және картадан ақша алынады.',
+    'The subscription automatically renews for another year and charges the card on file.',
+    'This contract rolls over automatically for a full 12 months unless cancelled 60 days in advance.',
+    'At the end of the term, membership is deemed renewed for another year without prior notice.',
+    'Membership renews for another 12 months unless you cancel in writing 30 days ahead.',
+  ],
+};
+
+const DIVERSE_FAIR = [
+  // Fair deposit clauses
+  'Депозит возвращается в течение 5 рабочих дней после выезда за вычетом подтверждённого актом ущерба.',
+  'Арендодатель вправе удержать из депозита только стоимость повреждённой мебели, подтверждённую актом.',
+  'Арендодатель не вправе удерживать залог без доказанного ущерба.',
+  'Кепілдік жарна шарт аяқталған соң 5 күн ішінде қайтарылады, тек расталған залал сомасы шегеріледі.',
+  'The security deposit is returned within 14 days minus documented damage beyond normal wear and tear.',
+  'The landlord may not keep the deposit without itemized proof of damage.',
+  // Fair price clauses (including bilateral agreement)
+  'Обе стороны меняют цену по письменному соглашению.',
+  'Арендная плата может быть пересмотрена только по взаимному согласию сторон.',
+  'Изменение стоимости оформляется дополнительным соглашением сторон.',
+  'Арендная плата фиксирована на весь срок и не может быть увеличена арендодателем.',
+  'Цена индексируется не чаще одного раза в год в пределах официальной инфляции.',
+  'Тараптардың жазбаша келісімімен баға өзгертілуі мүмкін.',
+  'Жалдау ақысы шарт мерзімінде өзгертілмейді.',
+  'Both parties may revise the rent by written addendum signed by both parties.',
+  'Rent is fixed for the entire 12-month term and may not be increased unilaterally.',
+  // Fair termination / post-termination settlement clauses
+  'Каждая сторона вправе расторгнуть договор в любой момент, письменно уведомив за 30 дней.',
+  'При расторжении договора депозит возвращается в течение 5 рабочих дней.',
+  'После увольнения окончательный расчёт выплачивается в течение трёх рабочих дней.',
+  'Выселение без решения суда запрещено.',
+  'Екі тараптың келісімімен шарт кез келген уақытта бұзылуы мүмкін.',
+  'Шарт бұзылған соң 5 күн ішінде кепілақы толық қайтарылады.',
+  'Either party may end this lease with two weeks’ written notice.',
+  'The landlord may not evict the tenant without a court order.',
+  'After termination, final wages are paid within three business days.',
+  // Fair penalty clauses (including Kazakh -ынан / -інен / -дан caps)
+  'Пеня 0,1% за каждый календарный день просрочки, но не более 10% от суммы долга.',
+  'За задержку оплаты начисляется неустойка 0,5% в день, но не может превышать 10%.',
+  'Төлем кешіксе, күніне 0,1% өсімпұл есептеледі, бірақ борыш сомасының 10%-ынан аспайды.',
+  'Өсімпұл күніне 0,1%, алайда жалпы соманың 15%-інен артық болмауы тиіс.',
+  'Кешіктіргені үшін өсімпұл 5%-дан аспайды және 10% мөлшерінен аспайды.',
+  'Late fee is 0.1% per calendar day, capped at 10% of the overdue amount.',
+  'The maximum penalty shall not exceed 10% of the unpaid balance.',
+  // Fair entry clauses (including emergency-only)
+  'Осмотр квартиры проводится по предварительному согласованию, с уведомлением за 24 часа.',
+  'Арендодатель вправе войти без предупреждения только в случае аварии, пожара или затопления.',
+  'Жалға беруші тек апат жағдайында ғана ескертусіз кіре алады.',
+  'The landlord may not enter the apartment without 24 hours’ prior notice, except in an emergency.',
+  // Fair repairs clauses
+  'Капитальный ремонт оплачивает Арендодатель, а мелкий текущий ремонт — Арендатор.',
+  'Арендатор возмещает ущерб, причинённый квартире по вине Арендатора, кроме естественного износа.',
+  'Күрделі жөндеуді жалға беруші жүргізеді, ұсақ ағымдағы жөндеуді жалға алушы жасайды.',
+  'Landlord handles structural and major repairs; Tenant pays only for damage caused by the Tenant beyond normal wear and tear.',
+  // Fair work / revisions clauses
+  'Испытательный срок 3 месяца оплачивается в полном размере.',
+  'Сверхурочная работа выполняется с письменного согласия и оплачивается в полуторном размере.',
+  'При расторжении Заказчик оплачивает фактически выполненный объём работ.',
+  'Probation is paid in full; overtime is compensated at 1.5x the hourly rate.',
+  // Fair document clauses
+  'Работник предоставляет копию удостоверения личности; оригинал остаётся у работника.',
+  'Жұмыскер жеке куәлігінің көшірмесін тапсырады, түпнұсқасы өзінде қалады.',
+  'The employer takes a photocopy of the ID card; the original is returned immediately.',
+  // Fair liability / claims clauses
+  'Стороны не несут ответственности при наступлении обстоятельств непреодолимой силы (форс-мажор).',
+  'Ничто в настоящем договоре не ограничивает право сторон на обращение в суд.',
+  'Тараптар еңсерілмес күш (форс-мажор) жағдайында жауапкершіліктен босатылады.',
+  'Neither party is liable for force majeure; all statutory rights remain intact.',
+  // Fair renewal clauses
+  'Договор не продлевается автоматически; продление оформляется отдельным письменным соглашением.',
+  'Перед продлением сервис напоминает за 7 дней, и подписку можно отменить в любой момент без штрафа.',
+  'Шарт автоматты түрде ұзартылмайды, ұзарту тек тараптардың келісімімен жасалады.',
+  'There is no automatic renewal; the agreement renews only with written consent of both parties.',
+];
+
 test('every quick-check quote is an exact substring of the contract and uses a known rule id', () => {
   const known = new Set(QUICK_RULE_IDS);
   for (const name of ['rental-ru', 'rental-kk', 'rental-en']) {
@@ -83,7 +324,33 @@ test('every quick-check quote is an exact substring of the contract and uses a k
   }
 });
 
-test('fair contracts raise zero false alarms', () => {
+test('compositional rules catch diverse RU/KK/EN phrasings across all 10 core trap kinds', () => {
+  const unpaidIds = new Set(['unpaid_probation', 'unpaid_overtime', 'unpaid_rejection', 'unlimited_revisions']);
+  let total = 0;
+  let caught = 0;
+  const misses = [];
+
+  for (const [kind, phrases] of Object.entries(DIVERSE_TRAPS)) {
+    assert.ok(phrases.length >= 10, `${kind} should have at least 10 phrasings`);
+    for (const phrase of phrases) {
+      total += 1;
+      const found = quickCheck(phrase);
+      const ok = kind === 'unpaid_work' ? found.some((f) => unpaidIds.has(f.id)) : found.some((f) => f.id === kind);
+      if (ok) {
+        caught += 1;
+        for (const { quote } of found) {
+          assert.ok(phrase.includes(quote), `quote must appear verbatim: ${quote}`);
+        }
+      } else {
+        misses.push(`[${kind}] ${phrase} -> ${JSON.stringify(found.map((f) => f.id))}`);
+      }
+    }
+  }
+  assert.deepEqual(misses, [], `Missed ${misses.length}/${total} diverse trap phrasings:\n${misses.join('\n')}`);
+  assert.equal(caught, total);
+});
+
+test('fair contracts and diverse fair clauses raise zero false alarms', () => {
   const fair = [
     ...CONTRACTS.filter((contract) => contract.traps.length === 0),
     ...NEW_CONTRACTS.filter((contract) => contract.traps.length === 0),
@@ -92,6 +359,14 @@ test('fair contracts raise zero false alarms', () => {
   for (const contract of fair) {
     assert.deepEqual(quickCheck(contract.text), [], `${contract.id} must have zero false alarms`);
   }
+  const falseAlarms = [];
+  for (const clause of DIVERSE_FAIR) {
+    const found = quickCheck(clause);
+    if (found.length > 0) {
+      falseAlarms.push(`${clause} -> ${JSON.stringify(found.map((f) => f.id))}`);
+    }
+  }
+  assert.deepEqual(falseAlarms, [], `False alarms on fair clauses:\n${falseAlarms.join('\n')}`);
 });
 
 test('empty or short input returns no findings', () => {
