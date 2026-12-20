@@ -56,7 +56,9 @@ export class Worker {
   #log;
   #now;
   #active = new Map();
-  #aiProblem = null; // The code of the last outage, such as 'upstream_unavailable'.
+  // The code of the last outage, such as 'upstream_unavailable', null when the AI answered,
+  // and undefined until we have heard anything: a fresh start must not claim that all is well.
+  #aiProblem;
   #heard = 0; // How often an order has told us something about the AI.
 
   constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log, now = Date.now, readRefund }) {
@@ -88,7 +90,7 @@ export class Worker {
 
   // Whether the last thing we heard from the AI was that it cannot be reached.
   get aiDown() {
-    return this.#aiProblem !== null;
+    return Boolean(this.#aiProblem);
   }
 
   get aiProblem() {

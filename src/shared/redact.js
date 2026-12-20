@@ -242,7 +242,7 @@ const ROLE =
   'орындауш|мердігер|кепілгер|кепіл беруш|қолы|аты-жөн|' +
   'контактное лицо|получател|плательщик|созаёмщик|созаемщик|супруг|байланыс тұлға|төлем алуш|' +
   'tenant|landlord|lessor|lessee|(?:emergency )?contact(?: person)?|beneficiary|payee|borrower|lender|employer|employee|seller|buyer|customer|contractor|guarantor|' +
-  'sign(?:ed|ature)|(?:full )?name)\\p{L}{0,5}\\.?(?: by)?';
+  'consultant|account holder|member|subscriber|representative|witness|sign(?:ed|ature)|(?:full )?name)\\p{L}{0,5}\\.?(?: by)?';
 const ROLE_NAME = `(?:${NAME}(?: +${NAME}){0,2}|\\p{Lu}\\. ?(?:\\p{Lu}\\. ?)?${NAME})(?: ?\\p{Lu}\\.(?: ?\\p{Lu}\\.)?)?`;
 
 // Keeps the words before the first one that belongs to the contract itself.
@@ -322,6 +322,7 @@ const RULES = [
   // A Russian account has 20 digits.
   ['СЧЁТ', /(?<!\d)(?:[1-9]\d{19}|(?:\d{4} ){4}\d{4}|\d{5} \d{3} \d \d{4} \d{7})(?!\d)/gu],
   ['ИИН', after('(?<![\\p{L}])(?:ИИН|ЖСН|БИН|БСН|IIN|BIN)(?![\\p{L}])[^\\d\\n]{0,25}(?:\\n[ \\t]*)?', '\\d(?:[ \\u00a0–—-]?\\d){11}(?!\\d)')],
+  ['ИИН', after('(?<![\\p{L}])(?:SSN|social security(?:\\s+(?:number|no\\.?|#))?)(?![\\p{L}])[^\\d\\n]{0,15}', '\\d{3}[- ]\\d{2}[- ]\\d{4}(?!\\d)')],
   // Kazakhstan cadastral number uniquely identifies an apartment/plot and its owner via eGov.
   ['КАДАСТР', /(?<![\p{L}\d:])\d{2}:\d{3}:\d{3}:\d{3,4}(?::\d{1,4}(?:\/\d{1,3})?)?(?![\p{L}\d:])/gu],
   ['КАДАСТР', after('(?<![\\p{L}])(?:кадастр\\p{L}*(?:\\s+(?:номер\\p{L}*|нөмір\\p{L}*))?|кад\\.?\\s*№|cadastral(?:\\s+(?:number|no\\.?|id))?)[^\\d\\n]{0,40}(?:\\n[ \\t]*)?', '\\d{2}[:-]\\d{3}[:-]\\d{3}[:-]\\d{3,4}(?:[:-]\\d{1,4}(?:/\\d{1,3})?)?(?![\\p{L}\\d])')],
@@ -334,13 +335,15 @@ const RULES = [
   // "7 701 …" without a plus, other countries, and a number without its code.
   ['ТЕЛЕФОН', /(?<![\d+])7[ (-]{0,2}7\d{2}(?:[ ()-]{0,2}\d){7}(?!\d)/gu],
   ['ТЕЛЕФОН', /(?<![\d+])\+(?!7(?!\d{11}))\d{1,3}(?:[ ()-]{0,2}\d){7,12}(?!\d)/gu],
-  ['ТЕЛЕФОН', after('(?:тел(?:ефон\\p{L}*)?|whatsapp|phone|mobile)\\.? ?(?:№|:)? ?', '\\(?\\d{3}(?:[ ()-]{0,2}\\d){7}(?!\\d)')],
+  // North American 10-digit numbers: 512-555-0188, (415) 555-0192.
+  ['ТЕЛЕФОН', /(?<![\d+])(?:\([2-9]\d{2}\)[ .-]?|[2-9]\d{2}[-.])[2-9]\d{2}[-.]\d{4}(?!\d)/gu],
+  ['ТЕЛЕФОН', after('(?:тел(?:ефон\\p{L}*)?|сот(?:ов\\p{L}*)?|моб(?:ильн\\p{L}*)?|ұялы|whatsapp|phone|mobile|tel(?:ephone)?|cell|fax)\\.? ?(?:№|:)? ?', '\\(?\\d{3}(?:[ ()-]{0,2}\\d){7}(?!\\d)')],
   ['НИК', /(?<![\p{L}\d.@/])@[A-Za-z][\w.]{2,30}\w/gu],
   ['ДАТА', after('(?:дата рожд(?:ения|\\.)|родил(?:ся|ась)|туған (?:күні|жылы)|date of birth|birth date|born)[^\\d\\n]{0,12}?(?=[«"]?\\d|[A-Z][a-z]+ \\d)', DATE)],
   ['ДАТА', new RegExp(`(?<![\\d.])${DATE}(?= ?(?:г\\.? ?р\\.|г(?:\\.|ода) рождения|года рождения|ж\\. ?т\\.|(?:жылы |ж\\. )?туған))`, 'gu')],
   ['ДОКУМЕНТ', after('(?:удостоверени\\p{L}*|уд\\. ?л(?:ич)?\\.|куәлі\\p{L}*|паспорт\\p{L}*|identity card|ID card|passport)[^\\d\\n]{0,30}', '\\d{3} ?\\d{3} ?\\d{3}(?! ?\\d)')],
   ['ДОКУМЕНТ', after('(?:свидетельств\\p{L}* о (?:рождении|браке|смерти)|туу туралы куәлі\\p{L}*)[^\\d\\n]{0,40}', '\\d{6,7}(?!\\d)')],
-  ['ДОКУМЕНТ', after('driver.?s licen[cs]e[^\\d\\n]{0,15}?(?=[A-Z]{0,3}\\d)', '[A-Z]{0,3}\\d{6,9}(?!\\d)')],
+  ['ДОКУМЕНТ', after('driver.{0,2}s? licen[cs]e[^\\d\\n]{0,15}?(?=[A-Z]{0,3}\\d)', '[A-Z]{0,3}\\d{6,9}(?!\\d)')],
   ['ДОКУМЕНТ', after('паспорт[^\\d\\n]{0,40}', '\\d{2} ?\\d{2}[^\\d\\n]{0,12}\\d{6}(?!\\d)')],
   ['АВТО', after('(?:гос\\.? ?(?:рег\\.? ?)?(?:номер|знак)|госномер|государственн\\p{L}+ (?:регистрационн\\p{L}+ )?(?:номер\\p{L}*|знак\\p{L}*)|г/н|мемлекеттік нөмір\\p{L}*|plate(?: number)?)[^\\p{L}\\d\\n]{0,5}', '(?:\\d{3} ?[A-ZА-Я]{2,3} ?\\d{2}|[A-ZА-Я] ?\\d{3} ?[A-ZА-Я]{2,3}(?: ?\\d{2,3})?)(?![\\p{L}\\d])')],
   ['АВТО', /(?<![\p{L}\d])(?=[A-Z\d]*[A-Z])(?=(?:[A-Z]*\d){5})[A-HJ-NPR-Z\d]{17}(?![\p{L}\d])/gu],
@@ -350,8 +353,19 @@ const RULES = [
     'АДРЕС',
     new RegExp(
       `${START}(?:[Уу]л\\.|[Уу]лиц[аеы]|[Пп]р(?:осп)?\\.|[Пп]роспекте?|[Мм]кр\\.?|[Мм]икрорайоне?) *` +
-        `(?:\\p{Lu}\\. ?)?[«"]?[\\p{Lu}\\d][\\p{L}\\d\\/-]*[»"]?(?: ${STREET_WORD})*` +
+        `(?:\\p{Lu}\\. ?)?[«"]?(?:\\p{Lu}[\\p{L}\\d\\/-]*|\\d+(?:-[яй]| [\\p{Lu}][\\p{L}\\d\\/-]*)|(?<=(?:[Мм]кр\\.?|[Мм]икрорайоне?) *)\\d+[\\p{L}\\d\\/-]*)[»"]?(?: ${STREET_WORD})*` +
         `(?:,? *(?:д\\.?|дом) *\\d[\\p{L}\\d\\/-]*|, *\\d[\\p{L}\\d\\/-]*)?` +
+        `(?:,? *(?:кв\\.?|квартира) *\\d+)?${END}`,
+      'gu',
+    ),
+  ],
+  // Lowercase Russian street names when paired with an explicit house number ("ул. сатпаева 12").
+  [
+    'АДРЕС',
+    new RegExp(
+      `${START}(?:[Уу]л\\.|[Пп]р(?:осп)?\\.|[Мм]кр\\.?|[Уу]лица|[Пп]роспект|[Мм]икрорайон) *` +
+        `[«"]?\\p{L}{3,}[\\p{L}\\d\\/-]*[»"]?(?: (?:батыра?|би|хана?|ана|\\p{L}{3,}))?` +
+        `(?:,? *(?:д\\.?|дом) *|[, ]+)\\d[\\p{L}\\d\\/-]*(?!\\s*(?:час|мин|дн|месяц|лет|год|тенге|тг|%))` +
         `(?:,? *(?:кв\\.?|квартира) *\\d+)?${END}`,
       'gu',
     ),
@@ -386,9 +400,17 @@ const LATIN_SURNAME =
   "[A-Z][A-Za-z'’-]*(?:ov|ev|yev|ova|eva|yeva|in|ina|yn|yna|sky|skiy|skaya|enko|chuk|uly|kyzy|OV|EV|OVA|EVA|IN|INA|SKY|SKAYA|ENKO|ULY|KYZY)";
 const LATIN_PERSON = `${LATIN_NAME}(?: ${LATIN_NAME}){1,2}`;
 const STREET = '(?:Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Lane|Boulevard|Blvd\\.?)';
-const FLAT = '(?:,? *(?:[Aa]pt\\.?|[Aa]partment|[Ff]lat|[Oo]ffice|[Rr]oom|No\\.?) *\\d+[A-Za-z]?)?';
+// Broader street types that only count after a leading house number ("18 Oak Drive", "900 Pine Way",
+// "1400 Cedar Court", "310 Birch Place"), so ordinary prose ("Suite", "Drive", "Way", "Court") stays untouched.
+// Whole words only, or "Pl" would bite into "Plaza" and leave half of it readable.
+const STREET_NUMBERED =
+  '(?:Plaza|Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Lane|Ln\\.?|Boulevard|Blvd\\.?|Drive|Dr\\.?|Way|Court|Ct\\.?|' +
+  'Place|Pl\\.?|Terrace|Ter\\.?|Circle|Cir\\.?|Parkway|Pkwy\\.?|Trail|Trl\\.?|Alley|Highway|Hwy\\.?|Crescent|Square|Sq\\.?)(?![\\p{L}])';
+const FLAT = '(?:,? *(?:[Aa]pt\\.?|[Aa]partment|[Ff]lat|[Oo]ffice|[Rr]oom|[Ss]uite|[Ss]te\\.?|[Uu]nit|[Ff]loor|[Ff]l\\.?|No\\.?|#) *\\d+[A-Za-z]?){0,2}';
+const CORPORATE_FOLLOW =
+  /^ (?:LLC|LLP|LP|Ltd\.?|Inc\.?|Corp\.?|Corporation|Co\.?|PLC|GmbH|JSC|Holdings|Group|Systems|Studio|Services|Solutions|Rentals|Fitness|Bank|Company|Limited|Partners|Associates|Enterprises|Properties|Management)\b/i;
 const ENGLISH_CONTRACT_WORD =
-  /^(?:agreement|contract|annex|appendix|schedule|landlord|tenant|lessor|lessee|employer|employee|lender|borrower|seller|buyer|purchaser|customer|client|contractor|provider|supplier|agent|party|parties|company|limited|liability|llp|llc|ltd|inc|jsc|bank|republic|kazakhstan|civil|labou?r|code|law|court|service|services|rental|lease|loan|sale|work|the|this|and|of|in|general|director|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|iin|bin|iban|apartment|street|section|article|clause)$/i;
+  /^(?:hiring|manager|sir|madam|team|colleagues?|agreement|contract|annex|appendix|schedule|landlord|tenant|lessor|lessee|employer|employee|lender|borrower|seller|buyer|purchaser|customer|client|contractor|consultant|provider|supplier|agent|party|parties|company|limited|liability|llp|llc|ltd|inc|corp|corporation|plc|jsc|holdings|systems|studio|rentals|fitness|bank|republic|kazakhstan|civil|labou?r|code|law|court|service|services|rental|lease|loan|sale|work|the|this|and|of|in|general|director|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|iin|bin|ssn|iban|apartment|street|suite|drive|way|section|article|clause|account|holder|member|subscriber|guarantor|witness)$/i;
 
 // Common English first names, and Kazakh and Russian ones in Latin letters.
 const LATIN_FIRST_NAMES =
@@ -403,18 +425,33 @@ const LATIN_FIRST_NAMES =
   Aleksandr|Alexander|Alexey|Aleksei|Andrey|Dmitry|Dmitri|Evgeny|Igor|Ivan|Kirill|Maxim|Nikolay|Oleg|Pavel|Roman|
   Sergey|Sergei|Vladimir|Yury|Ekaterina|Elena|Irina|Ksenia|Natalia|Olga|Svetlana|Tatiana|Yulia`.replace(/\s+/g, '');
 
+function isEnglishPerson(person, text, end) {
+  if (person.split(' ').some((word) => ENGLISH_CONTRACT_WORD.test(word))) return false;
+  if (CORPORATE_FOLLOW.test(text.slice(end, end + 30))) return false;
+  return true;
+}
+
 function findEnglishPersons(source) {
   const pattern = new RegExp(source, 'gu');
   return (text) =>
-    [...text.matchAll(pattern)].filter(
-      ([person]) => !person.split(' ').some((word) => ENGLISH_CONTRACT_WORD.test(word)),
-    );
+    [...text.matchAll(pattern)].filter((match) => isEnglishPerson(match[0], text, match.index + match[0].length));
 }
 
 const ENGLISH_RULES = [
-  ['ДОКУМЕНТ', /(?<=(?:passport|identity card|ID card|ID)(?: number)?:? ?(?:No\.? ?)?)[A-Z]?\d{8,9}(?!\d)/giu],
-  ['ИМЯ', findEnglishPersons(`(?<=(?:represented by|on behalf of|between|I,) )${LATIN_PERSON}${END}`)],
-  ['ИМЯ', findEnglishPersons(`${START}${LATIN_PERSON}(?=,? *\\(?(?:IIN|ID\\b|born|passport|hereinafter|the [“"]|[“"]))`)],
+  ['ДОКУМЕНТ', after('(?<![\\p{L}])(?:passport|identity card|national id|id card|id)(?:\\s+(?:number|no\\.?|#))?[^\\p{L}\\d\\n]{0,10}(?:no\\.?\\s*)?', '(?:[A-Z]{1,2}[ -]?\\d{6,9}|\\d{8,9}|(?=[A-Z\\d]*\\d[A-Z\\d]*\\d)[A-Z\\d]{7,10})(?![\\p{L}\\d])')],
+  ['ИМЯ', findEnglishPersons(`(?<=(?:[Rr]epresented by|[Oo]n behalf of|[Bb]etween|I,|Dear) )${LATIN_PERSON}${END}`)],
+  ['ИМЯ', (text) => {
+    const lead = /\b(?:by and )?between [^.\n]{2,80}? and /giu;
+    const here = new RegExp(`${LATIN_PERSON}${END}`, 'uy');
+    const found = [];
+    for (const m of text.matchAll(lead)) {
+      here.lastIndex = m.index + m[0].length;
+      const hit = here.exec(text);
+      if (hit && isEnglishPerson(hit[0], text, hit.index + hit[0].length)) found.push(hit);
+    }
+    return found;
+  }],
+  ['ИМЯ', findEnglishPersons(`${START}${LATIN_PERSON}(?=,? *\\(?(?:IIN|SSN\\b|ID\\b|born|passport|hereinafter|the [“"]|[“"]))`)],
   ['ИМЯ', findEnglishPersons(`${START}(?:${LATIN_FIRST_NAMES}) (?:[A-Z]\\. )?${LATIN_NAME}${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_NAME} ${LATIN_SURNAME}(?: ${LATIN_SURNAME})?${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} ${LATIN_NAME}${END}`)],
@@ -425,7 +462,7 @@ const ENGLISH_RULES = [
 // High-signal English addresses, honorifics and known first-name + surname pairs
 // stay unambiguous even inside Cyrillic-heavy bilingual contracts.
 RULES.push(
-  ['АДРЕС', new RegExp(`${START}\\d+[A-Za-z]?,? (?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET}${FLAT}`, 'gu')],
+  ['АДРЕС', new RegExp(`${START}\\d+[A-Za-z]? (?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET_NUMBERED}${FLAT}`, 'gu')],
   ['АДРЕС', new RegExp(`${START}(?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET},? *\\d+[A-Za-z]?${FLAT}`, 'gu')],
   ['ИМЯ', findEnglishPersons(`(?<=\\b(?:Mr|Mrs|Ms|Miss|Dr)\\.? )${LATIN_NAME}(?: ${LATIN_NAME}){0,2}`)],
   ['ИМЯ', findEnglishPersons(`${START}(?:${LATIN_FIRST_NAMES}) ${LATIN_SURNAME}${END}`)],

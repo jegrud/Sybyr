@@ -230,7 +230,17 @@ One thing the tests cannot show: the order files on the server never hold a key 
 | 8 used for development | 95 of 95 (100%) | 0% |
 | 4 set aside, measured before anybody looked at the result | 46 of 47 (97.8%) | 0% |
 
-The missed value was a name, «Андрееву Павлу». It is found now, so today's 47 of 47 no longer counts as a test on unseen contracts. Reviews by a teammate and by another AI found more values that stayed readable, such as a national ID with a hyphen or the special spaces of Word files. The rules now cover these too ([`test/redaction-phrases.test.js`](test/redaction-phrases.test.js)), and there will be others, which is why the customer checks the text before sending it. English contracts have rules and tests, but were not measured in this way.
+The missed value was a name, «Андрееву Павлу». It is found now, so today's 47 of 47 no longer counts as a test on unseen contracts. Reviews by a teammate and by another AI found more values that stayed readable, such as a national ID with a hyphen or the special spaces of Word files. The rules now cover these too ([`test/redaction-phrases.test.js`](test/redaction-phrases.test.js)), and there will be others, which is why the customer checks the text before sending it.
+
+English came later and did worse at first. Every list of values was again written before the first run ([`test/redaction-english.test.js`](test/redaction-english.test.js)):
+
+| English contracts | Old rules | New rules, first look |
+| --- | --- | --- |
+| 4 used for development | 27 of 40 | 40 of 40 |
+| 2 set aside by the author of the rules | 15 of 23 | 23 of 23 |
+| 4 written by somebody who had not read the rules | not measured | 16 of 20 |
+
+The last row is the honest one: rules do worse on what their author did not think of. The four misses, such as the name after "Dear", are fixed too.
 
 **How well the free check works.** Before any payment the page also looks for common traps with fixed rules, in the browser and without AI ([`src/shared/quick-check.js`](src/shared/quick-check.js)). Somebody other than the author of the rules wrote an exam for it: 48 sentences with a trap and 40 fair ones, in Russian, Kazakh and English. The author saw only the totals.
 

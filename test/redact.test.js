@@ -305,3 +305,46 @@ test('BiDi marks from messengers, long cadastral labels, and multiline BIN cells
   assert.ok(res.entries.some((e) => e.kind === 'КАДАСТР' && e.value === '20-313-044-123'));
   assert.ok(res.entries.some((e) => e.kind === 'ИИН' && e.value === '1805-4001-2345'));
 });
+
+test('English contracts hide parties, SSNs, passports, US/UK addresses and phones while preserving ordinary prose', () => {
+  const leakedCases = [
+    ['Between Chloe Henderson and Apex LLC', 'Chloe Henderson'],
+    ['SSN: 123-45-6789', '123-45-6789'],
+    ['passport AB1234567', 'AB1234567'],
+    ['18 Oak Drive, Suite 200', '18 Oak Drive, Suite 200'],
+    ['900 Pine Way', '900 Pine Way'],
+    ['512-555-0188', '512-555-0188'],
+    ['сот. 701-123-45-67', '701-123-45-67'],
+    ['ул. сатпаева 12', 'ул. сатпаева 12'],
+  ];
+  for (const [sample, secret] of leakedCases) {
+    const res = redact(sample);
+    assert.ok(!res.text.includes(secret), `leaked "${secret}" in "${res.text}"`);
+    assert.equal(restore(res.text, res.entries), sample);
+  }
+
+  // Diverse unseen English contract: parties, company kept visible, SSN, passport, Drive/Way/Suite/Court, phones.
+  const enContract = [
+    'This Agreement is entered into by and between Apex Cloud Systems Inc. and Priya Subramanian (Employee).',
+    'Details: SSN 456-78-9012, Passport UK6510928, phone (415) 555-0192, address 742 Maple Terrace, Suite 12A and 1400 Cedar Court.',
+    'Emergency Contact: Derek Subramanian. Signed by: Hannah Brooks.',
+    'The tenant may Drive safely, use a Suite of tools, and pay either Way under a Court of law.',
+  ].join('\n');
+  const res = redact(enContract);
+  for (const secret of ['Priya Subramanian', '456-78-9012', 'UK6510928', '(415) 555-0192', '742 Maple Terrace, Suite 12A', '1400 Cedar Court', 'Derek Subramanian', 'Hannah Brooks']) {
+    assert.ok(!res.text.includes(secret), `leaked ${secret}`);
+  }
+  for (const keep of ['Apex Cloud Systems Inc.', 'Drive safely', 'Suite of tools', 'either Way', 'Court of law']) {
+    assert.ok(res.text.includes(keep), `falsely hid ordinary text "${keep}" in: ${res.text}`);
+  }
+  assert.equal(restore(res.text, res.entries), enContract);
+
+  // Ordinary sentences with Suite, Drive, Way, Court and "улице 15" must stay untouched.
+  const ordinary = [
+    'The tenant may Drive on the property in a safe Way and use the executive Suite.',
+    'Apple Drive 2, Office Suite 200, Best Way Forward, Supreme Court of Kazakhstan.',
+    'Between Northstar Holdings LLC and Crestline Fleet Rentals LLC, effective January 1, 2026.',
+    'На улице в 12 часов тихо. На улице 15 градусов. Улицы города чистые.',
+  ];
+  for (const line of ordinary) assert.deepEqual(redact(line).entries, [], `false positive on: ${line}`);
+});

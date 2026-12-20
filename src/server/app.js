@@ -174,9 +174,9 @@ export function createApp({
       demoPayment: demoPayer?.available ?? false,
       refunds: refunder?.available ?? false,
       // From the last order or the last check, whichever came later.
-      aiDown: aiProblem() !== null,
+      aiDown: aiProblem() === undefined ? null : aiProblem() !== null,
       // Ours to fix when it says insufficient_credits or spend_limit_reached.
-      aiProblem: aiProblem(),
+      aiProblem: aiProblem() ?? null,
       // The last block our wallet has read.
       block: block(),
       tenge,

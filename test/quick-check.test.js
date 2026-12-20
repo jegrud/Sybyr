@@ -252,6 +252,8 @@ const DIVERSE_FAIR = [
   'Кепілдік жарна шарт аяқталған соң 5 күн ішінде қайтарылады, тек расталған залал сомасы шегеріледі.',
   'The security deposit is returned within 14 days minus documented damage beyond normal wear and tear.',
   'The landlord may not keep the deposit without itemized proof of damage.',
+  'The security deposit is non-forfeitable and shall be returned within 7 days.',
+  'The security deposit is not forfeited upon early notice with 30 days warning.',
   // Fair price clauses (including bilateral agreement)
   'Обе стороны меняют цену по письменному соглашению.',
   'Арендная плата может быть пересмотрена только по взаимному согласию сторон.',
@@ -287,6 +289,8 @@ const DIVERSE_FAIR = [
   'The landlord may not enter the apartment without 24 hours’ prior notice, except in an emergency.',
   // Fair repairs clauses
   'Капитальный ремонт оплачивает Арендодатель, а мелкий текущий ремонт — Арендатор.',
+  'Арендатор не обязан оплачивать капитальный ремонт квартиры.',
+  'The tenant is not required to pay for structural repairs or pipe replacements.',
   'Арендатор возмещает ущерб, причинённый квартире по вине Арендатора, кроме естественного износа.',
   'Күрделі жөндеуді жалға беруші жүргізеді, ұсақ ағымдағы жөндеуді жалға алушы жасайды.',
   'Landlord handles structural and major repairs; Tenant pays only for damage caused by the Tenant beyond normal wear and tear.',
@@ -297,6 +301,8 @@ const DIVERSE_FAIR = [
   'Probation is paid in full; overtime is compensated at 1.5x the hourly rate.',
   // Fair document clauses
   'Работник предоставляет копию удостоверения личности; оригинал остаётся у работника.',
+  'Паспорт Арендатора предъявляется при подписании и не удерживается.',
+  'The passport is verified at signing and is not withheld or retained.',
   'Жұмыскер жеке куәлігінің көшірмесін тапсырады, түпнұсқасы өзінде қалады.',
   'The employer takes a photocopy of the ID card; the original is returned immediately.',
   // Fair liability / claims clauses

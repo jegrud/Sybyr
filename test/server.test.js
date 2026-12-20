@@ -293,7 +293,7 @@ test('visitors learn that the AI cannot be reached before they pay, and that it 
   const failure = Object.assign(new Error('x'), { code: 'upstream_unavailable' });
   const s = await start(t, { replies: MODELS.map(() => failure), retryMs: 300 });
   const aiDown = async () => (await s.request('GET', '/api/info')).body.aiDown;
-  assert.equal(await aiDown(), false);
+  assert.equal(await aiDown(), null);
   const order = await s.order();
   s.pay(order);
   await s.worker.poll();
@@ -343,6 +343,7 @@ test('the info names the start of the server, and it stays the same', async (t) 
 test('a check finds an outage, and its end, without any order', async (t) => {
   const failure = Object.assign(new Error('x'), { code: 'upstream_unavailable' });
   const s = await start(t, { replies: [...MODELS.map(() => failure), 'ready'] });
+  assert.equal((await s.request('GET', '/api/info')).body.aiDown, null, 'not known before the first check');
   await s.worker.checkAi();
   const { aiDown, aiProblem } = (await s.request('GET', '/api/info')).body;
   assert.deepEqual([aiDown, aiProblem], [true, 'upstream_unavailable']);
