@@ -510,7 +510,9 @@ const ENGLISH_RULES = [
 
 // High-signal English addresses, honorifics and known first-name + surname pairs
 // stay unambiguous even inside Cyrillic-heavy bilingual contracts.
-const ENGLISH_NUMBERED_STREET = new RegExp(`(?<![\\p{L}\\d/])\\d+(?:[\\/-]\\d+)?[A-Za-z]? (?:${LATIN_STREET_WORD} ){1,3}${STREET_NUMBERED}${FLAT}${POSTAL_TAIL}`, 'gu');
+// "Unit 9C, 3 Saryarka Avenue": the flat can come before the house, as it does in Australia and on many forms.
+const FLAT_FIRST = '(?:(?:Unit|Apt\\.?|Apartment|Flat|Suite|Ste\\.?) {0,2}\\d+[A-Za-z]?(?:\\/\\d+)?,? {0,2})?';
+const ENGLISH_NUMBERED_STREET = new RegExp(`(?<![\\p{L}\\d/])${FLAT_FIRST}\\d+(?:[\\/-]\\d+)?[A-Za-z]? (?:${LATIN_STREET_WORD} ){1,3}${STREET_NUMBERED}${FLAT}${POSTAL_TAIL}`, 'gu');
 RULES.push(
   ['АДРЕС', (text) => [...text.matchAll(ENGLISH_NUMBERED_STREET)].filter(([hit]) => !NON_ADDRESS_PHRASE.test(hit))],
   ['АДРЕС', new RegExp(`${START}(?:${LATIN_STREET_WORD} ){1,3}${STREET},? {0,2}\\d+(?:[\\/-]\\d+)?[A-Za-z]?${FLAT}${POSTAL_TAIL}`, 'gu')],
