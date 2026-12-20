@@ -313,7 +313,9 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, blockSto
   t.after(close);
 
   const waitUntil = async (condition, label = 'condition') => {
-    for (let i = 0; i < 200; i += 1) {
+    // By time and not by ticks, which last 1 ms on Linux and 15 on Windows. The
+    // page asks the server every 2 seconds. Tests may turn back Date.now().
+    for (const end = performance.now() + 6_000; performance.now() < end; ) {
       if (condition()) return;
       await tick();
     }
