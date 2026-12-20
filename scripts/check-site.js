@@ -22,6 +22,7 @@ import {
   unseal,
 } from '../src/shared/envelope.js';
 import { redact } from '../src/shared/redact.js';
+import { wrapDocument } from '../src/shared/transit.js';
 import { classifyAddress, formatZec } from '../src/shared/zip321.js';
 
 const options = process.argv.slice(2);
@@ -64,9 +65,12 @@ async function placeOrder(document) {
     language: 'en',
     eraseHash: await fingerprint(await deriveErasePassword(key)),
   };
-  const answer = await api('POST', '/orders', sent);
+  // Sent the way the page sends it: wrapped for the server's key of this hour, if it offers one.
+  const { document: inner, ...rest } = sent;
+  const wire = info.transitKey ? { ...rest, wrapped: await wrapDocument({ orderId: id, transitKey: info.transitKey, document: inner }) } : sent;
+  const answer = await api('POST', '/orders', wire);
   if (answer.status === 201) orders.push({ key, id });
-  return { key, id, sent, answer };
+  return { key, id, sent, wire, answer };
 }
 
 console.log(`\n${site}`);
@@ -108,8 +112,15 @@ async function tryOrders() {
   check('an order needs no name, email or account', order.answer.status === 201, `HTTP ${order.answer.status}`);
   const { address = '', zatoshis = '0' } = order.answer.body;
   check('it names a price and a shielded address', classifyAddress(address, info.network) === 'ok' && BigInt(zatoshis) > 0n, formatZec(BigInt(zatoshis)));
-  const request = JSON.stringify(order.sent);
+  const request = JSON.stringify(order.wire);
   check('the key is not in what was sent', !request.includes(toBase64Url(order.key)));
+  if (order.wire.wrapped) {
+    // What a thief holds who recorded the upload and later read the memo in our wallet.
+    const recorded = await unseal(order.key, 'document', fromBase64Url(order.wire.wrapped.sealed)).catch(() => null);
+    check('the memo key alone does not open a recording of the upload', recorded === null, 'it needs the server key that lives in memory');
+  } else {
+    unchecked.push('the layer for the road: this server offers no key for it');
+  }
   check('personal data is not even inside the encrypted contract', entries.every(({ value }) => !text.includes(value)), `${entries.length} values stayed here`);
   const stranger = await unseal(createOrderKey(), 'document', fromBase64Url(order.sent.document)).catch(() => null);
   check('another key does not open the contract', stranger === null);
@@ -120,7 +131,7 @@ async function tryOrders() {
   const guess = await api('DELETE', `/orders/${order.id}`, { password: toBase64Url(createOrderKey()) });
   const still = await api('GET', `/orders/${order.id}`);
   check('deleting an order with a wrong password', guess.status === 403 && still.status === 200, `HTTP ${guess.status}, the order is still there`);
-  const again = await api('POST', '/orders', order.sent);
+  const again = await api('POST', '/orders', order.wire);
   check('placing the same order twice', again.status === 409, `HTTP ${again.status}`);
   const own = await placeOrder(`${text}\nOne more line.`);
   check('linking two orders by their address', own.answer.status === 201 && own.answer.body.address !== address, 'each has its own');

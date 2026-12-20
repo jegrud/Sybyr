@@ -111,7 +111,7 @@ async function start(t, { replies = [], retryMs = 0, options = {}, price, comple
   };
   const disk = () => readdirSync(join(directory, 'orders'))
     .map((name) => readFileSync(join(directory, 'orders', name), 'utf8')).join('\n');
-  return { ...running, clock, base, boot, request, order, pay, disk, calls, logs };
+  return { ...running, clock, base, boot, request, order, pay, disk, calls, logs, directory };
 }
 
 test('an order goes from upload to an answer only its customer can read', async (t) => {
@@ -524,6 +524,13 @@ test('after a crash the paid order is finished, not lost or paid twice', async (
   const restarted = s.boot();
   await restarted.worker.poll();
   await restarted.worker.idle();
+  // Its document's memory key died with the process: the order waits for the page, it is not lost.
+  assert.equal(restarted.store.get(order.id).state, 'delayed');
+  assert.equal(s.calls.length, 0);
+  restarted.store.save({ ...restarted.store.get(order.id), document: order.document });
+  restarted.worker.rescan(order.id);
+  await restarted.worker.poll();
+  await restarted.worker.idle();
   assert.equal(restarted.store.get(order.id).state, 'done');
   assert.equal(s.calls[0].idempotencyKey, `${await callName(order.id, 1)}:1`);
 
@@ -578,7 +585,14 @@ test('the longest allowed contract is accepted in every alphabet, and is not kep
   assert.equal((await s.request('POST', '/api/orders', { id, document, language: 'ru', eraseHash })).status, 201);
   assert.equal(s.store.get(id).document, undefined);
   assert.equal(s.store.document(id), document);
-  assert.equal(s.boot().store.document(id), document);
+  assert.ok(!s.disk().includes(document), 'on disk only under the memory key of its order');
+  // After a restart nobody can read the file, so it is gone, and the page sends the document again.
+  const restarted = s.boot().store;
+  assert.equal(restarted.document(id), null);
+  assert.equal(restarted.hasDocument(id), false);
+  assert.ok(!readdirSync(join(s.directory, 'orders')).some((name) => name.endsWith('.sealed')));
+  restarted.save({ ...restarted.get(id), document });
+  assert.equal(restarted.document(id), document);
 });
 
 test('old unpaid orders make room for new ones, orders with money never do', async (t) => {
@@ -618,6 +632,8 @@ test('an order can be paid in parts, also across a restart', async (t) => {
   s.pay(order, { id: 'first', zatoshis: 100_000n });
   await restarted.worker.poll();
   assert.equal(restarted.store.get(order.id).state, 'underpaid');
+  // The tab sends the document again, its memory key did not survive the restart.
+  restarted.store.save({ ...restarted.store.get(order.id), document: order.document });
   s.pay(order, { id: 'second', zatoshis: 60_000n });
   await restarted.worker.poll();
   await restarted.worker.idle();

@@ -238,6 +238,7 @@ test('if we cannot tell whether the money left, it is never sent again', async (
   await order.refund();
   await s.refunder.idle();
   assert.equal((await order.read()).refund.status, 'unknown');
+  assert.equal(s.store.document(order.id), null, 'never reviewed now, so the contract is gone at once');
   assert.equal((await order.refund()).status, 422);
   assert.equal(calls, 1);
 });

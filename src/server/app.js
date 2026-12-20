@@ -1,8 +1,12 @@
 // HTTP API and static files. No cookies, no accounts, no request log.
 //
-//   GET    /api/info         price, network and limits
-//   POST   /api/orders       { id, document, language, eraseHash } -> address and amount
+//   GET    /api/info         price, network, limits, and the road key of this hour
+//   POST   /api/orders       { id, wrapped, language, eraseHash } -> address and amount
+//                            `wrapped` is the sealed document for the road, see transit.js;
+//                            { document } in its place still works for older pages.
 //                            with { restore }: an order this server has lost
+//   POST   /api/orders/:id/document { wrapped | document, password | restore }
+//                            the same document again, after a restart took its memory key
 //   GET    /api/orders/:id   state, and the encrypted answer when it is done
 //   DELETE /api/orders/:id   { password } -> erase the order now, not after 24 hours
 //   POST   /api/orders/:id/refund { password, address } -> money back, see refunds.js
@@ -11,6 +15,9 @@
 // The browser never sends the order key here. It sends the order id, which is
 // derived from the key one way, and puts the key into the payment memo itself.
 // The demo payment is the one exception, see demo-payer.js.
+//
+// The memo stays in our wallet for ever, so the document is closed off once more on
+// the road and on disk by keys that live only in memory: docs/memory-keys.md.
 
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -20,13 +27,17 @@ import { extname } from 'node:path';
 import { LANGUAGES, MAX_DOCUMENT_CHARS } from './analyze.js';
 import { fingerprint } from '../shared/envelope.js';
 import { DemoPayError } from './demo-payer.js';
-import { isOrderId, KEEP_PAID_MS } from './orders.js';
+import { TransitKeys } from './memory-keys.js';
+import { documentHash, isOrderId, KEEP_PAID_MS } from './orders.js';
 import { RefundError } from './refunds.js';
+import { isWrapped, TRANSIT_OVERHEAD, TransitError } from '../shared/transit.js';
 
 // The longest contract, at most 3 bytes a character, with 28 bytes of nonce and
 // tag, in base64url.
 export const MAX_SEALED_CHARS = Math.ceil(((MAX_DOCUMENT_CHARS * 3 + 28) * 4) / 3);
-const MAX_BODY_BYTES = MAX_SEALED_CHARS + 1_000;
+// The same document with the road's layer around it: 28 bytes more.
+const MAX_WRAPPED_CHARS = Math.ceil(((MAX_DOCUMENT_CHARS * 3 + 28 + TRANSIT_OVERHEAD) * 4) / 3);
+const MAX_BODY_BYTES = MAX_WRAPPED_CHARS + 1_000;
 // Nonce and tag alone: anything shorter cannot be one of our envelopes.
 const MIN_SEALED_CHARS = 38;
 const MAX_STORED_ORDERS = 1_000;
@@ -35,6 +46,8 @@ const ORDERS_PER_HOUR = 60;
 // The demo wallet pays for everybody out of one small daily budget, so nobody may empty it alone.
 const DEMO_PAYMENTS_PER_HOUR = 5;
 const HOUR_MS = 60 * 60 * 1000;
+// Orders that can still use their document. A finished, failed or refunded one never asks for it.
+const NEEDS_DOCUMENT = new Set(['waiting', 'seen', 'underpaid', 'no_memo', 'wrong_memo', 'paid', 'delayed']);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -156,6 +169,7 @@ export function createApp({
   backupAi = null,
   block = () => null,
   now = Date.now,
+  transit = new TransitKeys({ now }),
 }) {
   const files = loadFiles(folders);
   const allowOrder = createLimiter(now, ORDERS_PER_HOUR);
@@ -196,6 +210,8 @@ export function createApp({
       // No dollars on the page when the rate is only our estimate.
       priceCents: estimated ? null : priceCents,
       maxDocumentChars: MAX_DOCUMENT_CHARS,
+      // The key the page encrypts the upload for. It lives in memory and changes every hour.
+      transitKey: await transit.current(),
       stats: { completed, earnedCents: estimated ? null : earnedCents, spentCents, onChain: countOrders((zatoshis * 4n) / 5n) },
       funding: treasury?.summary ?? null,
     };
@@ -223,12 +239,37 @@ export function createApp({
     return given.length === expected.length && timingSafeEqual(given, expected) && now() - createdAt < KEEP_PAID_MS;
   }
 
+  // The document as the browser sealed it, with the road's layer taken off in memory.
+  // Everything after this sees only that inner document: its size, the ticket, the hash.
+  async function innerDocument(id, body) {
+    const { wrapped, document } = body;
+    if (wrapped === undefined) return document;
+    if (document !== undefined || !isWrapped(wrapped, MAX_WRAPPED_CHARS)) throw new HttpError(422, 'bad_order');
+    try {
+      return await transit.open(id, wrapped);
+    } catch (error) {
+      if (!(error instanceof TransitError)) throw error;
+      // The page asks for the new key and sends again, without bothering the customer.
+      if (error.code === 'transit_key_expired') throw new HttpError(409, 'transit_key_expired');
+      throw new HttpError(422, 'bad_transit');
+    }
+  }
+
+  const isDocument = (document) =>
+    typeof document === 'string' &&
+    document.length >= MIN_SEALED_CHARS &&
+    document.length <= MAX_SEALED_CHARS &&
+    document.length % 4 !== 1 && // No bytes encode to such a length.
+    /^[A-Za-z0-9_-]+$/.test(document);
+
   async function createOrder(request) {
     if (!allowOrder(visitor(request))) throw new HttpError(429, 'too_many_orders');
-    const body = await readJson(request);
-    const { id, document, language, eraseHash, restore, backup } = body ?? {};
+    const body = (await readJson(request)) ?? {};
+    if (typeof body !== 'object' || Array.isArray(body)) throw new HttpError(422, 'bad_order');
+    const { id, language, eraseHash, restore, backup } = body;
+    if (!isOrderId(id)) throw new HttpError(422, 'bad_order');
+    const document = await innerDocument(id, body);
     if (
-      !isOrderId(id) ||
       typeof document !== 'string' ||
       document.length < MIN_SEALED_CHARS ||
       document.length > MAX_SEALED_CHARS ||
@@ -241,8 +282,11 @@ export function createApp({
       throw new HttpError(422, 'bad_order');
     }
     if (store.get(id)) throw new HttpError(409, 'order_exists');
-
-    if (restore && !isOurs(body, restore)) throw new HttpError(422, 'bad_ticket');
+    if (restore && !isOurs({ id, language, document, eraseHash }, restore)) throw new HttpError(422, 'bad_ticket');
+    // A recording of the upload, replayed while its road key still lives, must not bring
+    // back an order its customer erased: with the memo, somebody could then pay for it
+    // and read the review. (With a ticket, isOurs has refused it already.)
+    if (store.wasDeleted(id)) throw new HttpError(409, 'order_deleted');
     const { address, zatoshis, createdAt } = restore ?? {
       zatoshis: String((await price.quote()).zatoshis),
       address: await wallet.newAddress(),
@@ -272,6 +316,39 @@ export function createApp({
     return Boolean(password) && sameText(await fingerprint(password), order.eraseHash);
   }
 
+  // A restart took the memory key of this order's document, and the customer's page
+  // still has the document. It must be the very document of the order, and only its
+  // customer may send it: with the erase password, or with our ticket.
+  async function provideDocument(request, id) {
+    if (!allowOrder(visitor(request))) throw new HttpError(429, 'too_many_orders');
+    const body = (await readJson(request)) ?? {};
+    if (typeof body !== 'object' || Array.isArray(body)) throw new HttpError(422, 'bad_order');
+    const order = isOrderId(id) ? store.get(id) : null;
+    if (!order) throw new HttpError(404, 'not_found');
+    const { password, restore } = body;
+    const proof = typeof password === 'string' && (await fingerprint(password));
+    const byPassword = Boolean(proof) && sameText(proof, order.eraseHash);
+    const document = await innerDocument(id, body);
+    if (!isDocument(document)) throw new HttpError(422, 'bad_order');
+    const { language, eraseHash, address, zatoshis, createdAt } = order;
+    const byTicket = !byPassword && Boolean(restore) && typeof restore === 'object'
+      && isOurs({ id, language, document, eraseHash }, { address, zatoshis, createdAt, ticket: restore.ticket });
+    if (!byPassword && !byTicket) throw new HttpError(403, 'wrong_password');
+    // The ticket signs the document itself; with the password, the stored fingerprint decides.
+    if (!byTicket && !(order.documentHash && sameText(documentHash(document), order.documentHash))) {
+      throw new HttpError(422, 'other_document');
+    }
+    // Asked again: another tab may have sent it while we checked.
+    const latest = store.get(id);
+    if (!latest) throw new HttpError(404, 'not_found');
+    if (store.hasDocument(id)) return { state: latest.state, needsDocument: false };
+    if (!NEEDS_DOCUMENT.has(latest.state)) throw new HttpError(409, 'not_needed');
+    store.save({ ...latest, document });
+    // A payment that came meanwhile is read again, now with a document to work on.
+    onRestore(id);
+    return { state: latest.state, needsDocument: false };
+  }
+
   async function showOrder(request, id) {
     const order = readOrder(id);
     if (await isOwner(request, store.get(id) ?? {})) return order;
@@ -297,6 +374,8 @@ export function createApp({
       block,
       // When things happened here, for the customer's own record. JSON leaves out what did not.
       times: { created, seen, paid, answered },
+      // A restart took the memory key of the document: the customer's page sends it again.
+      needsDocument: NEEDS_DOCUMENT.has(state) && !store.hasDocument(id),
       // After a restart only the mark on the order is left. It says that the key passed
       // through this server, not that a payment went out, so it counts once money came.
       demo: demoPayer?.progress(id) ?? (order.demo && state !== 'waiting' ? 'sent' : null),
@@ -338,12 +417,14 @@ export function createApp({
     const { id, memo } = (await readJson(request)) ?? {};
     const order = isOrderId(id) && store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
+    const document = store.document(id);
+    if (document === null) throw new HttpError(409, 'needs_document');
     // Where the host does not name its visitors they would all share one limit.
     const known = !visitorHeader || Boolean(request.headers[visitorHeader]);
     const allowed = !known || allowDemo(visitor(request));
     if (!allowed) throw new HttpError(429, 'too_many_payments');
     try {
-      await demoPayer.start({ ...order, document: store.document(id) }, memo);
+      await demoPayer.start({ ...order, document }, memo);
     } catch (error) {
       // What was refused cost nothing, and must not use up the visitor's share.
       if (known && error instanceof DemoPayError) allowDemo.undo(visitor(request));
@@ -357,6 +438,8 @@ export function createApp({
     if (path === '/api/info' && request.method === 'GET') return [200, await info(request)];
     if (path === '/api/orders' && request.method === 'POST') return [201, await createOrder(request)];
     if (path === '/api/demo-payment' && request.method === 'POST') return [202, await payDemo(request)];
+    const documentId = /^\/api\/orders\/([^/]+)\/document$/.exec(path)?.[1];
+    if (documentId && request.method === 'POST') return [200, await provideDocument(request, documentId)];
     const refundId = /^\/api\/orders\/([^/]+)\/refund$/.exec(path)?.[1];
     if (refundId && request.method === 'POST') return [202, await refundOrder(request, refundId)];
     const id = /^\/api\/orders\/([^/]+)$/.exec(path)?.[1];

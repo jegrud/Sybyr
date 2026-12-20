@@ -15,6 +15,7 @@ import {
   toBase64Url,
   unseal,
 } from './envelope.js';
+import { wrapDocument } from './transit.js';
 
 const opens = (key, sealed) => unseal(key, 'document', sealed).then(() => true, () => false);
 
@@ -36,18 +37,29 @@ export async function tryToCheat({ request, contract, language, demoPayment = fa
   const sealed = await seal(key, 'document', `${contract}\n${id}`);
   const order = { id, document: toBase64Url(sealed), language, eraseHash: await fingerprint(password) };
   const path = `/orders/${id}`;
+  // Sent the way the page sends it: wrapped for the server's key of this hour, if it offers one.
+  const { body: info } = await request('GET', '/info').catch(() => ({ body: null }));
+  const transitKey = info?.transitKey;
+  const { document, ...rest } = order;
+  const wire = transitKey ? { ...rest, wrapped: await wrapDocument({ orderId: id, transitKey, document }) } : order;
+  // What somebody who recorded the upload holds: the sealed document as it went out.
+  const recorded = fromBase64Url(wire.wrapped?.sealed ?? document);
 
-  const placed = await request('POST', '/orders', { body: order });
+  const placed = await request('POST', '/orders', { body: wire });
   if (placed.status !== 201) {
     throw Object.assign(new Error('The trial order was not accepted'), { code: placed.body?.error ?? 'unavailable' });
   }
   try {
-    report('keyInRequest', 'browser', !JSON.stringify(order).includes(toBase64Url(key)), sealed.length);
+    report('keyInRequest', 'browser', !JSON.stringify(wire).includes(toBase64Url(key)), sealed.length);
     report('otherKey', 'browser', !(await opens(createOrderKey(), sealed)));
 
     const forged = fromBase64Url(order.document);
     forged[forged.length >> 1] ^= 1;
     report('forgedContract', 'browser', !(await opens(key, forged)));
+
+    // The memo stays in the shop's wallet for ever. With it and a recording of this upload,
+    // the contract must still stay closed: the server's half of the road key is not in the memo.
+    report('memoOpensRecording', 'browser', !(await opens(key, recorded)), transitKey ? 'wrapped' : 'not wrapped');
 
     const stranger = await request('GET', path);
     report('freeAnswer', 'server', stranger.status === 200 && stranger.body.state === 'waiting' && !stranger.body.answer, stranger.body.state);
@@ -57,7 +69,7 @@ export async function tryToCheat({ request, contract, language, demoPayment = fa
     const still = await request('GET', path);
     report('deleteByStranger', 'server', guess.status === 403 && still.status === 200, `HTTP ${guess.status}`);
 
-    const again = await request('POST', '/orders', { body: order });
+    const again = await request('POST', '/orders', { body: wire });
     report('sameOrderTwice', 'server', again.status === 409, `HTTP ${again.status}`);
 
     if (demoPayment) {

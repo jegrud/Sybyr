@@ -11,6 +11,7 @@ import { TEXTS } from '../public/i18n.js';
 import { buildMemo, createOrderKey, deriveErasePassword, deriveOrderId, fingerprint, fromBase64Url, seal, toBase64Url } from '../src/shared/envelope.js';
 import { redact } from '../src/shared/redact.js';
 import { decodeShareFragment, encodeShareFragment } from '../src/shared/share.js';
+import { createTransitPair } from '../src/shared/transit.js';
 import { buildPaymentUri, encodeUnifiedAddress } from '../src/shared/zip321.js';
 
 // The server maps /shared/ and /vendor/ onto other folders (see folders.js).
@@ -2529,16 +2530,21 @@ test('one button attacks a trial order on the server, and a closed server is not
   const orders = new Map();
   const asked = [];
   let open = true;
+  const { publicKey } = await createTransitPair();
+  const transitKey = { id: 'hour-key-1', publicKey };
   const page = await openPage(t, {
     fetch: async (url, options = {}) => {
       const { method = 'GET' } = options;
       const body = options.body ? JSON.parse(options.body) : null;
-      if (url === '/api/info') return json(200, { ...INFO, demoPayment: false });
+      if (url === '/api/info') return json(200, { ...INFO, demoPayment: false, transitKey });
       if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
       asked.push(`${method} ${url}`);
       if (url === '/api/orders') {
         if (!open) return json(503, { error: 'busy' });
         if (orders.has(body.id)) return json(409, { error: 'order_exists' });
+        // Sent as the page sends it: wrapped for the server's key, with no inner document beside it.
+        assert.equal(body.document, undefined);
+        assert.equal(body.wrapped.keyId, transitKey.id);
         orders.set(body.id, body);
         return json(201, { address: 'a', zatoshis: '1', network: 'test' });
       }
@@ -2557,14 +2563,14 @@ test('one button attacks a trial order on the server, and a closed server is not
   await page.$('cheat-start').click();
   await page.waitUntil(() => !page.$('cheat-summary').hidden, 'the attack ended');
   const rows = page.$('cheat-list').children;
-  assert.equal(rows.length, 8, 'the demo wallet is not attacked where there is none');
+  assert.equal(rows.length, 9, 'the demo wallet is not attacked where there is none');
   assert.ok(rows.every((row) => row.dataset.held === 'true'));
-  assert.equal(page.$('cheat-summary').textContent, TEXTS.ru.cheatSummary.replace('{n}', '7'));
+  assert.equal(page.$('cheat-summary').textContent, TEXTS.ru.cheatSummary.replace('{n}', '8'));
   assert.equal(orders.size, 0);
   assert.ok(!SAMPLE_RU.split(' ').some((word) => word.length > 8 && asked.join().includes(word)));
 
   await page.languageButton('en').click();
-  assert.equal(page.$('cheat-summary').textContent, TEXTS.en.cheatSummary.replace('{n}', '7'));
+  assert.equal(page.$('cheat-summary').textContent, TEXTS.en.cheatSummary.replace('{n}', '8'));
   open = false;
   await page.$('cheat-start').click();
   await page.waitUntil(() => page.$('cheat-summary').dataset.tone === 'problem', 'the refusal is shown');
@@ -2956,4 +2962,85 @@ test('the page asks before a contract goes to the backup AI, and sends the permi
   await page.$('use-example').click();
   await page.$('to-review').click();
   assert.equal(page.$('backup-consent').hidden, true);
+});
+
+test('the page wraps the upload for the server key, sends again after a key change, and brings the document back after a restart', async (t) => {
+  const { TransitKeys } = await import('../src/server/memory-keys.js');
+  const { unseal } = await import('../src/shared/envelope.js');
+  const clock = { now: Date.now() };
+  const transit = new TransitKeys({ now: () => clock.now });
+  const tries = [];
+  const resent = [];
+  let created = null;
+  let needsDocument = false;
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      const body = options.body ? JSON.parse(options.body) : null;
+      if (url === '/api/info') return json(200, { ...INFO, transitKey: await transit.current() });
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        tries.push(body);
+        // The server changes its key, and drops the old one, between the page's look and this upload.
+        if (tries.length === 1) clock.now += 3 * 60 * 60 * 1000;
+        assert.equal(body.document, undefined, 'the inner document never travels beside its outer layer');
+        try {
+          created = { ...body, inner: await transit.open(body.id, body.wrapped) };
+        } catch (error) {
+          return json(error.code === 'transit_key_expired' ? 409 : 422, { error: error.code });
+        }
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (created && url === `/api/orders/${created.id}/document`) {
+        resent.push(body);
+        const inner = await transit.open(created.id, body.wrapped);
+        assert.equal(inner, created.inner, 'the very same document comes back');
+        assert.equal(await fingerprint(body.password), created.eraseHash);
+        needsDocument = false;
+        return json(200, { state: 'waiting', needsDocument: false });
+      }
+      if (created && url === `/api/orders/${created.id}`) {
+        return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0', needsDocument });
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('price-pitch').hidden, 'info loaded');
+  const firstKey = (await transit.current()).id;
+
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  page.setManualTimers(true);
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'payment step');
+  assert.equal(tries.length, 2, 'refused once for the old key, then sent again by itself');
+  assert.equal(tries[0].wrapped.keyId, firstKey);
+  assert.notEqual(tries[1].wrapped.keyId, firstKey);
+  assert.equal(page.$('alert').hidden !== false || page.$('alert').textContent === '', true, 'the customer is not bothered');
+
+  // What the server got opens with the order key only after its own layer came off.
+  const saved = JSON.parse(page.storage.get('sybyr-order'));
+  const orderKey = fromBase64Url(saved.key);
+  assert.ok((await unseal(orderKey, 'document', fromBase64Url(created.inner))).length > 0);
+  assert.deepEqual(saved.wire.wrapped, tries[1].wrapped, 'the panel shows what really went out');
+
+  const checkButton = page.$('evidence').children.find((node) => node?.tagName === 'BUTTON');
+  const checkResult = page.$('evidence').children.find((node) => node?.tagName === 'UL');
+  assert.ok(page.$('evidence').textContent.includes(TEXTS.ru.sentServerKey));
+  assert.ok(page.$('evidence').textContent.includes(tries[1].wrapped.sealed.slice(0, 48)));
+  await checkButton.click();
+  await page.waitUntil(() => !checkResult.hidden, 'checks done');
+  assert.equal(checkResult.children.length, 4);
+  assert.equal(checkResult.children[0].textContent, TEXTS.ru.sentWrongKey);
+  assert.equal(checkResult.children[1].textContent, TEXTS.ru.sentTampered);
+  assert.ok(checkResult.children[2].textContent.startsWith(TEXTS.ru.sentRightKeyInner.split('{line}')[0]));
+  assert.equal(checkResult.children[3].textContent, TEXTS.ru.sentMemoAlone);
+  assert.ok(checkResult.children.every((item) => item.dataset.tone === 'good'));
+
+  // The server restarted and lost the memory key of the document: the tab sends it again.
+  needsDocument = true;
+  await page.fireUntil(() => resent.length === 1, 'the document is sent again');
+  assert.equal(resent[0].document, undefined);
+  assert.equal(resent[0].id, created.id);
+  await page.fireTimers();
+  assert.equal(resent.length, 1, 'once is enough');
 });

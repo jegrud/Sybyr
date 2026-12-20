@@ -12,7 +12,8 @@
 // A call that did not finish in time is asked for again, not bought again.
 //
 // The order key is kept in memory only. After a restart the watcher reads the
-// payment from the wallet again and hands the key back.
+// payment from the wallet again and hands the key back. The document's own memory
+// key does not come back (see memory-keys.js): such an order waits for the page.
 
 import { seal, unseal, fromBase64Url, toBase64Url } from '../shared/envelope.js';
 import { analyzeContract, analyzeWithBackup, findAiProblem } from './analyze.js';
@@ -171,6 +172,16 @@ export class Worker {
     for (;;) {
       const order = this.#store.get(id);
       if (!order || FINAL.has(order.state)) return; // Deleted or settled (such as refunded) meanwhile.
+      // Its memory key died with a restart. The order stays paid and waits until the
+      // customer's page sends the document again; then the payment is read anew (see
+      // app.js), and the key is not kept here meanwhile.
+      if (!this.#store.hasDocument(id)) {
+        this.#log('A paid order waits for its document');
+        // Delayed, not paid: if no page ever sends it, the money can go back under the
+        // usual rule for a delayed order (see refunds.js).
+        if (order.state === 'paid') this.#store.update(id, { state: 'delayed' });
+        return;
+      }
       const run = order.run ?? 1;
       try {
         this.#hearAi(await this.#answer(order, orderKey, run));
@@ -194,7 +205,9 @@ export class Worker {
         const refusals = (order.refusals ?? 0) + (OUTAGES.has(code) ? 0 : 1);
         const hopeless = unusable >= MAX_UNUSABLE_ANSWERS || abandoned >= MAX_ABANDONED || refusals >= MAX_REFUSALS;
         if (PERMANENT.has(code) || hopeless) {
-          this.#store.update(id, { state: 'failed', reason: code, spentCents });
+          // Nobody will review this document any more: it goes now, with its memory key.
+          // Money back needs only the record (see refunds.js).
+          this.#store.update(id, { state: 'failed', reason: code, spentCents, document: null });
           return;
         }
         this.#store.update(id, {

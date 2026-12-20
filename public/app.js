@@ -23,6 +23,7 @@ import {
   unseal,
 } from './shared/envelope.js';
 import { countKinds, extractAccessKey, inspectAccessKey } from './shared/evidence.js';
+import { wrapDocument } from './shared/transit.js';
 import { buildJournalEvents, formatBlock, formatClock, validTxids } from './shared/journal.js';
 import { quickCheck } from './shared/quick-check.js';
 import { redact, restore } from './shared/redact.js';
@@ -61,8 +62,10 @@ let extraTerms = [];
 let keep = [];
 let redacted = null;
 let quickFindings = [];
-// { id, key, entries, sent, address, zatoshis, network }, and a ticket where the
-// server may lose its disk. `sent` is the request that created it. An order opened with a memo
+// { id, key, entries, sent, wire, address, zatoshis, network }, and a ticket where the
+// server may lose its disk. `sent` is the request with the document sealed by the order
+// key; `wire` is what really left the browser: the same, with the document wrapped once
+// more for the server's hourly key (see shared/transit.js). An order opened with a memo
 // has no address and no entries: they existed only in the tab that was closed.
 let order = null;
 let exampleText = null; // Set while the field holds our example, unchanged.
@@ -146,6 +149,13 @@ function normalizeSavedOrder(raw) {
     txids: validTxids(raw.txids),
   };
   if (sent) normalized.sent = sent;
+  const wire = raw.wire;
+  if (
+    sent && wire && typeof wire === 'object' && wire.id === sent.id && wire.wrapped && typeof wire.wrapped === 'object'
+    && typeof wire.wrapped.keyId === 'string' && typeof wire.wrapped.clientKey === 'string' && typeof wire.wrapped.sealed === 'string'
+  ) {
+    normalized.wire = wire;
+  }
   if (validPayment) {
     normalized.address = raw.address;
     normalized.zatoshis = zatoshis.toString();
@@ -688,13 +698,37 @@ function wait(ms, signal) {
   });
 }
 
+// The request as it leaves the browser: the sealed document wrapped for the server's
+// current key, made right now with a one-time key of ours that is never stored. A
+// server too old to offer a key gets the request as before.
+async function wireOf(sent, extra = {}, fresh = false) {
+  if (fresh || !info?.transitKey) await loadInfo();
+  const transitKey = info?.transitKey;
+  if (!transitKey) return { ...sent, ...extra };
+  const { document, ...rest } = sent;
+  return { ...rest, ...extra, wrapped: await wrapDocument({ orderId: sent.id, transitKey, document }) };
+}
+
+// The server replaces its key every hour. If it did so between our last look and this
+// request, it says so, and we ask for the new key and send again: the customer sees nothing.
+async function sendWrapped(method, path, sent, extra, signal) {
+  for (let attempt = 1; ; attempt += 1) {
+    const wire = await wireOf(sent, extra, attempt > 1);
+    try {
+      return { wire, answer: await api(method, path, wire, signal) };
+    } catch (error) {
+      if (error.message !== 'transit_key_expired' || attempt >= 3) throw error;
+    }
+  }
+}
+
 // Places the order, however long the server needs to wake up, and says so.
 async function placeOrder(sent, signal) {
   const explain = setTimeout(() => showAlert('waking'), SILENT_MS);
   try {
     for (const end = monotonicNow() + WAKING_MS; ; await wait(3_000, signal)) {
       try {
-        return await api('POST', '/orders', sent, signal);
+        return await sendWrapped('POST', '/orders', sent, {}, signal);
       } catch (error) {
         if (signal?.aborted) throw error;
         // No status: no connection, or the host's own page instead of our answer.
@@ -730,12 +764,12 @@ async function createOrder() {
       ...(backup && { backup }),
     };
     if (signal.aborted) return;
-    const created = await placeOrder(sent, signal);
+    const { wire, answer: created } = await placeOrder(sent, signal);
     if (signal.aborted) return;
     placing = null;
     $('to-payment').disabled = false;
     // Our own example with the automatic hiding, so nothing in it is the visitor's.
-    order = { id, key: toBase64Url(key), entries, sent, isExample, demoPaid: false, sealedAt: Date.now(), ...created };
+    order = { id, key: toBase64Url(key), entries, sent, wire, isExample, demoPaid: false, sealedAt: Date.now(), ...created };
     orderSourceText = rawSource;
     // This tab only: closing it erases the key.
     saveOrder();
@@ -1204,10 +1238,25 @@ async function bringBack() {
   if (!order.ticket) return false;
   const { address, zatoshis, createdAt, ticket } = order;
   const restore = { address, zatoshis, createdAt, ticket };
-  return api('POST', '/orders', { ...order.sent, restore }).then(
+  return sendWrapped('POST', '/orders', order.sent, { restore }).then(
     () => true,
-    (error) => error.status === 409,
+    (error) => error.status === 409 && error.message === 'order_exists',
   );
+}
+
+// A restart of the server took the memory key of our document, but kept the order.
+// This tab still has the sealed document, so it sends it again: the server checks
+// that it is the same one, and that we hold the erase password.
+let resending = null;
+async function sendDocumentAgain(password) {
+  if (!order?.sent) return false;
+  const { id, sent } = order;
+  resending ??= sendWrapped('POST', `/orders/${id}/document`, sent, { password })
+    .then(() => true, () => false)
+    .finally(() => {
+      resending = null;
+    });
+  return resending;
 }
 
 async function poll({ showPay = false } = {}) {
@@ -1236,6 +1285,8 @@ async function poll({ showPay = false } = {}) {
       loadInfo();
       return;
     }
+    if (answer.needsDocument) await sendDocumentAgain(password);
+    if (order?.id !== id) return;
     const received = status?.receivedZatoshis ?? '0';
     status = answer;
     if (answer.receivedZatoshis !== received) renderPayment();
