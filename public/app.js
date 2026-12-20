@@ -27,6 +27,8 @@ import { formatReport } from './shared/report.js';
 import { buildPaymentUri, classifyAddress, formatZec } from './shared/zip321.js';
 
 const POLL_MS = 2_000;
+// The block in the header grows about once in 25 seconds on testnet.
+const INFO_MS = 30_000;
 const LIVE_REDACT_MS = 200;
 // Blocks come every 25 seconds on average, but now and then not for minutes.
 const SLOW_MS = 90_000;
@@ -1283,6 +1285,9 @@ const example = new URLSearchParams(location.search).get('example');
 setLanguage(example in EXAMPLES ? example : (preferred ?? 'ru'));
 showStep('write', { focus: false });
 loadInfo();
+setInterval(() => {
+  if (!document.hidden) loadInfo();
+}, INFO_MS);
 
 // Browsers allow encryption only on https pages and on localhost.
 const saved = sessionStorage.getItem(SAVED_ORDER);

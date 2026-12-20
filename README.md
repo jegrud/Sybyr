@@ -16,6 +16,8 @@
 
 ## Try it in two minutes, without installing anything
 
+The first screen shows the whole idea on one line of a contract: what you see, what our server sees before the payment, what the Zcash chain shows, and what the AI gets. Change a letter and watch the ciphertext change. It is computed in your browser, and nothing is sent.
+
 Open https://sybyr.onrender.com. The coins are free test coins. The free host may restart the site at any time, and the first page after that can take a minute; the page says what it is waiting for.
 
 1. Press *Use the example*, then *Hide personal data*. The black bars are applied in your browser.
@@ -27,6 +29,8 @@ Open https://sybyr.onrender.com. The coins are free test coins. The free host ma
 In a hurry? https://sybyr.onrender.com/?example=en shows what the AI said about our example earlier, with nothing sent or paid.
 
 The AI behind the site can be unreachable, as it was early on December 20. The page then says so before you pay, the server asks two other models and keeps trying, and a paid order is not lost.
+
+**Do not trust our page?** `npm run check:site` is a second customer, about 100 lines that share nothing with the page but the encryption. It makes its own key, places an order on the live site, tries what nobody should be able to do, such as opening it with another key or deleting it without the password, and cleans up. With `-- --pay` it also has the demo wallet pay for real and opens the review itself.
 
 [`npm run dev`](#quick-look-simulated) shows the same on your computer with a simulated payment. `/api/info` on the live site names the commit it runs.
 

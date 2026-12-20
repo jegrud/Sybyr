@@ -224,6 +224,8 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboar
   setGlobal('isSecureContext', true);
   const listeners = new Map();
   setGlobal('addEventListener', (event, handler) => listeners.set(event, handler));
+  const intervals = [];
+  setGlobal('setInterval', (fn) => intervals.push(fn));
   setGlobal('getSelection', () => ({ rangeCount: 0, toString: () => '', removeAllRanges() {}, addRange() {} }));
   setGlobal('print', () => {});
   // Requests and encryption the page has begun and not finished.
@@ -316,6 +318,7 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboar
     $: (id) => elements.get(id),
     languageButton: (code) => byAttr.language.find((button) => button.dataset.language === code),
     storage,
+    everyInterval: () => intervals.forEach((fn) => fn()),
     emit: (event) => listeners.get(event)?.({ preventDefault() {} }),
     copied,
     selectedNodes,
@@ -1653,4 +1656,26 @@ test('saved example review never shows a fabricated event journal', async (t) =>
   await page.waitUntil(() => !page.$('step-result').hidden, 'example opened');
   assert.equal(page.$('receipt').hidden, true);
   assert.equal(page.$('result-journal').hidden, true);
+});
+
+test('the block in the header keeps up with the chain while the page is looked at', async (t) => {
+  let block = 4_764_268;
+  let asked = 0;
+  const page = await openPage(t, {
+    fetch: async () => {
+      asked += 1;
+      return json(200, { ...INFO, block });
+    },
+  });
+  const shown = () => page.$('chain-tip-text').textContent.replace(/\s/g, '');
+  await page.waitUntil(() => shown().includes('4764268'), 'the first block');
+  block += 1;
+  page.everyInterval();
+  await page.waitUntil(() => shown().includes('4764269'), 'the next block');
+
+  const before = asked;
+  document.hidden = true;
+  page.everyInterval();
+  await page.tick();
+  assert.equal(asked, before, 'a hidden tab asks nothing');
 });
