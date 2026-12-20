@@ -202,7 +202,15 @@ async function openPage(t, { fetch: handleFetch }) {
   setGlobal('addEventListener', () => {});
   setGlobal('getSelection', () => ({ rangeCount: 0, toString: () => '' }));
   setGlobal('print', () => {});
-  setGlobal('fetch', handleFetch);
+  let loading = 0;
+  setGlobal('fetch', async (...request) => {
+    loading += 1;
+    try {
+      return await handleFetch(...request);
+    } finally {
+      loading -= 1;
+    }
+  });
 
   const pendingTimers = [];
   let manualTimers = false;
@@ -228,7 +236,13 @@ async function openPage(t, { fetch: handleFetch }) {
     realClearTimeout(id);
   });
 
-  t.after(() => {
+  const tick = () => new Promise((resolve) => realSetTimeout(resolve, 1));
+
+  t.after(async () => {
+    // The page may still be reading an answer. Without its document it would
+    // fail after the test, which Node 22 counts against the whole file.
+    for (let i = 0; i < 20 && loading > 0; i += 1) await tick();
+    for (let i = 0; i < 3; i += 1) await tick();
     for (const id of scheduled) realClearTimeout(id);
     scheduled.clear();
     globalThis.fetch = realFetch;
@@ -238,7 +252,6 @@ async function openPage(t, { fetch: handleFetch }) {
     }
   });
 
-  const tick = () => new Promise((resolve) => realSetTimeout(resolve, 1));
   const waitUntil = async (condition, label = 'condition') => {
     for (let i = 0; i < 200; i += 1) {
       if (condition()) return;
