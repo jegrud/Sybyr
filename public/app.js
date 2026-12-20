@@ -21,7 +21,7 @@ import {
   unseal,
 } from './shared/envelope.js';
 import { countKinds, extractAccessKey, inspectAccessKey } from './shared/evidence.js';
-import { buildJournalEvents, formatBlock, formatClock } from './shared/journal.js';
+import { buildJournalEvents, formatBlock, formatClock, validTxids } from './shared/journal.js';
 import { quickCheck } from './shared/quick-check.js';
 import { redact, restore } from './shared/redact.js';
 import { formatReport } from './shared/report.js';
@@ -85,6 +85,70 @@ const t = (key, values = {}) =>
 // Placeholders are always written in Russian inside the text. People see them in
 // the language of the page.
 const kindLabel = (kind) => TEXTS[language].kinds[kind] ?? kind;
+
+// Immune to wall-clock adjustments (NTP or manual clock rewind).
+const monotonicNow = () => globalThis.performance?.now?.() ?? Date.now();
+
+function safeBigInt(value, fallback = 0n) {
+  if (typeof value === 'bigint') return value;
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return BigInt(value);
+  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) return BigInt(value.trim());
+  return fallback;
+}
+
+// Restores orders saved by older versions of the page without crashing on
+// missing or malformed fields. Returns null only when id/key itself is unusable.
+function normalizeSavedOrder(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (typeof raw.id !== 'string' || !raw.id || typeof raw.key !== 'string') return null;
+  try {
+    buildMemo(fromBase64Url(raw.key));
+  } catch {
+    return null;
+  }
+  const entries = Array.isArray(raw.entries)
+    ? raw.entries.filter(
+        (entry) =>
+          entry && typeof entry === 'object'
+          && typeof entry.token === 'string' && typeof entry.value === 'string' && typeof entry.kind === 'string',
+      )
+    : [];
+  const rawSent = raw.sent;
+  const sent =
+    rawSent && typeof rawSent === 'object'
+    && typeof rawSent.id === 'string' && typeof rawSent.document === 'string'
+    && typeof rawSent.eraseHash === 'string' && typeof rawSent.language === 'string'
+      ? rawSent
+      : null;
+  const network = raw.network === 'main' || raw.network === 'test' ? raw.network : null;
+  const zatoshis = safeBigInt(raw.zatoshis, 0n);
+  const validPayment = Boolean(
+    typeof raw.address === 'string' && network && zatoshis > 0n && classifyAddress(raw.address, network) === 'ok',
+  );
+  const normalized = {
+    id: raw.id,
+    key: raw.key,
+    entries,
+    isExample: Boolean(raw.isExample),
+    demoPaid: Boolean(raw.demoPaid),
+    done: Boolean(raw.done),
+    sealedAt: typeof raw.sealedAt === 'number' && Number.isFinite(raw.sealedAt) && raw.sealedAt > 0 ? raw.sealedAt : null,
+    times: raw.times && typeof raw.times === 'object' && !Array.isArray(raw.times) ? raw.times : null,
+    block: formatBlock(raw.block) ? raw.block : null,
+    txids: validTxids(raw.txids),
+  };
+  if (sent) normalized.sent = sent;
+  if (validPayment) {
+    normalized.address = raw.address;
+    normalized.zatoshis = zatoshis.toString();
+    normalized.network = network;
+    if (sent && typeof raw.ticket === 'string' && raw.ticket) {
+      normalized.ticket = raw.ticket;
+      if (typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt)) normalized.createdAt = raw.createdAt;
+    }
+  }
+  return normalized;
+}
 
 function readSavedOrder() {
   try {
@@ -269,7 +333,7 @@ function renderInfo() {
   $('on-chain').hidden = onChain === 0;
   $('on-chain').textContent = t('onChain', { n: onChain });
   // Without a real exchange rate there is no honest number of dollars.
-  $('totals').hidden = completed === 0 || info.stats.earnedCents === null;
+  $('totals').hidden = completed === 0 || info?.stats?.earnedCents === null;
   $('totals').textContent = t(info?.network === 'test' ? 'totalsTest' : 'totals', {
     n: completed,
     earned: (earnedCents / 100).toFixed(2),
@@ -293,7 +357,7 @@ function renderEconomics() {
   const unit = info.network === 'main' ? 'ZEC' : 'TAZ';
   const priceUsd = info.priceCents ? ` · ~$${(info.priceCents / 100).toFixed(2)}` : '';
   $('econ-price').textContent = `${info.tenge} ₸`;
-  $('econ-price-sub').textContent = `${formatZec(BigInt(info.zatoshis))} ${unit}${priceUsd}`;
+  $('econ-price-sub').textContent = `${formatZec(safeBigInt(info.zatoshis))} ${unit}${priceUsd}`;
 
   const { completed = 0, spentCents = 0, onChain = 0 } = info.stats ?? {};
   const hasLiveCost = completed > 0 && spentCents > 0;
@@ -535,14 +599,14 @@ function wait(ms, signal) {
 async function placeOrder(sent, signal) {
   const explain = setTimeout(() => showAlert('waking'), SILENT_MS);
   try {
-    for (const end = Date.now() + WAKING_MS; ; await wait(3_000, signal)) {
+    for (const end = monotonicNow() + WAKING_MS; ; await wait(3_000, signal)) {
       try {
         return await api('POST', '/orders', sent, signal);
       } catch (error) {
         if (signal?.aborted) throw error;
         // No status: no connection, or the host's own page instead of our answer.
         const waking = error.status === undefined || error.message === 'unavailable';
-        if (!waking || Date.now() > end) throw error;
+        if (!waking || monotonicNow() > end) throw error;
         showAlert('waking');
       }
     }
@@ -671,8 +735,9 @@ function renderPayment() {
   if (!order.address) return;
   const { address, network } = order;
   // After a payment that was too small, the code and the link ask for the rest.
-  const missing = BigInt(order.zatoshis) - BigInt(status?.receivedZatoshis ?? 0);
-  const zatoshis = missing > 0n ? missing : BigInt(order.zatoshis);
+  const total = safeBigInt(order.zatoshis);
+  const missing = total - safeBigInt(status?.receivedZatoshis);
+  const zatoshis = missing > 0n ? missing : total;
   const memo = buildMemo(fromBase64Url(order.key));
   const uri = buildPaymentUri({ address, zatoshis, memo, network });
   const amount = formatZec(zatoshis);
@@ -719,7 +784,7 @@ async function payDemo() {
 
 // Amounts with their unit. An order opened with a memo does not know its network.
 const inCoins = (zatoshis) =>
-  `${formatZec(BigInt(zatoshis ?? 0))} ${(order.network ?? info?.network) === 'main' ? 'ZEC' : 'TAZ'}`;
+  `${formatZec(safeBigInt(zatoshis))} ${(order.network ?? info?.network) === 'main' ? 'ZEC' : 'TAZ'}`;
 
 // Validates the refund address locally so a transparent or wrong-network address
 // never leaves the browser.
@@ -758,7 +823,7 @@ function updateRefundHint() {
 // Money that arrived and did not buy a review can go back.
 function renderRefund() {
   const { refund, refundableZatoshis = '0' } = status;
-  const possible = Boolean(info?.refunds) && BigInt(refundableZatoshis) > 0n;
+  const possible = Boolean(info?.refunds) && safeBigInt(refundableZatoshis) > 0n;
   $('refund').hidden = !possible && !refund;
   $('refund-form').hidden = !possible;
   $('refund-help').textContent = t('refundHelp', { back: inCoins(refundableZatoshis) });
@@ -890,8 +955,13 @@ function renderJournal(box, list, { times, block, txids, sealedAt = null, demoPa
 
 function renderStatus() {
   const { state, reason } = status;
-  seenSince = state === 'seen' ? (seenSince ?? Date.now()) : null;
-  const slow = seenSince !== null && Date.now() - seenSince > SLOW_MS;
+  const now = monotonicNow();
+  if (state === 'seen') {
+    if (seenSince === null || now < seenSince) seenSince = now;
+  } else {
+    seenSince = null;
+  }
+  const slow = seenSince !== null && now - seenSince > SLOW_MS;
   $('status').textContent = t(state === 'offline' ? 'offline' : slow ? 'state_slow' : `state_${state}`, {
     reason,
     received: inCoins(status.receivedZatoshis),
@@ -1030,7 +1100,7 @@ async function poll({ showPay = false } = {}) {
   }
   renderStatus();
   if (showPay) showStep('pay');
-  const over = ['failed', 'lost'].includes(status.state) || (status.state === 'refund' && status.refund.status !== 'sending');
+  const over = ['failed', 'lost'].includes(status.state) || (status.state === 'refund' && status.refund?.status !== 'sending');
   if (!over) pollTimer = setTimeout(poll, POLL_MS);
 }
 
@@ -1145,7 +1215,7 @@ function renderReview() {
 // Updates only the pieces that depend on /api/info, so a slow refresh never
 // discards what the customer edited in the letter or selected in the report.
 function renderReviewInfo() {
-  const txids = (order.txids ?? []).filter((txid) => /^[0-9a-f]{64}$/.test(txid));
+  const txids = validTxids(order.txids);
   $('proof').hidden = info?.network !== 'test' || txids.length === 0;
   $('proof').replaceChildren(
     t('proof'),
@@ -1172,11 +1242,12 @@ function renderReviewInfo() {
   // Pre-saved examples and shared copies have no real server payment to certify.
   $('receipt').hidden = Boolean(order.saved || order.shared);
   if (!$('receipt').hidden) {
+    const entries = Array.isArray(order.entries) ? order.entries : [];
     const privacyLine = order.address
-      ? order.entries.length > 0
+      ? entries.length > 0
         ? t('receiptHidden', {
-            n: order.entries.length,
-            kinds: countKinds(order.entries).map(([kind, n]) => `${kindLabel(kind)}: ${n}`).join(', '),
+            n: entries.length,
+            kinds: countKinds(entries).map(([kind, n]) => `${kindLabel(kind)}: ${n}`).join(', '),
           })
         : t('receiptNoHidden')
       : t('receiptRecovered');
@@ -1433,16 +1504,16 @@ if (sharedHash) {
 } else if (saved) {
   let restored = null;
   try {
-    restored = JSON.parse(saved);
+    restored = normalizeSavedOrder(JSON.parse(saved));
   } catch {
-    removeSavedOrder();
+    restored = null;
   }
-  if (restored?.id && restored?.key) {
+  if (restored) {
     order = restored;
     status = { state: 'waiting' };
-    if (order.done) poll({ showPay: true });
+    if (order.done || !order.address) poll({ showPay: true });
     else openPayment();
-  } else if (saved) {
+  } else {
     removeSavedOrder();
   }
 }

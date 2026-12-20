@@ -30,7 +30,7 @@ In a hurry? https://sybyr.onrender.com/?example=en shows what the AI said about 
 
 The AI behind the site can be unreachable, as it was early on December 20. The page then says so before you pay, the server asks two other models and keeps trying, and a paid order is not lost.
 
-**Do not trust our page?** `npm run check:site` is a second customer, about 100 lines that share nothing with the page but the encryption. It makes its own key, places an order on the live site, tries what nobody should be able to do, such as opening it with another key or deleting it without the password, and cleans up. With `-- --pay` it also has the demo wallet pay for real and opens the review itself.
+**Do not trust our page?** `npm run check:site` is a second customer, a separate program that shares nothing with the page but the encryption and the hiding rules. It makes its own key, places an order on the live site, tries what nobody should be able to do, such as opening it with another key or deleting it without the password, and cleans up. With `-- --pay` it also has the demo wallet pay for real and opens the review itself.
 
 [`npm run dev`](#quick-look-simulated) shows the same on your computer with a simulated payment. `/api/info` on the live site names the commit it runs.
 

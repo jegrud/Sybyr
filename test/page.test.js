@@ -1834,3 +1834,165 @@ test('share panel creates a zero-server #share link with redacted names by defau
   await broken.waitUntil(() => !broken.$('alert').hidden, 'invalid share alert');
   assert.equal(broken.$('step-write').hidden, false);
 });
+
+test('four-views handles double-clicks, language switch mid-seal, 200 KB paste cap, and raw HTML safely', async (t) => {
+  const page = await openPage(t, {
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+  await page.waitUntil(() => !page.$('view-live-tag').hidden, 'initial four-views seal');
+
+  // Double-clicking a tab stays consistent and does not corrupt state.
+  await page.$('view-tab-server').click();
+  await page.$('view-tab-server').click();
+  assert.equal(page.$('view-stage').dataset.view, 'server');
+  const firstCipher = page.$('view-body').textContent;
+  assert.ok(firstCipher.length > 40);
+
+  // Switching language mid-recompute updates labels at once and settles on the final language.
+  const langEn = page.languageButton('en').click();
+  const langKk = page.languageButton('kk').click();
+  await Promise.all([langEn, langKk]);
+  await page.waitUntil(() => page.$('view-stage-title').textContent === TEXTS.kk.viewTitleServer, 'kk title');
+  await page.waitUntil(() => !page.$('view-live-tag').hidden && page.$('view-body').textContent.length > 40, 'kk cipher');
+  assert.equal(page.$('view-input').value, TEXTS.kk.viewDefaultText);
+
+  // Pasting 200 KB into #view-input is capped to MAX_VIEW_CHARS (360) instead of freezing the page.
+  page.$('view-input').value = `Айгуль ИИН 900101300123 ${'А'.repeat(200_000)}`;
+  await page.$('view-input').dispatch('input');
+  assert.equal(page.$('view-input').value.length, 360);
+  await page.waitUntil(() => !page.$('view-live-tag').hidden, 'capped text sealed');
+  const customCipher = page.$('view-live-tag').textContent;
+
+  // Switching language with custom text keeps the same ciphertext instead of re-sealing needlessly.
+  await page.languageButton('en').click();
+  assert.equal(page.$('view-stage-title').textContent, TEXTS.en.viewTitleServer);
+  assert.equal(page.$('view-live-tag').textContent, customCipher);
+
+  // Raw HTML pasted into #view-input stays plain text across every view (no script/img nodes).
+  const payload = '<img src=x onerror=alert(1)><script>alert(1)</script> ИИН 900101300123';
+  page.$('view-input').value = payload;
+  await page.$('view-input').dispatch('input');
+  await page.waitUntil(() => !page.$('view-live-tag').hidden, 'html payload sealed');
+  const collectTags = (node) => [
+    ...(node.tagName ? [node.tagName.toLowerCase()] : []),
+    ...(node.children ?? []).flatMap((child) => (typeof child === 'string' ? [] : collectTags(child))),
+  ];
+  for (const view of ['you', 'ai', 'server', 'chain']) {
+    await page.$(`view-tab-${view}`).click();
+    const tags = collectTags(page.$('view-body'));
+    assert.equal(tags.includes('script'), false, `${view} must never create <script>`);
+    assert.equal(tags.includes('img'), false, `${view} must never create <img>`);
+  }
+  await page.$('view-tab-you').click();
+  assert.ok(page.$('view-body').textContent.includes('<script>alert(1)</script>'));
+});
+
+test('page survives backwards clock, missing times, chain reorgs, and legacy/corrupt sessionStorage orders', async (t) => {
+  const { createOrderKey, deriveOrderId, seal, toBase64Url } = await import('../src/shared/envelope.js');
+  const realKey = createOrderKey();
+  const realId = await deriveOrderId(realKey);
+  const sampleReview = JSON.parse(readFileSync(new URL('../samples/review-ru.json', import.meta.url), 'utf8'));
+  const sealedAnswer = toBase64Url(await seal(realKey, 'answer', JSON.stringify(sampleReview)));
+
+  // 1. Legacy v0.1 sessionStorage order (no entries, no sent, no sealedAt, no times, no block, no demoPaid).
+  let currentBlock = 4_764_300;
+  let orderResp = { state: 'seen', zatoshis: '160000', receivedZatoshis: '160000', txids: [] }; // Notice: NO times!
+  const legacyStorage = new Map([
+    [
+      'sybyr-order',
+      JSON.stringify({
+        id: realId,
+        key: toBase64Url(realKey),
+        address: `utest1${'q'.repeat(70)}`,
+        zatoshis: '160000',
+        network: 'test',
+      }),
+    ],
+  ]);
+
+  const savedDateNow = Date.now;
+  let fakeNow = savedDateNow();
+  Date.now = () => fakeNow;
+  t.after(() => {
+    Date.now = savedDateNow;
+  });
+
+  const page = await openPage(t, {
+    initialStorage: legacyStorage,
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, { ...INFO, block: currentBlock });
+      if (url === `/api/orders/${realId}`) return json(200, orderResp);
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  // Boots cleanly onto step 3 without crashing despite missing legacy fields and missing times.
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'legacy order opened step 3');
+  await page.waitUntil(() => page.$('chain-tip-text').textContent.includes('4\u00a0764\u00a0300'), 'initial tip');
+  assert.equal(page.$('evidence').hidden, true, 'evidence hides cleanly when legacy order lacks sent');
+  assert.equal(page.$('pay-journal').hidden, true, 'journal hides cleanly when order has neither times nor sealedAt');
+
+  // Chain reorg: block drops from 4 764 300 to 4 764 298 — header and journal reflect lower height cleanly.
+  currentBlock = 4_764_298;
+  page.everyInterval();
+  await page.waitUntil(() => page.$('chain-tip-text').textContent.includes('4\u00a0764\u00a0298'), 'reorged tip');
+
+  // Clock turned backwards by 1 hour + skewed server times + out-of-range 1e20 timestamp never crash or show NaN.
+  fakeNow -= 3_600_000;
+  orderResp = {
+    state: 'paid',
+    zatoshis: '160000',
+    receivedZatoshis: '160000',
+    block: 4_764_298,
+    txids: ['b'.repeat(64)],
+    times: { created: 1_766_200_900_000, seen: 1_766_200_300_000, paid: 1_766_200_100_000, answered: 1e20 },
+  };
+  await page.waitUntil(() => !page.$('pay-journal').hidden && page.$('pay-journal-list').children.length === 3, 'skewed journal');
+  assert.equal(page.$('pay-journal-list').textContent.includes('NaN'), false, 'never renders NaN clock');
+  assert.ok(page.$('pay-journal-list').textContent.includes('4\u00a0764\u00a0298'));
+
+  // Order finishes -> step 4 opens cleanly even without entries in legacy sessionStorage.
+  orderResp = {
+    state: 'done',
+    answer: sealedAnswer,
+    block: 4_764_298,
+    txids: ['b'.repeat(64)],
+    times: null,
+  };
+  await page.waitUntil(() => !page.$('step-result').hidden, 'legacy order reached step 4');
+  assert.equal(page.$('receipt').hidden, false);
+  assert.equal(page.$('result-journal').hidden, true);
+
+  // 2. Corrupt sessionStorage with broken zatoshis recovers paid order by id+key without crashing BigInt().
+  const brokenPaymentStorage = new Map([
+    [
+      'sybyr-order',
+      JSON.stringify({
+        id: realId,
+        key: toBase64Url(realKey),
+        address: `utest1${'q'.repeat(70)}`,
+        zatoshis: 'NOT_A_NUMBER',
+        network: 'test',
+        entries: 'not-an-array',
+      }),
+    ],
+  ]);
+  const recovered = await openPage(t, {
+    initialStorage: brokenPaymentStorage,
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === `/api/orders/${realId}`) return json(200, { state: 'done', answer: sealedAnswer, txids: null });
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await recovered.waitUntil(() => !recovered.$('step-result').hidden, 'broken payment fields still recovered done order');
+
+  // 3. Totally unusable sessionStorage entry (bad key) is wiped cleanly and boots to step 1.
+  const garbageStorage = new Map([['sybyr-order', JSON.stringify({ id: 42, key: 'not-32-bytes' })]]);
+  const clean = await openPage(t, {
+    initialStorage: garbageStorage,
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+  assert.equal(clean.$('step-write').hidden, false);
+  assert.equal(garbageStorage.has('sybyr-order'), false, 'corrupt storage entry was cleaned up');
+});

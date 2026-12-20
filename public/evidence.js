@@ -5,9 +5,15 @@
 import { countKinds, ends, tryTampered, tryToOpen } from './shared/evidence.js';
 
 export function renderEvidence(node, { order, t, kindLabel, element }) {
-  node.hidden = !order?.sent;
+  const sent = order?.sent;
+  const validSent = Boolean(
+    sent && typeof sent.id === 'string' && typeof sent.document === 'string'
+      && typeof sent.eraseHash === 'string' && typeof sent.language === 'string',
+  );
+  node.hidden = !validSent;
   if (node.hidden) return node.replaceChildren();
-  const { sent, key, entries } = order;
+  const { key } = order;
+  const entries = Array.isArray(order.entries) ? order.entries : [];
   const code = (text) => element('code', { textContent: text });
   const row = (label, ...value) => [element('dt', { textContent: t(label) }), element('dd', {}, ...value)];
 

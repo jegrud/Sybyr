@@ -7,6 +7,7 @@ import { buildMemo, createOrderKey, deriveOrderId, seal, toBase64Url } from './s
 import { redact } from './shared/redact.js';
 
 export const FOUR_VIEWS = ['you', 'server', 'chain', 'ai'];
+export const MAX_VIEW_CHARS = 360;
 const AUTO_CYCLE_MS = 4_200;
 const SEAL_BLOCKS = 16;
 const VIEW_TITLES = {
@@ -118,6 +119,7 @@ export function createFourViews({ $, t, kindLabel }) {
     entries: [],
     sealed: '',
     sealedBytes: null,
+    sealedFor: '',
     orderId: '',
     cryptoReady: Boolean(globalThis.isSecureContext && globalThis.crypto?.subtle),
   };
@@ -192,8 +194,11 @@ export function createFourViews({ $, t, kindLabel }) {
           id: state.orderId,
           bytes: state.sealedBytes?.length ?? 0,
         });
-      } else {
+      } else if (!state.cryptoReady) {
         body.textContent = t('viewNeedHttps');
+        $('view-cipher-id').textContent = '';
+      } else {
+        body.replaceChildren(element('code', { className: 'view-cipher' }, '…'));
         $('view-cipher-id').textContent = '';
       }
     } else if (activeView === 'chain') {
@@ -220,11 +225,19 @@ export function createFourViews({ $, t, kindLabel }) {
 
   async function recompute(text) {
     const seq = ++computeSeq;
-    const cleanInput = text.trim() || t('viewDefaultText');
+    const bounded = String(text ?? '').slice(0, MAX_VIEW_CHARS);
+    const cleanInput = bounded.trim() || t('viewDefaultText');
     const result = redact(cleanInput);
     state.text = cleanInput;
     state.redactedText = result.text;
     state.entries = result.entries;
+
+    // Render language labels and text views at once instead of waiting for WebCrypto.
+    if (state.text === state.sealedFor && state.sealed) {
+      renderStage();
+      return;
+    }
+    renderStage();
 
     if (state.cryptoReady) {
       try {
@@ -236,14 +249,16 @@ export function createFourViews({ $, t, kindLabel }) {
         state.orderId = orderId;
         state.sealedBytes = sealedBytes;
         state.sealed = toBase64Url(sealedBytes);
+        state.sealedFor = cleanInput;
       } catch {
         if (seq !== computeSeq) return;
         state.cryptoReady = false;
         state.sealed = '';
         state.sealedBytes = null;
+        state.sealedFor = '';
       }
+      renderStage();
     }
-    renderStage();
   }
 
   function selectView(view, { fromUser = true } = {}) {
@@ -252,6 +267,7 @@ export function createFourViews({ $, t, kindLabel }) {
       userTouched = true;
       stopAuto();
     }
+    if (view === activeView) return;
     activeView = view;
     renderStage();
   }
@@ -278,6 +294,9 @@ export function createFourViews({ $, t, kindLabel }) {
     userTouched = true;
     customEdited = true;
     stopAuto();
+    if ($('view-input').value.length > MAX_VIEW_CHARS) {
+      $('view-input').value = $('view-input').value.slice(0, MAX_VIEW_CHARS);
+    }
     recompute($('view-input').value);
   });
 
@@ -285,7 +304,8 @@ export function createFourViews({ $, t, kindLabel }) {
     userTouched = true;
     customEdited = true;
     stopAuto();
-    const mutated = mutateExcerpt($('view-input').value || state.text);
+    const base = ($('view-input').value || state.text).slice(0, MAX_VIEW_CHARS);
+    const mutated = mutateExcerpt(base).slice(0, MAX_VIEW_CHARS);
     $('view-input').value = mutated;
     // If looking at the shielded chain ledger, jump to ciphertext so the avalanche is obvious.
     if (activeView === 'chain') activeView = 'server';

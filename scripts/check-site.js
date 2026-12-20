@@ -22,7 +22,7 @@ import {
   unseal,
 } from '../src/shared/envelope.js';
 import { redact } from '../src/shared/redact.js';
-import { formatZec } from '../src/shared/zip321.js';
+import { classifyAddress, formatZec } from '../src/shared/zip321.js';
 
 const options = process.argv.slice(2);
 const site = options.find((option) => /^https?:/.test(option)) ?? 'https://sybyr.onrender.com';
@@ -30,7 +30,10 @@ const pay = options.includes('--pay');
 const WAIT_MS = 10 * 60_000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const plain = (words) => words.toLowerCase().replace(/[«»„“”"']/g, '"').replace(/[‐-―−]/g, '-').replace(/\s+/g, ' ').trim();
 let failures = 0;
+// What could not be tried is said at the end, or "everything holds" would be a lie.
+const unchecked = [];
 function check(what, passed, detail = '') {
   if (!passed) failures += 1;
   console.log(`${passed ? '  ok   ' : '  FAIL '} ${what}${detail && `: ${detail}`}`);
@@ -58,7 +61,9 @@ async function placeOrder(document) {
     language: 'en',
     eraseHash: await fingerprint(await deriveErasePassword(key)),
   };
-  return { key, id, sent, answer: await api('POST', '/orders', sent) };
+  const answer = await api('POST', '/orders', sent);
+  if (answer.status === 201) orders.push({ key, id });
+  return { key, id, sent, answer };
 }
 
 console.log(`\n${site}`);
@@ -66,64 +71,94 @@ const { body: info } = await api('GET', '/info');
 if (!info.network) throw new Error('This is not a Sybyr site, or it is not awake yet. Try again in a minute.');
 console.log(`  ${info.network}net, block ${info.block ?? 'not known yet'}, commit ${info.version?.slice(0, 7) ?? 'not named'}${info.simulated ? ', SIMULATED wallet and AI' : ''}`);
 
-console.log('\nBefore the payment');
-const order = await placeOrder(text);
-check('an order needs no name, email or account', order.answer.status === 201, `${formatZec(BigInt(order.answer.body.zatoshis ?? 0))} to a fresh address`);
-const request = JSON.stringify(order.sent);
-check('the key is not in what was sent', !request.includes(toBase64Url(order.key)));
-check('personal data is not even inside the encrypted contract', entries.every(({ value }) => !text.includes(value)), `${entries.length} values stayed here`);
-const stranger = await unseal(createOrderKey(), 'document', fromBase64Url(order.sent.document)).catch(() => null);
-check('another key does not open the contract', stranger === null);
-const early = await api('GET', `/orders/${order.id}`);
-check('nobody gets an answer before paying', early.body.state === 'waiting' && early.body.answer === null);
+if (info.simulated) unchecked.push('anything about real payments and the real AI: this server simulates both');
+if (!info.block) unchecked.push('the chain: the wallet of the server has not named a block yet');
 
-console.log('\nAttempts that must fail');
-const guess = await api('DELETE', `/orders/${order.id}`, { password: toBase64Url(createOrderKey()) });
-check('deleting an order with a wrong password', guess.status >= 400, `HTTP ${guess.status}`);
-const again = await api('POST', '/orders', order.sent);
-check('placing the same order twice', again.status === 409, `HTTP ${again.status}`);
-const own = await placeOrder(`${text}\nOne more line.`);
-if (info.demoPayment) {
-  const greedy = await api('POST', '/demo-payment', { id: own.id, memo: buildMemo(own.key) });
-  check('having the site pay for a contract that is not its example', greedy.body.error === 'not_the_example', greedy.body.error);
-  const swapped = await api('POST', '/demo-payment', { id: order.id, memo: buildMemo(createOrderKey()) });
-  check('paying with the key of another order', swapped.body.error === 'wrong_memo', swapped.body.error);
-}
+console.log('\nThe page');
+const page = await fetch(site, { signal: AbortSignal.timeout(90_000) });
+const html = await page.text();
+check('it opens', page.status === 200 && html.includes('app.js'), `HTTP ${page.status}`);
+const script = await fetch(new URL('app.js', site), { signal: AbortSignal.timeout(90_000) });
+check('its script loads', script.status === 200 && (await script.text()).length > 1_000, `HTTP ${script.status}`);
+const policy = page.headers.get('content-security-policy') ?? '';
+check('the browser may load and send things only here', /connect-src 'self'(;|$)/.test(policy) && /script-src 'self'(;|$| 'wasm)/.test(policy), policy ? undefined : 'no Content-Security-Policy');
+check('no script comes from another site', !/<script[^>]+src="(?:https?:)?\/\//.test(html));
 
-if (pay) {
-  console.log('\nA real payment from our demo wallet. Only here does the key pass through our server.');
-  const started = Date.now();
-  const seconds = () => `${Math.round((Date.now() - started) / 1000)} s`;
-  const { status, body } = await api('POST', '/demo-payment', { id: order.id, memo: buildMemo(order.key) });
-  check('the demo wallet starts paying', status === 202, body.error ?? body.demo);
-  let seen = '';
-  let now = {};
-  while (status === 202 && Date.now() - started < WAIT_MS) {
-    now = (await api('GET', `/orders/${order.id}`)).body;
-    if (now.state !== seen) console.log(`         ${seconds().padStart(5)}  ${now.state}${now.block ? `, block ${now.block}` : ''}`);
-    seen = now.state;
-    if (['done', 'failed'].includes(now.state)) break;
-    // The AI is away. The order is kept and answered later, but not while we watch.
-    if (now.state === 'delayed' && (info.aiDown || Date.now() - started > 3 * 60_000)) break;
-    await sleep(3_000);
-  }
-  check('the payment is in the chain', Boolean(now.txids?.length), now.txids?.[0]);
-  if (now.state === 'done') {
-    const locked = await unseal(createOrderKey(), 'answer', fromBase64Url(now.answer)).catch(() => null);
-    check('another key does not open the review', locked === null);
-    const review = JSON.parse(await unseal(order.key, 'answer', fromBase64Url(now.answer)));
-    check('our key does', review.findings.length > 0, `${review.findings.length} findings by ${review.model}`);
-    check('every finding quotes the contract', review.findings.every(({ quote }) => text.replace(/\s+/g, ' ').toLowerCase().includes(quote.replace(/\s+/g, ' ').toLowerCase())));
-  } else {
-    console.log(`         The review is not there yet (${now.state}). ${info.aiDown ? 'The site says that the AI is unreachable.' : ''}`);
+const orders = [];
+try {
+  await tryOrders();
+} finally {
+  console.log('\nAfterwards');
+  for (const { id, key } of orders) {
+    const erased = await api('DELETE', `/orders/${id}`, { password: await deriveErasePassword(key) });
+    const gone = await api('GET', `/orders/${id}`);
+    check('the order can be deleted with the key, and is gone', erased.status === 200 && gone.status === 404);
   }
 }
-
-console.log('\nAfterwards');
-for (const { id, key } of [own, order]) {
-  const erased = await api('DELETE', `/orders/${id}`, { password: await deriveErasePassword(key) });
-  const gone = await api('GET', `/orders/${id}`);
-  check('the order can be deleted with the key, and is gone', erased.status === 200 && gone.status === 404);
-}
-console.log(failures === 0 ? '\nEverything holds.\n' : `\n${failures} checks failed.\n`);
+for (const what of unchecked) console.log(`  not checked: ${what}`);
+console.log(failures > 0 ? `\n${failures} checks failed.\n` : unchecked.length > 0 ? '\nEverything that was checked holds.\n' : '\nEverything holds.\n');
 process.exitCode = failures === 0 ? 0 : 1;
+
+async function tryOrders() {
+  console.log('\nBefore the payment');
+  const order = await placeOrder(text);
+  check('an order needs no name, email or account', order.answer.status === 201, `HTTP ${order.answer.status}`);
+  const { address = '', zatoshis = '0' } = order.answer.body;
+  check('it names a price and a shielded address', classifyAddress(address, info.network) === 'ok' && BigInt(zatoshis) > 0n, formatZec(BigInt(zatoshis)));
+  const request = JSON.stringify(order.sent);
+  check('the key is not in what was sent', !request.includes(toBase64Url(order.key)));
+  check('personal data is not even inside the encrypted contract', entries.every(({ value }) => !text.includes(value)), `${entries.length} values stayed here`);
+  const stranger = await unseal(createOrderKey(), 'document', fromBase64Url(order.sent.document)).catch(() => null);
+  check('another key does not open the contract', stranger === null);
+  const early = await api('GET', `/orders/${order.id}`);
+  check('nobody gets an answer before paying', early.body.state === 'waiting' && early.body.answer === null);
+
+  console.log('\nAttempts that must fail');
+  const guess = await api('DELETE', `/orders/${order.id}`, { password: toBase64Url(createOrderKey()) });
+  const still = await api('GET', `/orders/${order.id}`);
+  check('deleting an order with a wrong password', guess.status === 403 && still.status === 200, `HTTP ${guess.status}, the order is still there`);
+  const again = await api('POST', '/orders', order.sent);
+  check('placing the same order twice', again.status === 409, `HTTP ${again.status}`);
+  const own = await placeOrder(`${text}\nOne more line.`);
+  check('linking two orders by their address', own.answer.status === 201 && own.answer.body.address !== address, 'each has its own');
+  if (info.demoPayment) {
+    const greedy = await api('POST', '/demo-payment', { id: own.id, memo: buildMemo(own.key) });
+    check('having the site pay for a contract that is not its example', greedy.body.error === 'not_the_example', greedy.body.error);
+    const swapped = await api('POST', '/demo-payment', { id: order.id, memo: buildMemo(createOrderKey()) });
+    check('paying with the key of another order', swapped.body.error === 'wrong_memo', swapped.body.error);
+  } else {
+    unchecked.push('misuse of the demo wallet: this server has none right now');
+  }
+
+  if (pay) {
+    console.log('\nA real payment from our demo wallet. Only here does the key pass through our server.');
+    const started = Date.now();
+    const seconds = () => `${Math.round((Date.now() - started) / 1000)} s`;
+    const { status, body } = await api('POST', '/demo-payment', { id: order.id, memo: buildMemo(order.key) });
+    check('the demo wallet starts paying', status === 202, body.error ?? body.demo);
+    let seen = '';
+    let now = {};
+    while (status === 202 && Date.now() - started < WAIT_MS) {
+      now = (await api('GET', `/orders/${order.id}`)).body;
+      if (now.state !== seen) console.log(`         ${seconds().padStart(5)}  ${now.state}${now.block ? `, block ${now.block}` : ''}`);
+      seen = now.state;
+      if (['done', 'failed'].includes(now.state)) break;
+      // The AI is away. The order is kept and answered later, but not while we watch.
+      const aiDown = now.state === 'delayed' && (await api('GET', '/info')).body.aiDown;
+      if (now.state === 'delayed' && (aiDown || Date.now() - started > 3 * 60_000)) break;
+      await sleep(3_000);
+    }
+    check('the payment is in the chain', Boolean(now.txids?.length), now.txids?.[0]);
+    if (now.state === 'done') {
+      const locked = await unseal(createOrderKey(), 'answer', fromBase64Url(now.answer)).catch(() => null);
+      check('another key does not open the review', locked === null);
+      const review = JSON.parse(await unseal(order.key, 'answer', fromBase64Url(now.answer)));
+      check('our key does', review.findings.length > 0, `${review.findings.length} findings by ${review.model}`);
+      check('every finding quotes the contract', review.findings.every(({ quote }) => plain(quote).length > 10 && plain(text).includes(plain(quote))));
+    } else {
+      const { aiDown } = (await api('GET', '/info')).body;
+      if (now.state === 'delayed' && aiDown) unchecked.push('the review: the site says that the AI is unreachable. The order would be answered later');
+      else check('the review arrives', false, now.state ?? 'no answer');
+    }
+  }
+}

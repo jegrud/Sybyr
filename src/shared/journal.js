@@ -2,8 +2,11 @@
 // heights. Never invents events or block numbers that were not reported.
 
 const TXID_HEX = /^[0-9a-f]{64}$/i;
+// JavaScript Date accepts epoch timestamps up to ±8.64e15 ms; larger finite values become Invalid Date.
+const MAX_DATE_MS = 8.64e15;
 
-const isTimestamp = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0;
+const isTimestamp = (value) =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= MAX_DATE_MS;
 
 // Formats a positive integer block height with non-breaking spaces: 4 764 268.
 export function formatBlock(height) {

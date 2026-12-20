@@ -20,7 +20,34 @@ test('formatClock formats finite positive timestamps as HH:MM:SS and rejects mis
   assert.equal(formatClock(null), null);
   assert.equal(formatClock(undefined), null);
   assert.equal(formatClock(0), null);
+  assert.equal(formatClock(-1000), null);
   assert.equal(formatClock(Number.NaN), null);
+  assert.equal(formatClock(Number.POSITIVE_INFINITY), null);
+  assert.equal(formatClock(1e20), null);
+  assert.equal(formatClock(8.64e15 + 1), null);
+});
+
+test('buildJournalEvents survives backwards clocks, missing/corrupt times, and block reorgs', () => {
+  const t1 = new Date(2026, 11, 20, 14, 10, 0).getTime();
+  const t2 = new Date(2026, 11, 20, 14, 5, 0).getTime(); // Clock jumped backwards 5 min.
+  const t3 = new Date(2026, 11, 20, 14, 2, 0).getTime();
+
+  // Order without times or malformed times produces no fake milestones.
+  assert.deepEqual(buildJournalEvents({ times: null, block: 4_764_300 }), []);
+  assert.deepEqual(buildJournalEvents({ times: 'bad', block: 4_764_300 }), []);
+  assert.deepEqual(buildJournalEvents({ times: { created: 1e20, paid: -5 } }), []);
+
+  // Backwards timestamps keep causal milestone order and valid formatted clocks.
+  const skewed = buildJournalEvents({
+    times: { created: t1, seen: t2, paid: t3 },
+    block: 4_764_298,
+    network: 'test',
+  });
+  assert.deepEqual(skewed.map((e) => e.kind), ['created', 'seen', 'paid']);
+  assert.equal(formatClock(skewed[0].time), '14:10:00');
+  assert.equal(formatClock(skewed[1].time), '14:05:00');
+  assert.equal(formatClock(skewed[2].time), '14:02:00');
+  assert.equal(skewed[2].block, 4_764_298);
 });
 
 test('buildJournalEvents never invents missing milestones or invalid txids or mainnet links', () => {
