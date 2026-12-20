@@ -1,6 +1,6 @@
 # Sybyr
 
-**A private AI review of a contract, paid with shielded Zcash: the key that opens the contract travels inside the payment memo.** Your browser hides personal data and encrypts the contract. There are no accounts, logins or cookies. *Sybyr* (сыбыр) is Kazakh for "whisper". The interface speaks Kazakh, Russian and English.
+**A private AI review of a contract, paid with shielded Zcash: the key that opens the contract travels inside the payment memo.** Your browser hides personal data and encrypts the contract. There are no accounts, logins or cookies. *Sybyr* (сыбыр) is Kazakh for "whisper". The interface speaks Kazakh, Russian and English. Another Build Weekend project, Zingo Sybyr, uses the same word: it is a wallet feature by a different team, and the two share no code.
 
 ![The first screen: the idea in two sentences, and what the server sees of a contract before the payment](docs/images/first.jpg)
 
