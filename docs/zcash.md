@@ -9,22 +9,24 @@ A card payment would connect the question to a person, and the privacy of everyt
 - **Payment without identity.** No account, email or card. Amount, addresses and memo are encrypted on chain when you pay from a shielded balance. From a transparent one, your address and the amount are public, so the page asks you to shield the coins first.
 - **Delivery of the key.** The memo is a private channel from the customer to the service. Before the payment the decryption key exists only in the customer's browser, and the payment itself delivers it, so "paid" and "allowed to read" are the same event. There is no login and no password database. The memo is a bearer key: whoever can read your wallet history can open the review for as long as it is kept.
 
+The memo stays in our wallet for ever, so two layers with keys that live only in server memory are added around the blob: one for the road from the browser, one for the file on disk. A viewing key that leaks later, together with an old copy of the disk or a recording of the upload, no longer opens a contract that was reviewed. The answer still opens with the memo while it is stored. Details and limits: [memory-keys.md](memory-keys.md).
+
 Encryption does not protect the text from our server after the payment, because the AI has to read it. That is the job of hiding personal data first. Encryption protects orders nobody paid for, the stored files, and the answer.
 
 ```
  browser                                server                        Zcash
  ───────                                ──────                        ─────
- hide personal data
- key  = 32 random bytes
- id   = HKDF(key)
- blob = AES-256-GCM(key, text) ──id, blob──▶ store ciphertext
+ hide personal data; key = 32 random bytes; id = HKDF(key)
+ blob = AES-256-GCM(key, text)
+ wrap = blob, sealed again for the      take the wrap off in memory,
+ server's hour key ───id, wrap──▶       store the blob under a key kept only in memory
                                ◀──address, price──
  memo = "SYBYR1 " + key ─────────────────────────── shielded payment ──▶
                                         memo ◀───── zecd, our wallet ────
                                         key → open the blob in memory
                                         ask the AI through Overpay
                                ◀──answer, encrypted with the key──
- decrypt, restore hidden data           erase the blob
+ decrypt, restore hidden data           erase the blob and its memory key
 ```
 
 ## What we use
