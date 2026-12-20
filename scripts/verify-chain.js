@@ -13,9 +13,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { connect } from 'node:http2';
 import { pathToFileURL } from 'node:url';
 
-const SERVERS = ['https://testnet.zec.rocks:443'];
+// No second public testnet server could be confirmed to answer on December 20, 2026,
+// so none is guessed here. LIGHTWALLETD adds one of your own choice, tried first:
+//   LIGHTWALLETD=https://host:port npm run verify:chain
+export const DEFAULT_SERVERS = ['https://testnet.zec.rocks:443'];
 const METHOD = '/cash.z.wallet.sdk.rpc.CompactTxStreamer/GetTransaction';
 const TIMEOUT_MS = 15_000;
+const TRIES = 3;
+const PAUSE_MS = 2_000;
+
+// The server answered, and the answer was no: asking again changes nothing.
+export class Answer extends Error {}
 
 // ---- The few lines of protobuf and transaction format that are needed ----
 
@@ -86,25 +94,47 @@ export function askServer(server, txid) {
     request.on('end', () => {
       session.close();
       const body = Buffer.concat(chunks);
-      if (status !== '0' || body.length < 5) return reject(new Error(`The server does not know it (status ${status})`));
+      if (status !== '0' || body.length < 5) return reject(new Answer(`The server does not know it (status ${status})`));
       return resolve(readRawTransaction(body.subarray(5)));
     });
     request.end(frame);
   });
 }
 
-async function check(txid) {
-  let problem;
-  for (const server of SERVERS) {
-    try {
-      const { data, height } = await askServer(server, txid);
-      const { version, shielded } = readTransparentParts(data);
-      return { server: new URL(server).hostname, height, version, shielded, bytes: data.length };
-    } catch (error) {
-      problem = error;
+export function serversFrom(env = process.env) {
+  const own = env.LIGHTWALLETD?.trim();
+  return own ? [own, ...DEFAULT_SERVERS.filter((server) => server !== own)] : [...DEFAULT_SERVERS];
+}
+
+// Every server gets a few tries, because a light server or the network on the way
+// fails now and then. A clear answer from a server is not retried.
+export async function check(txid, { servers = serversFrom(), ask = askServer, tries = TRIES, pause = PAUSE_MS } = {}) {
+  const failures = [];
+  for (const server of servers) {
+    const host = new URL(server).host;
+    for (let attempt = 1; attempt <= tries; attempt += 1) {
+      let answer;
+      try {
+        answer = await ask(server, txid);
+      } catch (error) {
+        if (error instanceof Answer) {
+          failures.push(`${host} answered: ${error.message}`);
+          break;
+        }
+        if (attempt === tries) failures.push(`${host} could not be reached in ${tries} tries (${error.message})`);
+        else await new Promise((resolve) => setTimeout(resolve, pause));
+        continue;
+      }
+      try {
+        const { version, shielded } = readTransparentParts(answer.data);
+        return { server: new URL(server).hostname, height: answer.height, version, shielded, bytes: answer.data.length };
+      } catch (error) {
+        failures.push(`${host} answered: ${error.message}`);
+        break;
+      }
     }
   }
-  return { problem: problem.message };
+  return { problem: failures.join('; '), unreachable: failures.every((failure) => failure.includes('could not be reached')) };
 }
 
 // The README keeps the short version and links to docs/ for the tables, so the
@@ -120,7 +150,7 @@ export function namedTransactions(root = new URL('../', import.meta.url)) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const txids = namedTransactions();
   console.log(`${txids.length} transactions are named in the README and in docs/. Asking a public server about them.\n`);
-  const results = await Promise.all(txids.map(check));
+  const results = await Promise.all(txids.map((txid) => check(txid)));
   let bad = 0;
   results.forEach(({ problem, server, height, version, shielded, bytes }, i) => {
     const fine = !problem && height > 0 && shielded;
@@ -128,6 +158,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const said = problem ?? `block ${height}, version ${version}, ${bytes} bytes, ${shielded ? 'no transparent input or output' : 'PARTLY TRANSPARENT'}, says ${server}`;
     console.log(`  ${fine ? 'ok  ' : 'FAIL'}  ${txids[i].slice(0, 16)}…  ${said}`);
   });
-  console.log(bad === 0 ? '\nAll of them are on the chain, and none shows an address or an amount.' : `\n${bad} could not be confirmed.`);
+  const unreachable = results.filter((result) => result.unreachable).length;
+  if (bad === 0) console.log('\nAll of them are on the chain, and none shows an address or an amount.');
+  else if (unreachable === bad) {
+    console.log(`\n${bad} could not be checked, because no server could be reached. That says nothing about the payments.`);
+    console.log('Try again later, from another network, or name another testnet light server: LIGHTWALLETD=https://host:port npm run verify:chain');
+  } else console.log(`\n${bad} could not be confirmed.`);
   process.exitCode = bad === 0 ? 0 : 1;
 }

@@ -28,3 +28,55 @@ test('the answer of the server is read to the end or refused', () => {
   assert.throws(() => readRawTransaction(answer.subarray(0, 12)), /Unreadable/);
   assert.throws(() => readRawTransaction(Buffer.from([0x10, 0xff])), /Unreadable/);
 });
+
+// ---- Asking servers, with no network: a fake ask stands in for the gRPC call. ----
+
+import { Answer, check, DEFAULT_SERVERS, serversFrom } from '../scripts/verify-chain.js';
+
+const TXID = 'd016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6';
+const fine = async () => ({ data: OURS, height: 4_762_133 });
+const down = async () => {
+  throw new Error('getaddrinfo ENOTFOUND');
+};
+
+test('a server that fails now and then is asked again', async () => {
+  let calls = 0;
+  const flaky = async (...args) => (++calls < 3 ? down() : fine(...args));
+  const result = await check(TXID, { servers: ['https://one.example:443'], ask: flaky, pause: 0 });
+  assert.equal(calls, 3);
+  assert.deepEqual([result.shielded, result.height, result.server], [true, 4_762_133, 'one.example']);
+});
+
+test('when the first server is down, the next one answers', async () => {
+  const asked = [];
+  const ask = async (server, ...rest) => {
+    asked.push(new URL(server).hostname);
+    return server.includes('one') ? down() : fine(server, ...rest);
+  };
+  const result = await check(TXID, { servers: ['https://one.example:443', 'https://two.example:443'], ask, pause: 0 });
+  assert.deepEqual(asked, ['one.example', 'one.example', 'one.example', 'two.example']);
+  assert.equal(result.server, 'two.example');
+});
+
+test('nobody reachable is said plainly and is not a verdict on the payment', async () => {
+  const result = await check(TXID, { servers: ['https://one.example:443'], ask: down, pause: 0, tries: 2 });
+  assert.equal(result.unreachable, true);
+  assert.match(result.problem, /one\.example could not be reached in 2 tries \(getaddrinfo ENOTFOUND\)/);
+});
+
+test('a clear no from a server is not asked again, and is not called unreachable', async () => {
+  let calls = 0;
+  const no = async () => {
+    calls += 1;
+    throw new Answer('The server does not know it (status 5)');
+  };
+  const result = await check(TXID, { servers: ['https://one.example:443'], ask: no, pause: 0 });
+  assert.equal(calls, 1);
+  assert.equal(result.unreachable, false);
+  assert.match(result.problem, /answered: The server does not know it/);
+});
+
+test('a server of your own choice is asked first, and only ours otherwise', () => {
+  assert.deepEqual(serversFrom({}), DEFAULT_SERVERS);
+  assert.deepEqual(serversFrom({ LIGHTWALLETD: ' https://mine.example:9067 ' }), ['https://mine.example:9067', ...DEFAULT_SERVERS]);
+});
