@@ -383,7 +383,7 @@ const LATIN_SURNAME =
   "[A-Z][A-Za-z'’-]*(?:ov|ev|yev|ova|eva|yeva|in|ina|yn|yna|sky|skiy|skaya|enko|chuk|uly|kyzy|OV|EV|OVA|EVA|IN|INA|SKY|SKAYA|ENKO|ULY|KYZY)";
 const LATIN_PERSON = `${LATIN_NAME}(?: ${LATIN_NAME}){1,2}`;
 const STREET = '(?:Street|St\\.?|Avenue|Ave\\.?|Road|Rd\\.?|Lane|Boulevard|Blvd\\.?)';
-const FLAT = '(?:,? *(?:[Aa]pt\\.?|[Aa]partment|[Ff]lat|[Rr]oom|No\\.?) *\\d+[A-Za-z]?)?';
+const FLAT = '(?:,? *(?:[Aa]pt\\.?|[Aa]partment|[Ff]lat|[Oo]ffice|[Rr]oom|No\\.?) *\\d+[A-Za-z]?)?';
 const ENGLISH_CONTRACT_WORD =
   /^(?:agreement|contract|annex|appendix|schedule|landlord|tenant|lessor|lessee|employer|employee|lender|borrower|seller|buyer|purchaser|customer|client|contractor|provider|supplier|agent|party|parties|company|limited|liability|llp|llc|ltd|inc|jsc|bank|republic|kazakhstan|civil|labou?r|code|law|court|service|services|rental|lease|loan|sale|work|the|this|and|of|in|general|director|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december|iin|bin|iban|apartment|street|section|article|clause)$/i;
 
@@ -409,8 +409,6 @@ function findEnglishPersons(source) {
 }
 
 const ENGLISH_RULES = [
-  ['АДРЕС', new RegExp(`${START}\\d+[A-Za-z]?,? (?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET}${FLAT}`, 'gu')],
-  ['АДРЕС', new RegExp(`${START}(?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET},? *\\d+[A-Za-z]?${FLAT}`, 'gu')],
   ['ДОКУМЕНТ', /(?<=(?:passport|identity card|ID card|ID)(?: number)?:? ?(?:No\.? ?)?)[A-Z]?\d{8,9}(?!\d)/giu],
   ['ИМЯ', findEnglishPersons(`(?<=(?:represented by|on behalf of|between|I,) )${LATIN_PERSON}${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_PERSON}(?=,? *\\(?(?:IIN|ID\\b|born|passport|hereinafter|the [“"]|[“"]))`)],
@@ -421,8 +419,15 @@ const ENGLISH_RULES = [
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} (?:[A-Z]\\. ?){1,2}(?![a-z])`)],
 ];
 
-// Honorifics like "Mr. David Miller" identify a person even inside a Cyrillic sentence.
-RULES.push(['ИМЯ', findEnglishPersons(`(?<=\\b(?:Mr|Mrs|Ms|Miss|Dr)\\.? )${LATIN_NAME}(?: ${LATIN_NAME}){0,2}`)]);
+// High-signal English addresses, honorifics and known first-name + surname pairs
+// stay unambiguous even inside Cyrillic-heavy bilingual contracts.
+RULES.push(
+  ['АДРЕС', new RegExp(`${START}\\d+[A-Za-z]?,? (?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET}${FLAT}`, 'gu')],
+  ['АДРЕС', new RegExp(`${START}(?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET},? *\\d+[A-Za-z]?${FLAT}`, 'gu')],
+  ['ИМЯ', findEnglishPersons(`(?<=\\b(?:Mr|Mrs|Ms|Miss|Dr)\\.? )${LATIN_NAME}(?: ${LATIN_NAME}){0,2}`)],
+  ['ИМЯ', findEnglishPersons(`${START}(?:${LATIN_FIRST_NAMES}) ${LATIN_SURNAME}${END}`)],
+  ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} (?:${LATIN_FIRST_NAMES})${END}`)],
+);
 
 // Latin words also occur in Russian and Kazakh contracts, mostly in names of
 // companies and products, so these rules count only where the text around is
@@ -520,10 +525,30 @@ function findSpans(text, rules, keep) {
   return spans.sort((a, b) => a.start - b.start);
 }
 
+// Bilingual contracts often put the transliteration right after a name in
+// parentheses: "Тоқтарбаев Асхат (Askhat Toktarbayev)" or "Mr. Robert Kim (Ким Роберт)".
+const PAREN_NAME = new RegExp(`^ \\((${NAME}(?: +${NAME}){1,2})\\)`, 'u');
+function findParentheticalNames(text, spans) {
+  const found = [];
+  for (const span of spans) {
+    if (span.kind !== 'ИМЯ') continue;
+    const match = PAREN_NAME.exec(text.slice(span.end, span.end + 80));
+    if (!match) continue;
+    const words = match[1].split(/ +/);
+    if (words.some((word) => CONTRACT_WORD.test(word.toLowerCase()) || ENGLISH_CONTRACT_WORD.test(word))) continue;
+    found.push({ index: span.end + 2, 0: match[1] });
+  }
+  return found;
+}
+
 function findAllSpans(text, rules, keep) {
-  const spans = findSpans(text, rules, keep);
-  const names = sameNames(spans);
-  return names ? findSpans(text, [...rules, ['ИМЯ', names]], keep) : spans;
+  const first = findSpans(text, rules, keep);
+  const extra = [];
+  const parens = findParentheticalNames(text, first);
+  if (parens.length > 0) extra.push(['ИМЯ', () => parens]);
+  const names = sameNames(first);
+  if (names) extra.push(['ИМЯ', names]);
+  return extra.length > 0 ? findSpans(text, [...rules, ...extra], keep) : first;
 }
 
 // Returns { text, entries }, where entries is [{ token, kind, value }].
