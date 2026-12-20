@@ -5,7 +5,7 @@
 ![The first screen: the idea in two sentences, and what the server sees of a contract before the payment](docs/images/first.jpg)
 
 - **Live, on Zcash testnet with real payments and real AI:** https://sybyr.onrender.com
-- **Demo video:** _link will be added before submission_
+- **Demo video:** https://t.me/zcashkz/595/1878
 - **Category:** Identity, Access & Communication. **Challenge:** Overpay, "Open for Business". **License:** [MIT](LICENSE)
 
 ## In sixty seconds
