@@ -98,6 +98,16 @@ Today's rules give 40 of 48 and 0 of 40 on the exam. It is public now ([`eval/qu
 
 The contracts are in [`eval/contracts.js`](../eval/contracts.js), the full table is in [`eval/results.md`](../eval/results.md), and `npm run eval` repeats the exam for about 20 cents. We invented these contracts ourselves and their traps are clear-cut, so real contracts may be harder, and answers can differ from run to run.
 
+**And on contracts it was not made for.** The 27 invented contracts that examine the free check have lists of traps and of fair clauses, fixed before any run. The first 9 were written by a teammate who had not read our rules. On December 20 the paid review got all of them, with personal data hidden first, as in the browser. The first run showed a weakness: it found every trap, but also picked at fair clauses, sometimes only to say that they were fine. One paragraph was added to the prompt, and both exams were run once more:
+
+| 27 contracts | First run | After the change |
+| --- | --- | --- |
+| Traps found | 118 of 118 | 117 of 118 |
+| Fair clauses called dangerous or questionable | 53 of 108 | 37 of 108, 1 of them dangerous |
+| The older exam above | 33 of 33 on December 19 | 33 of 33 |
+
+So the paid review misses very little and is still too strict: about a third of the fair clauses get a question mark. The lists, the miss and every flagged clause are in [`eval/unseen.md`](../eval/unseen.md); `npm run eval:unseen` repeats it for about 70 cents.
+
 ## Live checks
 
 **Live checks**, which use the real network:

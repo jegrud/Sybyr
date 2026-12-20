@@ -41,6 +41,11 @@ exactly when you need them and do not treat them as missing information.
 Answer in ${LANGUAGES[language]}, in short plain sentences without legal jargon.
 Do not cite article numbers of laws: you cannot check them here.
 Report only real problems. If the contract is fair, return few findings or none.
+Judge each clause by what it says itself. Leave a clause out when it is fair or usual: do not list it
+to say that it is reasonable, that a bad clause contradicts it, or that some detail is not written there.
+A contradiction belongs to the finding about the bad clause, an absent protection to "missing".
+Severity: "high" can cost the person serious money, their home, job or rights; "medium" is one-sided
+or clearly worse than usual; "low" is a small thing worth asking about.
 
 Return one JSON object and nothing else:
 {
