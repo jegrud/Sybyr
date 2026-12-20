@@ -15,7 +15,7 @@
 // payment from the wallet again and hands the key back.
 
 import { seal, unseal, fromBase64Url, toBase64Url } from '../shared/envelope.js';
-import { analyzeContract, isAiReachable } from './analyze.js';
+import { analyzeContract, findAiProblem } from './analyze.js';
 import { PaymentWatcher } from './payments.js';
 
 const MAX_UNUSABLE_ANSWERS = 3;
@@ -56,7 +56,7 @@ export class Worker {
   #log;
   #now;
   #active = new Map();
-  #aiDown = false;
+  #aiProblem = null; // The code of the last outage, such as 'upstream_unavailable'.
   #heard = 0; // How often an order has told us something about the AI.
 
   constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log, now = Date.now, readRefund }) {
@@ -88,19 +88,23 @@ export class Worker {
 
   // Whether the last thing we heard from the AI was that it cannot be reached.
   get aiDown() {
-    return this.#aiDown;
+    return this.#aiProblem !== null;
   }
 
-  #hearAi(down) {
-    this.#aiDown = down;
+  get aiProblem() {
+    return this.#aiProblem;
+  }
+
+  #hearAi(problem) {
+    this.#aiProblem = problem;
     this.#heard += 1;
   }
 
   async checkAi() {
     const heard = this.#heard;
-    const down = !(await isAiReachable(this.#client));
+    const problem = await findAiProblem(this.#client);
     // An order that ended meanwhile knows better than a check begun before it.
-    if (heard === this.#heard) this.#hearAi(down);
+    if (heard === this.#heard) this.#hearAi(problem);
   }
 
   rescan(orderId) {
@@ -146,14 +150,14 @@ export class Worker {
       const run = order.run ?? 1;
       try {
         await this.#answer(order, orderKey, run);
-        this.#hearAi(false);
+        this.#hearAi(null);
         return;
       } catch (error) {
         // Only the error code is logged: messages could quote the document.
         const code = error.code ?? error.name;
         this.#log(`Order run ${run} failed: ${code}`);
-        if (OUTAGES.has(code)) this.#hearAi(true);
-        else if (ANSWERED.has(code)) this.#hearAi(false);
+        if (OUTAGES.has(code)) this.#hearAi(code);
+        else if (ANSWERED.has(code)) this.#hearAi(null);
         const latest = this.#store.get(id);
         if (!latest || FINAL.has(latest.state)) return;
         const waits = error.unfinished ? (order.waits ?? 0) + 1 : 0;

@@ -66,7 +66,7 @@ async function start(t, { replies = [], retryMs = 0, options = {}, price, comple
     store: running.store,
     wallet,
     network: 'test',
-    aiDown: () => running.worker.aiDown,
+    aiProblem: () => running.worker.aiProblem,
     ...options,
     price: price ?? { quote: async () => ({ tenge: 500, zatoshis: 157_000n, tengePerZec: 319_649, usdPerZec: 686 }) },
     folders: {
@@ -340,7 +340,8 @@ test('a check finds an outage, and its end, without any order', async (t) => {
   const failure = Object.assign(new Error('x'), { code: 'upstream_unavailable' });
   const s = await start(t, { replies: [...MODELS.map(() => failure), 'ready'] });
   await s.worker.checkAi();
-  assert.equal((await s.request('GET', '/api/info')).body.aiDown, true);
+  const { aiDown, aiProblem } = (await s.request('GET', '/api/info')).body;
+  assert.deepEqual([aiDown, aiProblem], [true, 'upstream_unavailable']);
   await s.worker.checkAi();
   assert.equal((await s.request('GET', '/api/info')).body.aiDown, false);
   // As long an answer as a review needs: shorter ones got through in a real outage.

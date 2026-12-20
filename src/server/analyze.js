@@ -144,18 +144,18 @@ async function askAny(client, models, idempotencyKey, request, first = 0) {
   }
 }
 
-// Whether a review ordered now could be written. It asks for one word, but allows
+// Why a review ordered now could not be written, or null. It asks for one word, but allows
 // as long an answer as a review needs: in an outage only short ones get through.
-export async function isAiReachable(client) {
+export async function findAiProblem(client) {
   try {
     await askAny(client, MODELS, `check:${crypto.randomUUID()}`, {
       messages: [{ role: 'user', content: 'Reply with the word ready.' }],
       maxTokens: MAX_OUTPUT_TOKENS,
       authorizationCents: AUTHORIZATION_CENTS,
     });
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch (error) {
+    return error.code ?? 'unknown';
   }
 }
 

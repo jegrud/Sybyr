@@ -146,7 +146,7 @@ const app = createApp({
   ticketSecret,
   onRestore: (id) => worker.rescan(id),
   countOrders: (minimum) => worker.countOrders(minimum),
-  aiDown: () => worker.aiDown,
+  aiProblem: () => worker.aiProblem,
   block: () => lastBlock,
 });
 app.listen(PORT, HOST, () => {

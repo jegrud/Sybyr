@@ -140,7 +140,7 @@ export function createApp({
   demoPayer = null,
   refunder = null,
   countOrders = () => 0,
-  aiDown = () => false,
+  aiProblem = () => null,
   block = () => null,
   now = Date.now,
 }) {
@@ -165,7 +165,9 @@ export function createApp({
       demoPayment: demoPayer?.available ?? false,
       refunds: refunder?.available ?? false,
       // From the last order or the last check, whichever came later.
-      aiDown: aiDown(),
+      aiDown: aiProblem() !== null,
+      // Ours to fix when it says insufficient_credits or spend_limit_reached.
+      aiProblem: aiProblem(),
       // The last block our wallet has read.
       block: block(),
       tenge,
