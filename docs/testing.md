@@ -43,6 +43,8 @@ The last row is the honest one: rules do worse on what their author did not thin
 
 The kept-aside texts turned out too easy: the old rules already passed them. Two faults were fixed. The name "Аяулым" was read as a patronymic because it holds the letters "улы", so the role word in front ("Работника") was hidden in the whole text while the real patronymic stayed visible. And "Адрес Поручителя: Костанайская обл." hid the region as a name; this second fault was seen on the kept-aside texts and fixed after that run. Still visible: a flat number written before the street in English ("Unit 9C"), and the BIN of a company is hidden although it is public.
 
+Ten more short phrases with Kazakh and Russian addresses (ш/а, ш.а., шағын ауданы, даңғылы, мкр.) and rare names hid every value and kept every contract word, except one gap: a flat or house number with a Kazakh case ending, as in "7-пәтерде тұрады", stayed visible. It is hidden now, and words such as "Пәтерде" or "5-тармағында" stay.
+
 ## The free check for traps
 
 **How well the free check works.** Before any payment the page also looks for common traps with fixed rules, in the browser and without AI ([`src/shared/quick-check.js`](../src/shared/quick-check.js)). Somebody other than the author of the rules wrote an exam for it: 48 sentences with a trap and 40 fair ones, in Russian, Kazakh and English. The author saw only the totals.
