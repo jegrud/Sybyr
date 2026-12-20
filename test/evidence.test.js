@@ -1,8 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { countKinds, ends, tryTampered, tryToOpen } from '../src/shared/evidence.js';
-import { createOrderKey, seal, toBase64Url } from '../src/shared/envelope.js';
+import { countKinds, ends, extractAccessKey, inspectAccessKey, tryTampered, tryToOpen } from '../src/shared/evidence.js';
+import {
+  buildMemo,
+  createOrderKey,
+  deriveErasePassword,
+  deriveOrderId,
+  fingerprint,
+  seal,
+  toBase64Url,
+} from '../src/shared/envelope.js';
+import { buildPaymentUri } from '../src/shared/zip321.js';
 
 test('hidden values are counted by kind and never named', () => {
   const entries = [
@@ -31,4 +40,38 @@ test('flipping even one bit of the sent ciphertext fails with the real key', asy
   const sent = { document: toBase64Url(await seal(key, 'document', 'ДОГОВОР АРЕНДЫ')) };
   assert.equal(await tryTampered(sent, toBase64Url(key)), null);
   assert.equal(await tryTampered({ document: '' }, toBase64Url(key)), null);
+});
+
+test('extractAccessKey and inspectAccessKey parse SYBYR1 memos, wallet notes and ZIP-321 URIs offline', async () => {
+  const key = createOrderKey();
+  const memo = buildMemo(key);
+  const expectedId = await deriveOrderId(key);
+  const expectedErase = await fingerprint(await deriveErasePassword(key));
+
+  const fromMemo = await inspectAccessKey(`  ${memo}\nReply-To: utest1...  `);
+  assert.equal(fromMemo.source, 'memo');
+  assert.equal(fromMemo.memoBytes, 50);
+  assert.equal(fromMemo.orderId, expectedId);
+  assert.equal(fromMemo.eraseHash, expectedErase);
+
+  const uri = buildPaymentUri({
+    address: `utest1${'q'.repeat(100)}`,
+    zatoshis: 160_000n,
+    memo,
+    network: 'test',
+  });
+  const fromUri = await inspectAccessKey(uri);
+  assert.equal(fromUri.source, 'uri');
+  assert.equal(fromUri.orderId, expectedId);
+  assert.equal(fromUri.eraseHash, expectedErase);
+  assert.equal(fromUri.uri.network, 'test');
+  assert.equal(fromUri.uri.zatoshis, 160_000n);
+
+  const fromNote = extractAccessKey(`Wallet receipt:\n${memo}\nPaid`);
+  assert.deepEqual(fromNote.key, key);
+
+  for (const bad of ['', 'hello', 'SYBYR1 short', 'zcash:utest1qq?amount=1']) {
+    assert.equal(extractAccessKey(bad), null, bad);
+    assert.equal(await inspectAccessKey(bad), null, bad);
+  }
 });

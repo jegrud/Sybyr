@@ -9,6 +9,7 @@ import { test } from 'node:test';
 
 import { TEXTS } from '../public/i18n.js';
 import { buildMemo, createOrderKey, deriveOrderId, seal, toBase64Url } from '../src/shared/envelope.js';
+import { buildPaymentUri } from '../src/shared/zip321.js';
 
 // The server maps /shared/ and /vendor/ onto other folders (see folders.js).
 function resolveBrowserImport(specifier, context, nextResolve) {
@@ -922,4 +923,177 @@ test('clipboard permission errors fall back cleanly instead of failing silently'
   await letterCopyButton.click();
   assert.equal(letterCopyButton.textContent, TEXTS.ru.copyManual);
   assert.equal(letterBox.selected, true);
+});
+
+test('static HTML includes a Russian and English fallback that hides once app.js runs', async (t) => {
+  const match = /<section id="no-script"([^>]*)>([\s\S]*?)<\/section>/.exec(HTML);
+  assert.ok(match, '#no-script fallback section must exist in index.html');
+  assert.ok(!/\bhidden\b/.test(match[1]), '#no-script must be visible when app.js fails to load');
+  assert.ok(match[2].includes('lang="ru"') && match[2].includes('lang="en"'));
+
+  const page = await openPage(t, {
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+  assert.equal(page.$('no-script').hidden, true, 'app.js must hide #no-script after booting');
+});
+
+test('payment journey reflects real order states and economics ratio uses net remainder', async (t) => {
+  let orderId = null;
+  let serverState = { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0' };
+  const sampleInfo = { ...INFO, stats: { completed: 0, earnedCents: 0, spentCents: 0, onChain: 9 } };
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      if (url === '/api/info') return json(200, sampleInfo);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        orderId = JSON.parse(options.body).id;
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url === '/api/demo-payment') return json(202, { demo: 'sending' });
+      if (url === `/api/orders/${orderId}`) return json(200, serverState);
+      return json(200, { state: 'deleted' });
+    },
+  });
+
+  await page.waitUntil(() => !page.$('economics').hidden, 'economics panel');
+  // 108 - 3.31 = 104.69 cents left; floor(104.69 / 3.31) = 31 (not 32 from gross price).
+  assert.ok(page.$('econ-margin-sub').textContent.includes('31+'));
+
+  page.setManualTimers(true);
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'payment step');
+
+  assert.equal(page.$('journey-1').dataset.state, 'done');
+  assert.equal(page.$('journey-1-note').textContent, TEXTS.ru.journey1Locked);
+  assert.equal(page.$('journey-2').dataset.state, 'active');
+  assert.equal(page.$('journey-3').dataset.state, 'todo');
+  assert.equal(page.$('journey-4').dataset.state, 'todo');
+
+  await page.$('demo-pay').click();
+  assert.equal(page.$('journey-1-note').textContent, TEXTS.ru.journey1Demo);
+  assert.equal(page.$('journey-2-note').textContent, TEXTS.ru.journey2Sending);
+
+  serverState = { state: 'seen', zatoshis: '160000', receivedZatoshis: '160000' };
+  await page.fireTimers();
+  assert.equal(page.$('journey-2').dataset.state, 'done');
+  assert.equal(page.$('journey-3').dataset.state, 'active');
+  assert.equal(page.$('journey-3-note').textContent, TEXTS.ru.journey3Active);
+
+  serverState = { state: 'paid', zatoshis: '160000', receivedZatoshis: '160000' };
+  await page.fireTimers();
+  assert.equal(page.$('journey-3').dataset.state, 'done');
+  assert.equal(page.$('journey-4').dataset.state, 'active');
+  assert.equal(page.$('journey-4-note').textContent, TEXTS.ru.journey4Active);
+
+  serverState = { state: 'delayed', zatoshis: '160000', receivedZatoshis: '160000' };
+  await page.fireTimers();
+  assert.equal(page.$('journey-4-note').textContent, TEXTS.ru.journey4Delayed);
+
+  serverState = { state: 'underpaid', zatoshis: '160000', receivedZatoshis: '50000' };
+  await page.fireTimers();
+  assert.equal(page.$('journey-2').dataset.state, 'problem');
+  assert.equal(page.$('journey-2-note').textContent, TEXTS.ru.journey2Problem);
+  assert.equal(page.$('journey-3').dataset.state, 'todo');
+});
+
+test('recovery inspects bearer keys and ZIP-321 links offline, and opens the review directly', async (t) => {
+  const key = createOrderKey();
+  const id = await deriveOrderId(key);
+  const memo = buildMemo(key);
+  const uri = buildPaymentUri({ address: `utest1${'q'.repeat(100)}`, zatoshis: 160_000n, memo, network: 'test' });
+  const review = { isContract: true, documentType: 'Аренда', summary: 'Ок.', findings: [], missing: [], costCents: 2, model: 'm' };
+  const answer = toBase64Url(await seal(key, 'answer', JSON.stringify(review)));
+  let orderCalls = 0;
+
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === `/api/orders/${id}`) {
+        orderCalls += 1;
+        return json(200, { state: 'done', answer, txids: ['a'.repeat(64)] });
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  // Pasting a full ZIP-321 link shows offline HKDF derivation without hitting the server.
+  page.$('recover-memo').value = uri;
+  await page.$('recover-memo').dispatch('input');
+  await page.waitUntil(() => !page.$('recover-preview').hidden, 'offline key preview');
+  assert.equal(orderCalls, 0, 'offline inspection must not contact the server');
+  assert.equal(page.$('recover-preview').dataset.tone, 'good');
+  assert.ok(page.$('recover-preview').textContent.includes(id));
+  assert.ok(page.$('recover-preview').textContent.includes('0.0016 TAZ'));
+
+  // Clicking Open review extracts the key from the ZIP-321 link and opens the finished review.
+  await page.$('recover-open').click();
+  await page.waitUntil(() => !page.$('step-result').hidden, 'opened review from ZIP-321 URI');
+  assert.equal(orderCalls, 1);
+  assert.equal(page.$('recover-preview').hidden, true);
+});
+
+test('refund form rejects transparent and wrong-network addresses in the browser before calling the server', async (t) => {
+  let orderId = null;
+  let refundRequests = 0;
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        orderId = JSON.parse(options.body).id;
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url === `/api/orders/${orderId}`) {
+        return json(200, {
+          state: 'underpaid',
+          zatoshis: '160000',
+          receivedZatoshis: '100000',
+          refundableZatoshis: '90000',
+        });
+      }
+      if (url === `/api/orders/${orderId}/refund`) {
+        refundRequests += 1;
+        return json(202, {
+          state: 'refund',
+          zatoshis: '160000',
+          receivedZatoshis: '100000',
+          refundableZatoshis: '0',
+          refund: { status: 'sending', zatoshis: '90000' },
+        });
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  page.setManualTimers(true);
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('refund').hidden, 'refund section');
+
+  // 1) Transparent address: blocked locally, never sent over the wire.
+  page.$('refund-address').value = 'tmEZhbWHTpdKMw5it8YDspUXSMGQyFwovpU';
+  await page.$('refund-address').dispatch('input');
+  assert.equal(page.$('refund-hint').dataset.tone, 'problem');
+  assert.ok(page.$('refund-hint').textContent.includes('прозрачный'));
+  await page.$('refund-send').click();
+  assert.equal(refundRequests, 0, 'transparent address must never be posted to the server');
+
+  // 2) Mainnet shielded address on testnet: blocked locally, never sent.
+  page.$('refund-address').value = `u1${'q'.repeat(100)}`;
+  await page.$('refund-address').dispatch('input');
+  assert.equal(page.$('refund-hint').dataset.tone, 'problem');
+  assert.ok(page.$('refund-hint').textContent.includes('другой сети'));
+  await page.$('refund-send').click();
+  assert.equal(refundRequests, 0, 'wrong-network address must never be posted to the server');
+
+  // 3) Valid testnet shielded address: green local confirmation and sent cleanly.
+  page.$('refund-address').value = `utest1${'p'.repeat(100)}`;
+  await page.$('refund-address').dispatch('input');
+  assert.equal(page.$('refund-hint').dataset.tone, 'good');
+  assert.equal(page.$('refund-hint').textContent, TEXTS.ru.refundAddressOk);
+  await page.$('refund-send').click();
+  assert.equal(refundRequests, 1);
 });

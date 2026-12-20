@@ -12,11 +12,24 @@ const SHIELDED_ADDRESS = {
   main: /^(?:u1|zs1)[02-9ac-hj-np-z]{38,}$/,
   test: /^(?:utest1|ztestsapling1)[02-9ac-hj-np-z]{38,}$/,
 };
+const TRANSPARENT_ADDRESS = /^(?:t1|t3|tm|t2)[1-9A-HJ-NP-Za-km-z]{25,40}$/;
 
 export function isShieldedAddress(address, network) {
   const pattern = SHIELDED_ADDRESS[network];
   if (!pattern) throw new TypeError(`Unknown network: ${network}`);
   return typeof address === 'string' && pattern.test(address);
+}
+
+// Classifies a pasted address before any request leaves the browser.
+export function classifyAddress(address, network) {
+  if (!(network in SHIELDED_ADDRESS)) throw new TypeError(`Unknown network: ${network}`);
+  const trimmed = typeof address === 'string' ? address.trim() : '';
+  if (!trimmed) return 'empty';
+  if (isShieldedAddress(trimmed, network)) return 'ok';
+  if (TRANSPARENT_ADDRESS.test(trimmed)) return 'transparent';
+  const other = network === 'main' ? 'test' : 'main';
+  if (isShieldedAddress(trimmed, other)) return 'wrong_network';
+  return 'invalid';
 }
 
 export function formatZec(zatoshis) {

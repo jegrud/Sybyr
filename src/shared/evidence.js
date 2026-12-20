@@ -1,8 +1,19 @@
 // What the page shows about the request it sent. See public/evidence.js.
 
-import { createOrderKey, fromBase64Url, unseal } from './envelope.js';
+import {
+  buildMemo,
+  createOrderKey,
+  deriveErasePassword,
+  deriveOrderId,
+  fingerprint,
+  fromBase64Url,
+  parseMemo,
+  unseal,
+} from './envelope.js';
+import { isShieldedAddress, parseZec } from './zip321.js';
 
 const EDGE = 48;
+const EMBEDDED_MEMO = /(?:^|\s)(SYBYR1 [A-Za-z0-9_-]{43})(?![^\s\0])/;
 
 // Long ciphertext is shown by its two ends.
 export function ends(text) {
@@ -32,4 +43,68 @@ export async function tryTampered(sent, key) {
   const copy = new Uint8Array(sealed);
   copy[copy.length - 1] ^= 1;
   return unseal(fromBase64Url(key), 'document', copy).catch(() => null);
+}
+
+// Extracts an order key from either a SYBYR1 memo (including pasted wallet notes)
+// or a full ZIP-321 zcash: payment URI carrying that memo.
+export function extractAccessKey(input) {
+  if (typeof input !== 'string') return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  const direct = parseMemo(trimmed);
+  if (direct) return { key: direct, memo: buildMemo(direct), source: 'memo', uri: null };
+
+  if (/^zcash:/i.test(trimmed)) {
+    const match = /^zcash:([a-z0-9]+)\?([^#]+)$/i.exec(trimmed);
+    if (!match) return null;
+    try {
+      const address = match[1].toLowerCase();
+      const params = new URLSearchParams(match[2]);
+      const encodedMemo = params.get('memo');
+      if (!encodedMemo) return null;
+      const decodedMemo = new TextDecoder('utf-8', { fatal: true }).decode(fromBase64Url(encodedMemo));
+      const key = parseMemo(decodedMemo);
+      if (!key) return null;
+      const network = isShieldedAddress(address, 'main')
+        ? 'main'
+        : isShieldedAddress(address, 'test')
+          ? 'test'
+          : null;
+      let zatoshis = null;
+      if (params.get('amount')) {
+        try {
+          zatoshis = parseZec(params.get('amount'));
+        } catch {
+          zatoshis = null;
+        }
+      }
+      return {
+        key,
+        memo: buildMemo(key),
+        source: 'uri',
+        uri: { address, network, zatoshis },
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  const embedded = EMBEDDED_MEMO.exec(trimmed);
+  if (embedded) {
+    const key = parseMemo(embedded[1]);
+    if (key) return { key, memo: buildMemo(key), source: 'memo', uri: null };
+  }
+  return null;
+}
+
+// Offline WebCrypto inspection of a bearer memo or ZIP-321 URI. Never sends anything.
+export async function inspectAccessKey(input) {
+  const extracted = extractAccessKey(input);
+  if (!extracted) return null;
+  const { key, memo, source, uri } = extracted;
+  const orderId = await deriveOrderId(key);
+  const eraseHash = await fingerprint(await deriveErasePassword(key));
+  const memoBytes = new TextEncoder().encode(memo).length;
+  return { key, memo, source, memoBytes, orderId, eraseHash, uri };
 }

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { buildMemo, createOrderKey, fromBase64Url, parseMemo } from '../src/shared/envelope.js';
 import {
   buildPaymentUri,
+  classifyAddress,
   formatZec,
   isShieldedAddress,
   parsePaymentUri,
@@ -79,4 +80,17 @@ test('our own links are read back, unexpected ones are refused', () => {
     assert.throws(() => parsePaymentUri(bad, 'test'), TypeError, bad);
   }
   assert.throws(() => parsePaymentUri(uri, 'main'), TypeError);
+});
+
+test('classifyAddress distinguishes shielded, transparent, wrong-network and invalid addresses', () => {
+  const mainAddr = `u1${'q'.repeat(100)}`;
+  assert.equal(classifyAddress('', 'test'), 'empty');
+  assert.equal(classifyAddress('   ', 'test'), 'empty');
+  assert.equal(classifyAddress(TEST_ADDRESS, 'test'), 'ok');
+  assert.equal(classifyAddress(mainAddr, 'main'), 'ok');
+  assert.equal(classifyAddress(mainAddr, 'test'), 'wrong_network');
+  assert.equal(classifyAddress(TEST_ADDRESS, 'main'), 'wrong_network');
+  assert.equal(classifyAddress('tmEZhbWHTpdKMw5it8YDspUXSMGQyFwovpU', 'test'), 'transparent');
+  assert.equal(classifyAddress('t1a1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', 'main'), 'transparent');
+  assert.equal(classifyAddress('not-an-address', 'test'), 'invalid');
 });

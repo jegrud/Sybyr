@@ -11,6 +11,7 @@
   <body>
     <header class="top">
       <div class="brand">
+        <img class="brand-mark" src="icon.svg" alt="" width="28" height="28">
         <span class="wordmark">Sybyr</span>
         <span class="tagline" data-i18n="tagline"></span>
       </div>
@@ -22,12 +23,22 @@
     </header>
 
     <main>
+      <section id="no-script" class="fallback">
+        <p lang="ru"><strong>Sybyr</strong> — приватная проверка договоров с ИИ и оплатой через защищённый Zcash. Если интерфейс не загрузился, обновите страницу или откройте сайт в современном браузере (Chrome, Firefox, Edge или Safari 16+).</p>
+        <p lang="en"><strong>Sybyr</strong> — private AI contract review unlocked by a shielded Zcash payment memo. If the page did not finish loading, reload it or open it in a recent browser (Chrome, Firefox, Edge, or Safari 16+).</p>
+      </section>
+
       <p class="testnet" id="testnet" data-i18n="testnet" hidden></p>
       <p class="note" id="temporary" data-i18n="temporary" hidden></p>
 
       <section id="intro">
         <h1 data-i18n="title"></h1>
         <p class="lead" data-i18n="lead"></p>
+        <ul class="pillars" aria-label="Privacy guarantees">
+          <li data-i18n="pillar1"></li>
+          <li data-i18n="pillar2"></li>
+          <li data-i18n="pillar3"></li>
+        </ul>
       </section>
 
       <nav id="stepper" class="stepper" data-i18n-label="stepsLabel">
@@ -58,10 +69,11 @@
           <summary data-i18n="recover"></summary>
           <p data-i18n="recoverHelp"></p>
           <div class="recover-row">
-            <input type="text" id="recover-memo" placeholder="SYBYR1 …" spellcheck="false"
+            <input type="text" id="recover-memo" placeholder="SYBYR1 … / zcash:…" spellcheck="false"
               autocomplete="off" data-i18n-label="memo">
             <button type="button" id="recover-open" data-i18n="recoverOpen"></button>
           </div>
+          <div id="recover-preview" class="key-preview" role="status" aria-live="polite" hidden></div>
         </details>
       </section>
 
@@ -83,6 +95,28 @@
       <section id="step-pay" hidden>
         <h2 data-i18n="step3" tabindex="-1"></h2>
         <p id="status" class="status" role="status"></p>
+        <ol id="pay-journey" class="journey" data-i18n-label="journeyLabel">
+          <li id="journey-1">
+            <span class="journey-dot" aria-hidden="true"></span>
+            <strong data-i18n="journey1Title"></strong>
+            <span class="journey-note" id="journey-1-note"></span>
+          </li>
+          <li id="journey-2">
+            <span class="journey-dot" aria-hidden="true"></span>
+            <strong data-i18n="journey2Title"></strong>
+            <span class="journey-note" id="journey-2-note"></span>
+          </li>
+          <li id="journey-3">
+            <span class="journey-dot" aria-hidden="true"></span>
+            <strong data-i18n="journey3Title"></strong>
+            <span class="journey-note" id="journey-3-note"></span>
+          </li>
+          <li id="journey-4">
+            <span class="journey-dot" aria-hidden="true"></span>
+            <strong data-i18n="journey4Title"></strong>
+            <span class="journey-note" id="journey-4-note"></span>
+          </li>
+        </ol>
         <div id="payment" class="payment">
           <div id="qr" class="qr"></div>
           <div class="fields">
@@ -105,6 +139,7 @@
               <input type="text" id="refund-address" spellcheck="false" autocomplete="off" data-i18n-label="refundAddress">
               <button type="button" id="refund-send" data-i18n="refundButton"></button>
             </div>
+            <p id="refund-hint" class="note refund-hint" role="status" aria-live="polite" hidden></p>
           </div>
           <p id="refund-status" role="status" hidden></p>
         </div>

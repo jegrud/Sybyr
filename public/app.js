@@ -14,15 +14,14 @@ import {
   deriveOrderId,
   fingerprint,
   fromBase64Url,
-  parseMemo,
   seal,
   toBase64Url,
   unseal,
 } from './shared/envelope.js';
-import { countKinds } from './shared/evidence.js';
+import { countKinds, extractAccessKey, inspectAccessKey } from './shared/evidence.js';
 import { redact, restore } from './shared/redact.js';
 import { formatReport } from './shared/report.js';
-import { buildPaymentUri, formatZec } from './shared/zip321.js';
+import { buildPaymentUri, classifyAddress, formatZec } from './shared/zip321.js';
 
 const POLL_MS = 2_000;
 const LIVE_REDACT_MS = 200;
@@ -62,6 +61,7 @@ let status = null; // { state, reason, demo, zatoshis, receivedZatoshis }
 let pollTimer = null;
 let liveTimer = null;
 let reportCopyTimer = null;
+let inspectSeq = 0;
 let seenSince = null; // When this page first saw the payment wait for a block.
 let shownAlert = null;
 let placing = null; // AbortController for an order waiting for the server to wake up.
@@ -154,6 +154,8 @@ function setLanguage(next) {
   }
   renderInfo();
   updateLiveRedact();
+  updateRecoverPreview();
+  updateRefundHint();
   if (shownAlert) $('alert').textContent = t(shownAlert.key, shownAlert.values);
   if (redacted) renderPreview();
   if (order) renderPayment();
@@ -232,7 +234,8 @@ function renderEconomics() {
 
   if (info.priceCents) {
     const netCents = Math.max(0, info.priceCents - avgCents);
-    const ratio = Math.max(1, Math.floor(info.priceCents / avgCents));
+    // Ratio of net remainder to AI cost so the multiple matches the displayed figure.
+    const ratio = Math.max(1, Math.floor(netCents / avgCents));
     $('econ-margin').textContent = `~$${(netCents / 100).toFixed(2)}`;
     const marginKey = hasLiveCost
       ? info.network === 'test'
@@ -503,6 +506,8 @@ function clearOrder() {
   $('cost').hidden = true;
   $('cost').textContent = '';
   $('refund-address').value = '';
+  $('refund-hint').hidden = true;
+  $('refund-hint').textContent = '';
   $('wallet-link').removeAttribute('href');
 }
 
@@ -556,6 +561,40 @@ async function payDemo() {
 const inCoins = (zatoshis) =>
   `${formatZec(BigInt(zatoshis ?? 0))} ${(order.network ?? info?.network) === 'main' ? 'ZEC' : 'TAZ'}`;
 
+// Validates the refund address locally so a transparent or wrong-network address
+// never leaves the browser.
+function refundNetwork() {
+  return order?.network ?? info?.network ?? 'test';
+}
+
+function refundAlertFor(kind, network) {
+  const prefix = network === 'main' ? 'u1…' : 'utest1…';
+  if (kind === 'transparent') return ['refundTransparent', { prefix }];
+  if (kind === 'wrong_network') return ['refundWrongNetwork', { prefix }];
+  return ['refundBadAddress', {}];
+}
+
+function updateRefundHint() {
+  const hint = $('refund-hint');
+  const address = $('refund-address').value.trim();
+  if (!address || $('refund-form').hidden) {
+    hint.hidden = true;
+    hint.textContent = '';
+    return;
+  }
+  const network = refundNetwork();
+  const kind = classifyAddress(address, network);
+  if (kind === 'ok') {
+    hint.dataset.tone = 'good';
+    hint.textContent = t('refundAddressOk');
+  } else {
+    const [key, values] = refundAlertFor(kind, network);
+    hint.dataset.tone = 'problem';
+    hint.textContent = t(key, values);
+  }
+  hint.hidden = false;
+}
+
 // Money that arrived and did not buy a review can go back.
 function renderRefund() {
   const { refund, refundableZatoshis = '0' } = status;
@@ -563,20 +602,29 @@ function renderRefund() {
   $('refund').hidden = !possible && !refund;
   $('refund-form').hidden = !possible;
   $('refund-help').textContent = t('refundHelp', { back: inCoins(refundableZatoshis) });
-  $('refund-address').placeholder = (order.network ?? info?.network) === 'main' ? 'u1…' : 'utest1…';
+  $('refund-address').placeholder = refundNetwork() === 'main' ? 'u1…' : 'utest1…';
   $('refund-status').hidden = !refund;
   $('refund-status').textContent = refund
     ? t(`refund_${refund.status}`, { back: refund.zatoshis ? inCoins(refund.zatoshis) : t('refundMoney'), txid: refund.txid ?? '' })
     : '';
+  updateRefundHint();
 }
 
 async function askRefund() {
+  const address = $('refund-address').value.trim();
+  const network = refundNetwork();
+  const kind = classifyAddress(address, network);
+  if (kind !== 'ok') {
+    const [key, values] = refundAlertFor(kind, network);
+    updateRefundHint();
+    return showAlert(key, values);
+  }
   $('refund-send').disabled = true;
   try {
     const password = await deriveErasePassword(fromBase64Url(order.key));
-    const address = $('refund-address').value.trim();
     status = await api('POST', `/orders/${order.id}/refund`, { password, address });
     $('refund-address').value = '';
+    updateRefundHint();
     showAlert(null);
     poll();
   } catch (error) {
@@ -586,6 +634,38 @@ async function askRefund() {
     $('refund-send').disabled = false;
   }
   renderStatus();
+}
+
+function renderJourney(slow) {
+  const { state, demo } = status;
+  const problem = PROBLEMS.has(state) || state === 'refund';
+  const confirmed = ['paid', 'delayed'].includes(state);
+  const seen = state === 'seen' || confirmed;
+
+  const set = (index, tone, noteKey) => {
+    const item = $(`journey-${index}`);
+    item.dataset.state = tone;
+    $(`journey-${index}-note`).textContent = t(noteKey);
+  };
+
+  set(1, 'done', order.demoPaid ? 'journey1Demo' : 'journey1Locked');
+  if (problem) {
+    set(2, 'problem', 'journey2Problem');
+    set(3, 'todo', 'journey3Wait');
+    set(4, 'todo', 'journey4Wait');
+    return;
+  }
+  set(2, seen ? 'done' : 'active', seen ? 'journey2Done' : demo === 'sending' ? 'journey2Sending' : 'journey2Wait');
+  set(
+    3,
+    confirmed ? 'done' : state === 'seen' ? 'active' : 'todo',
+    confirmed ? 'journey3Done' : state === 'seen' ? (slow ? 'journey3Slow' : 'journey3Active') : 'journey3Wait',
+  );
+  set(
+    4,
+    confirmed ? 'active' : 'todo',
+    state === 'delayed' ? 'journey4Delayed' : confirmed ? 'journey4Active' : 'journey4Wait',
+  );
 }
 
 function renderStatus() {
@@ -598,6 +678,7 @@ function renderStatus() {
     total: inCoins(status.zatoshis),
   });
   $('status').dataset.tone = PROBLEMS.has(state) ? 'problem' : state === 'waiting' ? '' : 'good';
+  renderJourney(slow);
   $('payment').hidden = !PAYABLE.has(state) || !order.address;
   // Once the money is on its way, one click must not throw the answer away.
   $('cancel').hidden = ['seen', 'paid', 'delayed'].includes(state) || status.refund?.status === 'sending';
@@ -605,17 +686,63 @@ function renderStatus() {
   renderRefund();
 }
 
+// Offline bearer-key verification before touching the server: derives the
+// public order id and erasure fingerprint from a SYBYR1 memo or ZIP-321 URI.
+async function updateRecoverPreview() {
+  const seq = ++inspectSeq;
+  const preview = $('recover-preview');
+  const raw = $('recover-memo').value.trim();
+  if (!raw) {
+    preview.hidden = true;
+    preview.replaceChildren();
+    return;
+  }
+  const inspected = await inspectAccessKey(raw);
+  if (seq !== inspectSeq) return;
+  if (!inspected) {
+    preview.dataset.tone = 'problem';
+    preview.replaceChildren(element('p', { textContent: t('keyInspectInvalid') }));
+    preview.hidden = false;
+    return;
+  }
+  const rows = [
+    element('dt', { textContent: t('sentId') }),
+    element('dd', {}, element('code', { textContent: inspected.orderId })),
+    element('dt', { textContent: t('sentErase') }),
+    element('dd', {}, element('code', { textContent: inspected.eraseHash })),
+  ];
+  if (inspected.source === 'uri' && inspected.uri?.zatoshis !== null) {
+    const unit = inspected.uri.network === 'main' ? 'ZEC' : 'TAZ';
+    rows.push(
+      element('dt', { textContent: t('amount') }),
+      element('dd', {}, element('code', { textContent: `${formatZec(inspected.uri.zatoshis)} ${unit}` })),
+    );
+  }
+  preview.dataset.tone = 'good';
+  preview.replaceChildren(
+    element('p', {
+      className: 'key-preview-title',
+      textContent: t(inspected.source === 'uri' ? 'keyInspectUri' : 'keyInspectOk', { bytes: inspected.memoBytes }),
+    }),
+    element('dl', {}, ...rows),
+    element('p', { className: 'note', textContent: t('keyInspectOffline') }),
+  );
+  preview.hidden = false;
+}
+
 // The memo stays in the customer's wallet after the payment, so it opens the
 // answer again from any browser, for as long as the server keeps it.
 async function recoverOrder() {
-  const key = parseMemo($('recover-memo').value.trim());
-  if (!key) return showAlert('errorMemo');
+  const extracted = extractAccessKey($('recover-memo').value);
+  if (!extracted) return showAlert('errorMemo');
+  const { key } = extracted;
   $('recover-open').disabled = true;
   try {
     clearOrder();
     order = { id: await deriveOrderId(key), key: toBase64Url(key), entries: [] };
     status = { state: 'waiting' };
     $('recover-memo').value = '';
+    updateRecoverPreview();
     // Ask the server before showing the payment step, so a finished review opens straight away.
     await poll({ showPay: true });
   } finally {
@@ -856,8 +983,10 @@ $('hide-selection').addEventListener('click', hideSelection);
 $('back').addEventListener('click', () => showStep('write'));
 $('to-payment').addEventListener('click', createOrder);
 $('cancel').addEventListener('click', discard);
+$('recover-memo').addEventListener('input', updateRecoverPreview);
 $('recover-open').addEventListener('click', recoverOrder);
 $('demo-pay').addEventListener('click', payDemo);
+$('refund-address').addEventListener('input', updateRefundHint);
 $('refund-send').addEventListener('click', askRefund);
 $('new-order').addEventListener('click', discard);
 $('print').addEventListener('click', () => print());
@@ -886,6 +1015,8 @@ addEventListener('beforeunload', (event) => {
   if (order?.address && !review) event.preventDefault();
 });
 
+// Hide the static fallback once this module has loaded and started cleanly.
+$('no-script').hidden = true;
 const preferred = navigator.languages.map((tag) => tag.slice(0, 2)).find((tag) => tag in TEXTS);
 setLanguage(preferred ?? 'ru');
 showStep('write', { focus: false });
