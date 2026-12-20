@@ -2257,3 +2257,39 @@ test('accessibility: skip link, localized ARIA labels, bar reveal names, aria-ex
   await page.$('to-share').click();
   assert.equal(page.$('to-share').getAttribute('aria-expanded'), 'false');
 });
+
+test('first-visit guidance clarifies local step 2 and free demo payment vs own-contract payment code', async (t) => {
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, { ...INFO, demoPayment: true });
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('price-pitch').hidden, 'info loaded');
+
+  // Empty Step 1 tells a new visitor what to do next and reassures that step 2 sends nothing.
+  assert.equal(page.$('step1-guide').dataset.tone, 'empty');
+  assert.equal(page.$('step1-guide').textContent, TEXTS.ru.step1GuideEmpty);
+
+  // Loading the example flips Step 1 guide to ready, and Step 2 explicitly announces free 1-click demo payment.
+  await page.$('use-example').click();
+  await page.waitUntil(() => page.$('step1-guide').dataset.tone === 'ready', 'step 1 ready');
+  assert.equal(page.$('step1-guide').textContent, TEXTS.ru.step1GuideReady);
+
+  await page.$('to-review').click();
+  assert.equal(page.$('payment-next-note').dataset.tone, 'demo');
+  assert.equal(page.$('payment-next-note').textContent, TEXTS.ru.paymentNextDemo);
+  assert.ok(page.$('to-payment').textContent.includes('заплатим мы'));
+  assert.ok(page.$('to-payment').textContent.includes('500'));
+
+  // Clicking a bar edits the example -> no longer eligible for demo wallet -> switches honestly to own-contract payment copy.
+  const bar = page.$('preview').children.find((node) => node?.className === 'bar');
+  await bar.click();
+  assert.equal(page.$('payment-next-note').dataset.tone, 'own');
+  assert.equal(page.$('payment-next-note').textContent, TEXTS.ru.paymentNextOwn);
+  assert.ok(page.$('to-payment').textContent.includes('код оплаты'));
+
+  await page.languageButton('en').click();
+  assert.equal(page.$('payment-next-note').textContent, TEXTS.en.paymentNextOwn);
+});

@@ -313,6 +313,15 @@ async function loadInfo() {
   if (order && review) renderReviewInfo();
 }
 
+function updatePaymentButton() {
+  const isExample = Boolean(redacted && redacted.text === exampleText && info?.demoPayment);
+  const tenge = info?.tenge ?? '';
+  $('to-payment').textContent = t(isExample ? 'toPaymentDemo' : 'toPayment', { tenge });
+  const note = $('payment-next-note');
+  note.textContent = t(isExample ? 'paymentNextDemo' : 'paymentNextOwn');
+  note.dataset.tone = isExample ? 'demo' : 'own';
+}
+
 function renderInfo() {
   const tipBlock = formatBlock(info?.block);
   $('chain-tip').hidden = !tipBlock;
@@ -330,7 +339,7 @@ function renderInfo() {
     }
   }
   $('ai-down').hidden = !info?.aiDown;
-  $('to-payment').textContent = t('toPayment', { tenge: info?.tenge ?? '' });
+  updatePaymentButton();
   $('price-pitch').hidden = !info?.tenge;
   $('price-pitch').textContent = info?.tenge ? t('pricePitch', { tenge: info.tenge }) : '';
   $('testnet').hidden = info?.network !== 'test';
@@ -419,10 +428,13 @@ function updateLiveRedact() {
   clearTimeout(liveTimer);
   writeDiff?.refresh();
   const node = $('live-redact');
+  const guide = $('step1-guide');
   const text = $('source').value.trim();
   if (text.length < MIN_CHARS) {
     node.hidden = true;
     node.textContent = '';
+    guide.dataset.tone = 'empty';
+    guide.textContent = t('step1GuideEmpty');
     quickFindings = [];
     $('quick-check').hidden = true;
     $('quick-check').open = false;
@@ -435,6 +447,8 @@ function updateLiveRedact() {
     node.dataset.tone = 'warn';
     node.textContent = t('errorLong', { max });
     node.hidden = false;
+    guide.dataset.tone = 'empty';
+    guide.textContent = t('step1GuideEmpty');
     quickFindings = [];
     $('quick-check').hidden = true;
     $('quick-check').open = false;
@@ -452,6 +466,8 @@ function updateLiveRedact() {
     node.textContent = t('liveRedactNone');
   }
   node.hidden = false;
+  guide.dataset.tone = 'ready';
+  guide.textContent = t('step1GuideReady');
   quickFindings = quickCheck(text);
   renderQuickCheck();
 }
@@ -517,6 +533,7 @@ function renderPreview() {
   $('preview').replaceChildren(...parts);
   $('hidden-count').textContent = t('hiddenCount', { n: redacted.entries.length });
   $('reset-redaction').hidden = extraTerms.length === 0 && keep.length === 0;
+  updatePaymentButton();
 }
 
 function hideTerm(raw, emptyAlert) {

@@ -38,7 +38,9 @@
 .skip-link {
   position: absolute;
   left: .75rem;
-  top: -4rem;
+  top: .65rem;
+  /* By its own height: in a narrow window the text takes two or three lines. */
+  transform: translateY(calc(-100% - 2rem));
   z-index: 20;
   padding: .5rem .9rem;
   border-radius: .375rem;
@@ -47,7 +49,7 @@
   font-weight: 650;
   text-decoration: none;
 }
-.skip-link:focus { top: .65rem; }
+.skip-link:focus { transform: none; }
 main:focus { outline: none; }
 
 body {
@@ -472,6 +474,10 @@ textarea.sheet:focus { border-color: var(--accent); }
 .live-redact[data-tone="warn"] { border-color: var(--danger); color: var(--danger); font-weight: 600; }
 .drop-hint { margin: -.25rem 0 0; }
 .price-pitch { margin: .55rem 0 .1rem; color: var(--ink); font-size: .925rem; }
+.step-guide { margin: .35rem 0 .1rem; font-size: .90625rem; color: var(--muted); }
+.step-guide[data-tone="ready"] { color: var(--accent-strong); font-weight: 560; }
+.payment-next-note { margin: .45rem 0 0; font-size: .90625rem; color: var(--muted); }
+.payment-next-note[data-tone="demo"] { color: var(--accent-strong); font-weight: 560; }
 
 .sheet-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .625rem; margin: .5rem 0 .45rem; }
 .sheet-tool-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -1000,6 +1006,11 @@ footer { padding-top: 1.25rem; padding-bottom: 2.5rem; color: var(--muted); font
   .letter-choice label { grid-template-columns: auto 1fr; }
   .letter-choice .level { justify-self: start; }
   .letter-choice label > :last-child { grid-column: 1 / -1; }
+}
+
+/* Four columns would break "Браузер" in the middle on the narrowest phones. */
+@media (max-width: 22rem) {
+  .key-route { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media print {
