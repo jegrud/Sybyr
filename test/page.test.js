@@ -226,7 +226,26 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboar
   setGlobal('addEventListener', (event, handler) => listeners.set(event, handler));
   setGlobal('getSelection', () => ({ rangeCount: 0, toString: () => '', removeAllRanges() {}, addRange() {} }));
   setGlobal('print', () => {});
+  // Requests and encryption the page has begun and not finished.
   let loading = 0;
+  const { subtle, ...others } = {
+    subtle: crypto.subtle,
+    getRandomValues: crypto.getRandomValues.bind(crypto),
+    randomUUID: crypto.randomUUID.bind(crypto),
+  };
+  setGlobal('crypto', {
+    ...others,
+    subtle: new Proxy(subtle, {
+      get: (target, name) => async (...values) => {
+        loading += 1;
+        try {
+          return await target[name](...values);
+        } finally {
+          loading -= 1;
+        }
+      },
+    }),
+  });
   setGlobal('fetch', async (...request) => {
     loading += 1;
     try {
@@ -268,8 +287,10 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboar
     closed = true;
     // The page may still be reading an answer. Without its document it would
     // fail after the test, which Node 22 counts against the whole file.
-    for (let i = 0; i < 20 && loading > 0; i += 1) await tick();
-    for (let i = 0; i < 3; i += 1) await tick();
+    for (let i = 0, quiet = 0; i < 100 && quiet < 5; i += 1) {
+      quiet = loading > 0 ? 0 : quiet + 1;
+      await tick();
+    }
     for (const id of scheduled) NATIVE_CLEAR_TIMEOUT(id);
     scheduled.clear();
     globalThis.fetch = NATIVE_FETCH;
