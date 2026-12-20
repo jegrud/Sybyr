@@ -238,7 +238,7 @@ const STRONG_PARTY =
 // ---- 1. Non-refundable deposit / prepayment ----
 
 const DEPOSIT_OBJ =
-  /(?:депозит|залог(?:ов[а-я]*\s+сумм)?|задат[оа]к|обеспечительн[а-я]*\s+(?:плат|взнос|сумм|депозит)|сумм[а-я]*\s+обеспечени|гарантийн[а-я]*\s+(?:взнос|плат|сумм|депозит)|страхов[а-я]*\s+(?:депозит|взнос)|(?:100\s*%\s*)?(?:предоплат|аванс)|100\s*%\s*(?:оплат|стоимост|төлем|payment|upfront)|полн[а-я]*\s+(?:предоплат|аванс)|внесенн[а-я]*\s+(?:сумм|средств|оплат|деньг|плат)|уплаченн[а-я]*\s+(?:сумм|средств|деньг)|оплат[а-я]*\s+за\s+(?:абонемент|курс|обучени|услуг)|деньг[аи]|денежн[а-я]*\s+средств|кепілақы|кепілдік\s+(?:жарна|төлем|сома|ақы)|кепіл\s+(?:сома|ақша|жарна)|(?:толық\s+|100\s*%\s*)?алдын\s+ала\s+(?:100\s*%\s*)?төле(?:м|нген|неді|н)|төленген\s+(?:сома|ақша|қаражат)|ақша(?:\s+қаражат)?|security\s+deposit|\bdeposit\b|\bretainer\b|\bprepayment\b|advance\s+(?:payment|fee)|upfront\s+(?:payment|fee)|full\s+(?:upfront\s+)?payment|down\s+payment|booking\s+fee|paid\s+(?:amount|sum|fees?)|\bpayments?\b|\bfees?\b|\bmoney\b|\bfunds\b)/;
+  /(?:депозит|залог(?:ов[а-я]*\s+сумм)?|задат[оа]к|обеспечительн[а-я]*\s+(?:плат|взнос|сумм|депозит)|сумм[а-я]*\s+обеспечени|гарантийн[а-я]*\s+(?:взнос|плат|сумм|депозит)|страхов[а-я]*\s+(?:депозит|взнос)|(?:100\s*%\s*)?(?:предоплат|аванс)|100\s*%\s*(?:оплат|стоимост|төлем|payment|upfront)|полн[а-я]*\s+(?:предоплат|аванс)|внесенн[а-я]*\s+(?:сумм|средств|оплат|деньг|плат)|уплаченн[а-я]*\s+(?:сумм|средств|деньг)|оплат[а-я]*\s+за\s+(?:абонемент|курс|обучени|услуг)|деньг[аи]|денежн[а-я]*\s+средств|кепілақы|кепілдік\s+(?:жарна|төлем|сома|ақы)|кепіл\s+(?:сома|ақша|жарна)|(?:толық\s+|100\s*%\s*)?алдын\s+ала\s+(?:100\s*%\s*)?төле(?:м|нген|неді|н)|төленген\s+(?:сома|ақша|қаражат)|төлеген\s+(?:сома|ақша|қаражат)|ақша(?:\s+қаражат)?|security\s+deposit|\bdeposit\b|\bretainer\b|\bprepayment\b|advance\s+(?:payment|fee)|upfront\s+(?:payment|fee)|full\s+(?:upfront\s+)?payment|down\s+payment|booking\s+fee|paid\s+(?:amount|sum|fees?)|\bpayments?\b|\bfees?\b|\bmoney\b|\bfunds\b)/;
 
 const FORFEIT_DIRECT =
   /(?:не\s+возвраща|возврату\s+не\s+подлеж|не\s+подлеж[а-я]*\s+(?:возврату|возмещению|компенсации)|возврат\s+.{0,20}не\s+(?:предусмотрен|производится|допускается)|обратно\s+не\s+(?:выдается|выдаются|возвраща|выплачива|передается)|назад\s+не\s+(?:выдается|возвраща)|не\s+(?:выдается|отдается|отдад|верн[а-я]*|компенсируется)|без\s+(?:права\s+)?возврата|невозвратн|не\s+выплачива[а-я]*\s+обратно|сгора[а-я]*|аннулиру[а-я]*|обраща[а-я]*\s+в\s+доход|признается\s+штрафом|засчитыва[а-я]*\s+(?:в\s+качестве|как)\s+штраф|засчитыва[а-я]*\s+в\s+пользу|утрачива[а-я]*|теря[а-я]*\s+(?:право\s+на\s+)?(?:депозит|залог|задаток|предоплат|аванс|взнос)|қайтарылмай|қайтаруға\s+жатпай|қайтарылуға\s+жатпай|қайтару\s+(?:қарастырылмаған|мүмкін\s+емес)|кері\s+(?:қайтарылмай|берілмей)|қайтарып\s+бер(?:іл)?мей|қайтармай|күйіп\s+кетеді|жойылады|айыппұл\s+(?:ретінде|есебіне)\s+(?:қалады|ұсталады|алынады)|non-?refundable|not\s+(?:be\s+)?refund(?:ed|able)|cannot\s+be\s+refunded|no\s+refunds?|(?:will|shall|is|are)\s+not\s+(?:be\s+)?(?:returned|paid\s+back|given\s+back)|never\s+(?:be\s+)?(?:returned|refunded|paid\s+back)|no\s+part\s+of\s+.{0,35}(?:paid\s+back|returned|refunded)|loses?\s+(?:the\s+)?(?:security\s+)?(?:deposit|retainer|prepayment)|(?<!non[- ]?)(?<!not\s+)\bforfeit)/;
@@ -665,8 +665,15 @@ const COMPOUND_INTEREST =
 const INTEREST_FAIR_GUARD =
   /(?:не\s+начисляется|без\s+процент|без\s+капитализац|не\s+капитализир|скидк|бонус|кэшбэк|инфляц|пайызсыз|капиталдандырылмай|жеңілдік|interest[- ]free|simple\s+interest|no\s+compound|does\s+not\s+compound|not\s+compound|discount|cashback|inflation)/;
 
+// A fee for moving the due date by days or weeks is interest under another name.
+const EXTENSION_FEE = /(?:продлени|пролонгац|отсрочк|ұзарт|кейінге\s+қалдыр|\bextension\b|\broll(?:ing)?\s*over\b|\bdefer)/;
+const SHORT_PERIOD = /(?:(?<!\d)(?:[1-9]|1[0-4])\s*(?:дн|день|дня|сут|күн|days?)|недел|апта|\bweeks?\b)/;
+
 function hasPredatoryInterest(s) {
   if (INTEREST_FAIR_GUARD.test(s)) return false;
+  if (EXTENSION_FEE.test(s) && SHORT_PERIOD.test(s) && /(?:комисси|плат|сыйақы|төлем|\bfee\b|\bcharge\b)/.test(s) &&
+      !/(?:без\s+комисси|комиссиясыз|бесплатн|тегін|\bwithout\s+(?:a\s+)?fee\b|\bfree\s+of\s+charge\b)/.test(s) &&
+      extractUncappedPercents(s).some((p) => p.value >= 5)) return true;
   if (COMPOUND_INTEREST.test(s)) return true;
   if (INTEREST_OBJ.test(s) && MONTHLY_PERIOD.test(s)) {
     if (extractUncappedPercents(s).some((p) => p.value >= 3)) return true;
@@ -780,7 +787,7 @@ function hasSalaryAssignment(s) {
 // ---- 17. Unilateral terms / deadline extension (order-independent) ----
 
 const TERMS_OBJ =
-  /(?:программ|условия\s+договора|обязанност|график|срок[а-я]*\s+(?:выполнени|оказани|действи|работ|услуг)|преподавател|шарт\s+талап|мерзім|бағдарлама|кесте|\bterms\b|\bscope\b|\bschedule\b|\bdeadlines?\b|\btimeline\b|\bprogram\b)/;
+  /(?:программ|условия\s+договора|обязанност|график|часы\s+работы|расписани|перечень\s+(?:услуг|занятий)|жұмыс\s+уақыты|сабақ\s+кестесі|\bopening\s+hours\b|\b(?:list\s+of\s+)?classes\b|срок[а-я]*\s+(?:выполнени|оказани|действи|работ|услуг)|преподавател|шарт\s+талап|мерзім|бағдарлама|кесте|\bterms\b|\bscope\b|\bschedule\b|\bdeadlines?\b|\btimeline\b|\bprogram\b)/;
 
 const TERMS_CHANGE_ACT =
   /(?:замен|измен|меня[а-я]*|продл|перенос|өзгерт|ұзарт|ауыстыр|кейінге\s+қалдыр|\breplace\b|\bchang[a-z]*|\bmodif[a-z]*|\balter[a-z]*|\bextend[a-z]*|\bpostpon[a-z]*)/;
