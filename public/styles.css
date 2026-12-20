@@ -1224,8 +1224,10 @@ main:has(#economics:not([hidden])) + footer #on-chain { display: none; } /* The 
 /* On a phone the actions stack into full-width taps. */
 @media (max-width: 47.99rem) {
   .actions > * { flex: 1 1 100%; }
-  #step-review .actions .primary { flex: 1 1 auto; }
-  #step-review .actions #back { flex: 0 0 auto; }
+  /* One row, so that the bar does not cover the contract. */
+  #step-review .actions { flex-wrap: nowrap; padding-top: .625rem; }
+  #step-review .actions .primary { flex: 1 1 auto; min-width: 0; padding-inline: .875rem; font-size: .9375rem; }
+  #step-review .actions #back { flex: 0 0 auto; padding-inline: 1rem; font-size: .9375rem; }
   /* Copy stays beside the value, so the code to scan comes sooner. */
   .fields dd { flex-wrap: nowrap; }
   .fields dd code { min-width: 0; }

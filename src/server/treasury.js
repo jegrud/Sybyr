@@ -13,7 +13,7 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { isShieldedAddress, parseZec, ZATOSHIS_PER_ZEC } from '../shared/zip321.js';
+import { isPayableAddress, parseZec, ZATOSHIS_PER_ZEC } from '../shared/zip321.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -64,6 +64,7 @@ export function reasonToWait({ settings, creditCents, topUps, now }) {
 const CREDITS_MS = 10 * 60_000;
 
 export class Treasury {
+  #isAddress;
   #file;
   #settings;
   #network;
@@ -78,7 +79,8 @@ export class Treasury {
   #creditsReadAt = -Infinity;
   #lastReason = null;
 
-  constructor({ directory, settings, network, wallet, overpay, price, rehearsal = false, now = Date.now, log = console.log }) {
+  constructor({ directory, settings, network, wallet, overpay, price, rehearsal = false, now = Date.now, log = console.log, isAddress = isPayableAddress }) {
+    this.#isAddress = isAddress;
     if (rehearsal && network !== 'test') throw new Error('A rehearsal is for testnet only');
     this.#file = join(directory, 'treasury.json');
     this.#settings = settings;
@@ -210,7 +212,7 @@ export class Treasury {
   // The address is fixed for the life of the account. If it ever changes, the
   // answer may not come from Overpay, so nothing is sent until a person looks.
   #addressIsTrusted(address) {
-    if (!isShieldedAddress(address, this.#rehearsal ? 'test' : 'main')) return false;
+    if (!this.#isAddress(address, this.#rehearsal ? 'test' : 'main')) return false;
     if (this.#state.address === null) this.#save({ address });
     return this.#state.address === address;
   }

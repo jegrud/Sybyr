@@ -85,3 +85,23 @@ test('a flat written before the house number is hidden with the street, a lone "
   assert.equal(redact('Suite 200 of the business centre is shared.').text, 'Suite 200 of the business centre is shared.');
   assert.equal(redact('The Unit 3 price is fixed.').text, 'The Unit 3 price is fixed.');
 });
+
+test('a plate without a label and a name typed without capitals are hidden, amounts and duties stay', () => {
+  for (const [text, gone] of [
+    ['Машина 777 AAA 02 стоит во дворе.', '777 AAA 02'],
+    ['Передаётся Toyota Camry 777AAA02 белого цвета.', '777AAA02'],
+    ['Клиент: азамат ахметов, телефон ниже.', 'азамат ахметов'],
+    ['Арендатор: иванов сергей петрович', 'иванов сергей петрович'],
+  ]) {
+    assert.ok(!redact(text).text.includes(gone), redact(text).text);
+  }
+  for (const text of [
+    'Сумма 100KZT20 и 250USD10 в договоре.',
+    'Цена 500 KZT 20 числа каждого месяца.',
+    'Договор № 123ABC45 от 5 мая.',
+    'Арендатор: обязуется платить вовремя.',
+    'Исполнитель: оплата через 5 дней после приёмки.',
+  ]) {
+    assert.equal(redact(text).text, text);
+  }
+});

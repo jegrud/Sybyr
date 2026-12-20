@@ -13,7 +13,7 @@
 import { createHmac } from 'node:crypto';
 
 import { REFUND_MEMO } from './payments.js';
-import { isShieldedAddress } from '../shared/zip321.js';
+import { isPayableAddress } from '../shared/zip321.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const REFUNDABLE = new Set(['underpaid', 'no_memo', 'wrong_memo', 'failed']);
@@ -74,7 +74,7 @@ export class Refunder {
     largest = null,
     marks = null,
     onFailed = () => {},
-    isAddress = isShieldedAddress,
+    isAddress = isPayableAddress,
     now = Date.now,
     log = console.error,
   }) {

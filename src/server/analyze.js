@@ -44,6 +44,10 @@ Report only real problems. If the contract is fair, return few findings or none.
 Judge each clause by what it says itself. Leave a clause out when it is fair or usual: do not list it
 to say that it is reasonable, that a bad clause contradicts it, or that some detail is not written there.
 A contradiction belongs to the finding about the bad clause, an absent protection to "missing".
+Usual clauses that need no finding: small repairs by the tenant and big ones by the landlord; either
+side leaving with about a month of notice; paying utilities by the meter; a penalty of about 0.1% a day
+with a cap; rights to the work passing after full payment; an advance and the rest after acceptance;
+written notice before a change; a fixed price or rate for the whole term.
 Severity: "high" can cost the person serious money, their home, job or rights; "medium" is one-sided
 or clearly worse than usual; "low" is a small thing worth asking about.
 

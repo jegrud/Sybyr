@@ -16,7 +16,7 @@
 | **Real shielded payments** | More than 25 orders paid on testnet, from an ordinary wallet ([`d016f66521ca280d…`](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6)) and from ours. The memo of each carried the key. `npm run verify:chain` asks a public server that is not ours about every payment named here and finds no transparent input or output: the chain shows no address and no amount. Four checks you can do yourself: [docs/zcash.md](docs/zcash.md#check-it-yourself) |
 | **Attackers are named** | [The threat model](docs/threat-model.md): who could hurt a customer, what stops them, the test that proves it and what is left open |
 | **Failures are handled** | [Twenty things that can break](docs/failures.md), from a payment in parts to a wiped disk: what happens, and the test that proves it. Where the protection is incomplete, it says so |
-| **A real AI, bought from Overpay** | 33 of 33 planted traps found in [8 contracts](eval/results.md), for 0.6 to 3.2 cents a review, then 117 of 118 in [27 it was not made for](eval/unseen.md), for 2.6 cents on average. It is strict: a third of the fair clauses got a question mark |
+| **A real AI, bought from Overpay** | 33 of 33 planted traps found in [8 contracts](eval/results.md), for 0.6 to 3.2 cents a review, then 118 of 118 in [27 written for another exam](eval/unseen.md), for 2.6 cents on average. It is strict: a quarter of the fair clauses got a question mark |
 | **It can pay for its AI itself** | Rehearsed with real test coins and a restart in the middle: [`fa2bb4bd2422b6f2…`](https://testnet.zcashexplorer.app/transactions/fa2bb4bd2422b6f23d352a035bec41480083c37e58c73259a03adcfac99d1e82), see [Business](#8-business) |
 | **Personal data stays home** | [Measured](docs/testing.md) on 31 invented contracts in three languages, the last 9 by somebody who had not read the rules, with the misses written down |
 | **Not proven yet** | Mainnet, real phones, and what a native speaker says about the Kazakh. See [limitations](#7-project-limitations) |
@@ -52,7 +52,7 @@ Open https://sybyr.onrender.com. The coins are free test coins. The free host ma
 | --- | --- |
 | https://sybyr.onrender.com/?example=en | A finished review, with nothing sent or paid |
 | *Change 1 letter* on the first screen, on the tab *Server* | What our server sees before the payment, computed in your browser |
-| *Start the attack* under *Try to cheat us* | Nine attacks on a real order, answered by the live server |
+| *Start the attack* under *Try to cheat us* | Nine attacks on a real order, answered by the live server (eight with `npm run dev`, which has no demo wallet) |
 | [One of our payments](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6) in a public explorer | No address, no amount, no memo |
 | `npm run check:site`, `npm run verify:chain` | The same from separate programs, which need no trust in our page |
 
@@ -148,7 +148,7 @@ Open http://127.0.0.1:3000. Without Docker, with a test wallet of your own, how 
 npm test
 ```
 
-Expected: all tests pass in about ten seconds, without keys, coins or network. They cover encryption, payments in parts, orders a wiped server has lost, refunds and attacks on them, calls to the AI that fail halfway, limits against floods, PDF files, automatic top-ups and the demo payment. Many began as a script that broke an earlier version.
+Expected: all tests pass in 10 to 45 seconds, depending on the computer, without keys, coins or network. They cover encryption, payments in parts, orders a wiped server has lost, refunds and attacks on them, calls to the AI that fail halfway, limits against floods, PDF files, automatic top-ups and the demo payment. Many began as a script that broke an earlier version.
 
 | What | Result | Details |
 | --- | --- | --- |
@@ -156,7 +156,7 @@ Expected: all tests pass in about ten seconds, without keys, coins or network. T
 | Traps found by the free check, same 9 contracts | 23 of 45 (51%), 0 of 35 fair clauses flagged | [docs/testing.md](docs/testing.md#the-free-check-for-traps) |
 | Free check, exam written by somebody else, first and only run | 40 of 48 (83%), 1 of 40 false alarms | [docs/testing.md](docs/testing.md#the-free-check-for-traps) |
 | Paid AI review, 8 invented contracts | 33 of 33 planted traps, 0 high or medium warnings on the 2 fair ones, 0.6 to 3.2 cents a review | [eval/results.md](eval/results.md) |
-| Paid AI review, 27 contracts written for the free check | 117 of 118 traps; 37 of 108 fair clauses flagged, 1 of them as dangerous | [docs/testing.md](docs/testing.md#the-paid-ai-review) |
+| Paid AI review, 27 contracts written for the free check | 118 of 118 traps; 27 of 108 fair clauses flagged, 1 of them as dangerous, down from 53 in the first run | [docs/testing.md](docs/testing.md#the-paid-ai-review) |
 | Payments on testnet | 8 transactions; `npm run verify:chain` asks a public server about each | [docs/testing.md](docs/testing.md#payments-on-testnet) |
 
 The 9 contracts are known contracts now: after the fixes they give 115 of 115 values and 35 of 45 traps, still without a false alarm, which shows repair and not skill. On 12 more invented contracts written on December 20 the free check first found 14 of 25 and 15 of 24 traps; after the repairs it finds all 49, with no false alarm. On 6 last contracts written after all the changes, the three kept aside and run once gave 10 of 12 traps and no false alarm. Live checks, all tables and what they cost: [docs/testing.md](docs/testing.md).

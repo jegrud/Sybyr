@@ -30,6 +30,8 @@ import {
   unseal,
 } from '../src/shared/envelope.js';
 import { createTransitPair, unwrapDocument, wrapDocument } from '../src/shared/transit.js';
+// The addresses in these tests are invented, so only their form is looked at.
+import { isShieldedAddress as looksShielded } from '../src/shared/zip321.js';
 
 const DOCUMENT = 'Депозит 500 000 тенге не возвращается. Арендатор платит за всё.';
 const EXAMPLE = readFileSync(new URL('../samples/rental-en.txt', import.meta.url), 'utf8');
@@ -77,7 +79,7 @@ async function start(t, { ticketSecret = 'a secret that outlives the disk', comp
     const store = new OrderStore(folder);
     const worker = new Worker({ store, wallet, client, minConfirmations: 1, retryMs: 0, log: (line) => logs.push(line), now });
     const transit = new TransitKeys({ now });
-    const refunder = new Refunder({ store, network: 'test', perDay: 20, now, log: () => {}, pay: async () => 'refund-tx' });
+    const refunder = new Refunder({ isAddress: looksShielded, store, network: 'test', perDay: 20, now, log: () => {}, pay: async () => 'refund-tx' });
     const app = createApp({
       plainUploads: true,
       store, wallet, network: 'test', folders: {}, ticketSecret, now, transit, refunder, demoPayer,

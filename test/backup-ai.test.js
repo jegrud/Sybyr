@@ -24,6 +24,8 @@ import {
   toBase64Url,
   unseal,
 } from '../src/shared/envelope.js';
+// The addresses in these tests are invented, so only their form is looked at.
+import { isShieldedAddress as looksShielded } from '../src/shared/zip321.js';
 
 function resolveBrowserImport(specifier, context, nextResolve) {
   if (context.parentURL?.includes('/public/')) {
@@ -99,7 +101,7 @@ async function startServer(t, { complete, backup = null, recorded, retryMs = 5, 
   });
   const activeRefunder =
     refunder ??
-    new Refunder({
+    new Refunder({ isAddress: looksShielded,
       store,
       network: 'test',
       perDay: 10,

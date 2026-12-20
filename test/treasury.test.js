@@ -6,6 +6,8 @@ import { test } from 'node:test';
 
 import { readSettings, Treasury } from '../src/server/treasury.js';
 import { ZecdClient } from '../src/server/zecd.js';
+// The addresses in these tests are invented, so only their form is looked at.
+import { isShieldedAddress as looksShielded } from '../src/shared/zip321.js';
 
 const ADDRESS = `u1${'q'.repeat(104)}`;
 const TEST_ADDRESS = `utest1${'q'.repeat(104)}`;
@@ -42,7 +44,7 @@ function setup(t, { network = 'main', env = {}, rehearsal = false } = {}) {
     },
   };
   const boot = () =>
-    new Treasury({
+    new Treasury({ isAddress: looksShielded,
       directory,
       network,
       rehearsal,

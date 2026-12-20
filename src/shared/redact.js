@@ -281,6 +281,12 @@ const ROLE_NAME = `(?:${NAME}(?: +(?:\\p{Lu}\\p{Ll}?\\. ?)?${NAME}){0,2}|\\p{Lu}
 // Words that make "<role>:" the label of something else: "Адрес Поручителя:", "Телефон Арендатора:".
 const LABEL_OF_ROLE = '(?:адрес|телефон|тел|счёт|счет|реквизит|e-mail|почт|address|phone|account)\\p{L}{0,4}\\.?';
 
+function lowerCaseName(candidate) {
+  const words = candidate.split(' ');
+  const first = words.findIndex((word) => FIRST_NAMES.has(word));
+  return first !== -1 && words.some((word, i) => i !== first && SURNAME.test(word)) && candidate;
+}
+
 // Keeps the words before the first one that belongs to the contract itself.
 // One word alone must look like a name.
 function nameOnly(candidate) {
@@ -386,6 +392,8 @@ const RULES = [
   // Foreign alphanumeric passport numbers even inside Russian/Kazakh contracts ("паспорт AB1234567", "паспорт № C01X00T47").
   ['ДОКУМЕНТ', after('(?<![\\p{L}])(?:паспорт\\p{L}*|төлқұжат\\p{L}*|passport)(?:\\s+(?:номер\\p{L}*|number|no\\.?|№|#))?[^\\p{L}\\d\\n]{0,12}(?:(?:no\\.?|№)\\s*)?', '(?:[A-Z]{1,2}[ -]?\\d{6,9}|(?=[A-Z\\d]*\\d[A-Z\\d]*\\d)(?=[A-Z\\d]*[A-Z])[A-Z\\d]{7,10})(?![\\p{L}\\d])')],
   ['АВТО', after('(?:гос\\.? ?(?:рег\\.? ?)?(?:номер|знак)|госномер|государственн\\p{L}+ (?:регистрационн\\p{L}+ )?(?:номер\\p{L}*|знак\\p{L}*)|г/н|мемлекеттік нөмір\\p{L}*|plate(?: number)?)[^\\p{L}\\d\\n]{0,5}', '(?:\\d{3} ?[A-ZА-Я]{2,3} ?\\d{2}|[A-ZА-Я] ?\\d{3} ?[A-ZА-Я]{2,3}(?: ?\\d{2,3})?)(?![\\p{L}\\d])')],
+  // A Kazakh plate by its shape alone, with the number of a region at the end. Not an amount such as "100 KZT 20".
+  ['АВТО', /(?<![\p{L}\d]|№ ?)\d{3} ?(?!KZT|USD|EUR|RUB|TAZ|ZEC|KGS|UZS|CNY|GBP)[A-Z]{2,3} ?(?:0[1-9]|1\d|20)(?![\p{L}\d])/gu],
   ['АВТО', /(?<![\p{L}\d])(?=[A-Z\d]*[A-Z])(?=(?:[A-Z]*\d){5})[A-HJ-NPR-Z\d]{17}(?![\p{L}\d])/gu],
   ['ДОКУМЕНТ', /(?<=№ ?)\d{9}(?!\d)/gu],
   ['ДОКУМЕНТ', /(?<![\p{L}\d])N\d{8}(?!\d)/gu],
@@ -435,6 +443,8 @@ const RULES = [
   ['ИМЯ', findNamePairs],
   // "Адрес Поручителя: Костанайская обл." labels an address, not a name.
   ['ИМЯ', after(`${START}(?<!${LABEL_OF_ROLE} )${ROLE} ?(?:[:—–-]|_{2,})[ _/(«"\\t]*\\n?[ _/(«"\\t]*`, ROLE_NAME, nameOnly)],
+  // "Клиент: азамат ахметов", typed without capitals. Only a known first name beside a surname.
+  ['ИМЯ', after(`${START}${ROLE} ?: ?`, '\\p{Ll}{2,}(?: \\p{Ll}{3,}){1,2}(?!\\p{L})', lowerCaseName)],
   ['ИМЯ', after('_{3,} ?[/(]? ?', ROLE_NAME, nameOnly)],
   ['ИМЯ', findAfterRole],
   // "ИП «Садыков»": a business that carries the name of its owner.

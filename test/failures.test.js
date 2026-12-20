@@ -30,6 +30,8 @@ import {
   toBase64Url,
   unseal,
 } from '../src/shared/envelope.js';
+// The addresses in these tests are invented, so only their form is looked at.
+import { isShieldedAddress as looksShielded } from '../src/shared/zip321.js';
 
 const PRICE = 157_000n;
 const HOME = `utest1${'q'.repeat(60)}`;
@@ -73,7 +75,7 @@ async function start(t, { complete, price, ticketSecret = null } = {}) {
   const boot = () => {
     const store = new OrderStore(directory);
     const worker = new Worker({ store, wallet, client, minConfirmations: 1, retryMs: 0, log: () => {}, now });
-    const refunder = new Refunder({
+    const refunder = new Refunder({ isAddress: looksShielded,
       store, network: 'test', perDay: 20, now, log: () => {},
       onFailed: (id) => worker.rescan(id),
       pay: async (...list) => `refund-tx-${sent.push(...list)}`,

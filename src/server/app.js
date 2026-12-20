@@ -46,6 +46,9 @@ const MIN_SEALED_CHARS = 38;
 const MAX_STORED_ORDERS = 1_000;
 // Enough for a hall full of people behind one address.
 const ORDERS_PER_HOUR = 60;
+// Erasing and refunds cost little, but each compares a password. The page's own trial attack
+// uses a handful.
+const CHANGES_PER_HOUR = 300;
 // The demo wallet pays for everybody out of one small daily budget, so nobody may empty it alone.
 const DEMO_PAYMENTS_PER_HOUR = 5;
 const HOUR_MS = 60 * 60 * 1000;
@@ -180,6 +183,7 @@ export function createApp({
 }) {
   const files = loadFiles(folders);
   const allowOrder = createLimiter(now, ORDERS_PER_HOUR);
+  const allowChange = createLimiter(now, CHANGES_PER_HOUR);
   const allowDemo = createLimiter(now, DEMO_PAYMENTS_PER_HOUR);
   const startedAt = new Date(now()).toISOString();
 
@@ -412,6 +416,7 @@ export function createApp({
 
   // The id alone is not enough: it is part of addresses that a host may log.
   async function readOwned(request, id) {
+    if (!allowChange(visitor(request))) throw new HttpError(429, 'too_many_requests');
     const body = (await readJson(request, MAX_SMALL_BODY_BYTES)) ?? {};
     const { password } = body;
     const proof = typeof password === 'string' && (await fingerprint(password));

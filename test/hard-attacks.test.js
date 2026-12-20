@@ -25,6 +25,8 @@ import {
 } from '../src/shared/envelope.js';
 import { redact } from '../src/shared/redact.js';
 import { createTransitPair, unwrapDocument, wrapDocument } from '../src/shared/transit.js';
+// The addresses in these tests are invented, so only their form is looked at.
+import { isShieldedAddress as looksShielded } from '../src/shared/zip321.js';
 
 const DOCUMENT = 'Депозит 500 000 тенге не возвращается. Арендатор платит за всё и всегда.';
 const REVIEW = JSON.stringify({
@@ -68,7 +70,7 @@ async function start(t, { complete, backup, demoPayer, ticketSecret = 'stable-se
       store, wallet, client, backup, minConfirmations: 1, retryMs: 0, log: () => {}, now,
     });
     const transit = new TransitKeys({ now });
-    const refunder = new Refunder({
+    const refunder = new Refunder({ isAddress: looksShielded,
       store, network: 'test', perDay: 20, now, log: () => {}, pay: async () => 'refund-tx',
     });
     const app = createApp({
@@ -442,4 +444,20 @@ test('a server as we run it refuses an upload under one layer only', async (t) =
     body: JSON.stringify({ id: 'A'.repeat(22), document: 'B'.repeat(80), language: 'ru', eraseHash: 'C'.repeat(43) }),
   });
   assert.deepEqual([response.status, (await response.json()).error], [422, 'old_page']);
+});
+
+test('money never goes to an address with a typo, also when nobody passed a stricter check', async () => {
+  const { encodeUnifiedAddress, isPayableAddress } = await import('../src/shared/zip321.js');
+  const good = encodeUnifiedAddress('utest', [{ typecode: 3, bytes: new Uint8Array(43).fill(7) }]);
+  const typo = good.slice(0, -1) + (good.endsWith('q') ? 'p' : 'q');
+  assert.equal(isPayableAddress(good, 'test'), true);
+  const order = { id: 'A'.repeat(22), state: 'underpaid', arrivedZatoshis: '100000', receivedZatoshis: '100000', zatoshis: '157000', createdAt: 0 };
+  const sent = [];
+  const make = () => new Refunder({
+    store: { orders: () => [], get: () => order, findByAddress: () => null, update: (id, change) => Object.assign(order, change) },
+    network: 'test', perDay: 5, now: () => 0, log: () => {},
+    pay: async (payment) => { sent.push(payment); return 'tx'; },
+  });
+  assert.throws(() => make().start(order.id, typo), { code: 'bad_address' });
+  assert.equal(sent.length, 0);
 });

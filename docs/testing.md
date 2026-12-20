@@ -8,7 +8,7 @@ The short version is in [the README](../README.md#6-testing). This page has ever
 npm test
 ```
 
-Expected: all tests pass in about ten seconds, without keys, coins or network. They cover encryption, payments in parts, orders a wiped server has lost, refunds and attacks on them, calls to the AI that fail halfway, limits against floods, PDF files, automatic top-ups and the demo payment. Many began as a script that broke an earlier version.
+Expected: all tests pass in 10 to 45 seconds, depending on the computer, without keys, coins or network. They cover encryption, payments in parts, orders a wiped server has lost, refunds and attacks on them, calls to the AI that fail halfway, limits against floods, PDF files, automatic top-ups and the demo payment. Many began as a script that broke an earlier version.
 
 One thing the tests cannot show: the order files on the server never hold a key or readable text, but the memo itself, with the key in it, stays in the server's wallet database, as in any wallet. What the tests do show is that this memo, an old copy of the order files and a recorded upload together do not open a contract once it was reviewed ([memory-keys.md](memory-keys.md), `test/memory-keys.test.js`).
 
@@ -98,15 +98,17 @@ Today's rules give 40 of 48 and 0 of 40 on the exam. It is public now ([`eval/qu
 
 The contracts are in [`eval/contracts.js`](../eval/contracts.js), the full table is in [`eval/results.md`](../eval/results.md), and `npm run eval` repeats the exam for about 20 cents. We invented these contracts ourselves and their traps are clear-cut, so real contracts may be harder, and answers can differ from run to run.
 
-**And on contracts it was not made for.** The 27 invented contracts that examine the free check have lists of traps and of fair clauses, fixed before any run. The first 9 were written by a teammate who had not read our rules. On December 20 the paid review got all of them, with personal data hidden first, as in the browser. The first run showed a weakness: it found every trap, but also picked at fair clauses, sometimes only to say that they were fine. One paragraph was added to the prompt, and both exams were run once more:
+**And on contracts it was not made for.** The 27 invented contracts that examine the free check have lists of traps and of fair clauses, fixed before any run. The first 9 were written by a teammate who had not read our rules. On December 20 the paid review got all of them, with personal data hidden first, as in the browser. The first run showed a weakness: it found every trap, but also picked at fair clauses, sometimes only to say that they were fine. The prompt was changed twice, and both exams were run once after each change. First it was told to judge a clause by what it says itself; then it got a short list of usual clauses that need no finding:
 
-| 27 contracts | First run | After the change |
-| --- | --- | --- |
-| Traps found | 118 of 118 | 117 of 118 |
-| Fair clauses called dangerous or questionable | 53 of 108 | 37 of 108, 1 of them dangerous |
-| The older exam above | 33 of 33 on December 19 | 33 of 33 |
+| 27 contracts | First run | Judge the clause itself | And a list of usual clauses |
+| --- | --- | --- | --- |
+| Traps found | 118 of 118 | 117 of 118 | 118 of 118 |
+| Fair clauses called dangerous or questionable | 53 of 108 | 37 of 108 | 27 of 108, 1 of them dangerous |
+| The older exam above | 33 of 33 on December 19 | 33 of 33 | 33 of 33 |
 
-So the paid review misses very little and is still too strict: about a third of the fair clauses get a question mark. The lists, the miss and every flagged clause are in [`eval/unseen.md`](../eval/unseen.md); `npm run eval:unseen` repeats it for about 70 cents.
+Only the first run was on contracts the prompt had never met. The list was written after reading what was flagged, so the last column shows repair and not skill.
+
+So the paid review misses very little and is still strict: a quarter of the fair clauses get a question mark. The lists and every flagged clause are in [`eval/unseen.md`](../eval/unseen.md); `npm run eval:unseen` repeats it for about 70 cents.
 
 ## Live checks
 
