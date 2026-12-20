@@ -42,7 +42,9 @@ if (typeof registerHooks === 'function') {
 
 const HTML = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const SAMPLE_RU = readFileSync(new URL('../samples/rental-ru.txt', import.meta.url), 'utf8');
+const ROAD = await createTransitPair();
 const INFO = {
+  transitKey: { id: 'road-key-1', publicKey: ROAD.publicKey },
   network: 'test',
   temporary: true,
   simulated: false,
@@ -557,13 +559,12 @@ test('opening a finished review by memo goes straight to the result without flas
 });
 
 test('if /api/info failed until the order wakes the server, demo payment still appears', async (t) => {
-  let awake = false;
+  let looks = 0; // The server wakes up while the page keeps asking for its key.
   const page = await openPage(t, {
     fetch: async (url) => {
-      if (url === '/api/info') return awake ? json(200, INFO) : json(503, { error: 'unavailable' });
+      if (url === '/api/info') return (looks += 1) > 2 ? json(200, INFO) : json(503, { error: 'unavailable' });
       if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
       if (url === '/api/orders') {
-        awake = true;
         return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
       }
       if (url.startsWith('/api/orders/')) return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0' });
@@ -768,7 +769,8 @@ test('stepper, comparison, live economics, 3-part ciphertext check, receipt and 
   assert.ok(checkButton && checkResult);
   await checkButton.click();
   await page.waitUntil(() => !checkResult.hidden, 'ciphertext verification results');
-  assert.equal(checkResult.children.length, 3);
+  assert.equal(checkResult.children.length, 4);
+  assert.equal(checkResult.children[3].textContent, TEXTS.ru.sentMemoAlone);
   assert.equal(checkResult.children[0].textContent, TEXTS.ru.sentWrongKey);
   assert.equal(checkResult.children[1].textContent, TEXTS.ru.sentTampered);
   assert.equal(checkResult.children[1].dataset.tone, 'good');
@@ -2762,7 +2764,7 @@ test('receipt shows trust-source badges, collapsed honest limits, and exports cl
       if (url === '/api/orders') {
         const body = JSON.parse(options.body);
         orderId = body.id;
-        sealedDoc = body.document;
+        sealedDoc = body.wrapped.sealed;
         return json(201, { address, zatoshis: '160000', network: 'test' });
       }
       if (url === `/api/orders/${orderId}`) {
@@ -3188,4 +3190,158 @@ test('the demo payment right after a restart brings the document back first, ins
   await page.waitUntil(() => demo.length === 2, 'asked again after sending the document');
   assert.equal(resent, 1);
   assert.deepEqual(demo, [id, id]);
+});
+
+test('once a road key has been seen, a proxy stripping transitKey or a failing refresh cannot downgrade to unwrapped', async (t) => {
+  const { TransitKeys } = await import('../src/server/memory-keys.js');
+  const transit = new TransitKeys();
+  const initialKey = await transit.current();
+  let stripKey = false;
+  let failInfo = false;
+  const sentBodies = [];
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      const body = options.body ? JSON.parse(options.body) : null;
+      if (url === '/api/info') {
+        if (failInfo) return json(503, { error: 'unavailable' });
+        return json(200, stripKey ? { ...INFO, transitKey: undefined } : { ...INFO, transitKey: initialKey });
+      }
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        sentBodies.push(body);
+        if (body.wrapped?.keyId === initialKey.id) return json(409, { error: 'transit_key_expired' });
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('price-pitch').hidden, 'initial info with transitKey');
+
+  // Proxy strips transitKey on a later /api/info refresh before upload.
+  stripKey = true;
+  page.everyInterval();
+  await page.tick();
+
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  page.setManualTimers(true);
+  const placing = page.$('to-payment').click();
+  await page.tick();
+  await page.tick();
+  // Must NOT have sent an unwrapped { document }!
+  assert.equal(sentBodies.some((b) => 'document' in b), false, 'must never downgrade to unwrapped document');
+  await page.$('back').click();
+  await placing;
+
+  // Now /api/info has key, POST returns 409 transit_key_expired, and refresh /api/info fails (503):
+  // must NOT resend the same dead keyId a second time.
+  stripKey = false;
+  page.everyInterval();
+  await page.tick();
+  await page.$('to-review').click();
+  failInfo = true;
+  const second = page.$('to-payment').click();
+  await page.waitUntil(() => sentBodies.length === 1, 'first wrapped attempt');
+  await page.tick();
+  await page.tick();
+  assert.equal(sentBodies.length, 1, 'must not resend the same expired keyId when /api/info refresh failed');
+  await page.$('back').click();
+  await second;
+});
+
+test('cancelling an order while /document resend hangs does not block the next order from resending', async (t) => {
+  const { TransitKeys } = await import('../src/server/memory-keys.js');
+  const transit = new TransitKeys();
+  const ids = [];
+  const docCalls = [];
+  let releaseFirst;
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      const body = options.body ? JSON.parse(options.body) : null;
+      if (url === '/api/info') return json(200, { ...INFO, transitKey: await transit.current() });
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        ids.push(body.id);
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url.endsWith('/document')) {
+        docCalls.push(body.id);
+        if (docCalls.length === 1) {
+          return new Promise((resolve) => {
+            releaseFirst = () => resolve(json(200, { state: 'waiting', needsDocument: false }));
+          });
+        }
+        return json(200, { state: 'waiting', needsDocument: false });
+      }
+      if (url.startsWith('/api/orders/')) {
+        return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0', needsDocument: true });
+      }
+      return json(200, { state: 'deleted' });
+    },
+  });
+  await page.waitUntil(() => !page.$('price-pitch').hidden, 'info loaded');
+  page.setManualTimers(true);
+
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(() => docCalls.length === 1, 'first order resend hanging');
+
+  await page.$('cancel').click();
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(() => docCalls.length === 2, 'second order must send its own /document');
+  assert.equal(docCalls[1], ids[1]);
+  releaseFirst?.();
+  await page.tick();
+});
+
+test('while the server wakes up or the road key is cut out, the contract waits and never leaves under one layer', async (t) => {
+  let answers = 0;
+  const bodies = [];
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      if (url === '/api/info') {
+        answers += 1;
+        // First no answer at all, then an answer with the key cut out, then the real one.
+        if (answers <= 2) return json(503, { error: 'unavailable' });
+        return json(200, answers <= 4 ? { ...INFO, transitKey: undefined } : INFO);
+      }
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        bodies.push(JSON.parse(options.body));
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0' });
+    },
+  });
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'the order goes through once the key is there');
+  assert.ok(answers >= 5);
+  assert.equal(bodies.length, 1);
+  assert.equal(bodies[0].document, undefined);
+  assert.equal(bodies[0].wrapped.keyId, INFO.transitKey.id);
+});
+
+test('an order opened by its memo after a restart says that the contract is gone, not that the AI is slow', async (t) => {
+  const key = createOrderKey();
+  const id = await deriveOrderId(key);
+  let state = 'delayed';
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === `/api/orders/${id}`) return json(200, { state, zatoshis: '160000', receivedZatoshis: '100000', needsDocument: true });
+      return json(404, { error: 'not_found' });
+    },
+  });
+  page.setManualTimers(true);
+  page.$('recover-memo').value = buildMemo(key);
+  await page.$('recover-open').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'the open order');
+  assert.equal(page.$('status').textContent, TEXTS.ru.state_document_gone);
+  state = 'underpaid';
+  await page.fireUntil(() => page.$('status').textContent === TEXTS.ru.state_document_gone, 'also before the rest is paid');
 });

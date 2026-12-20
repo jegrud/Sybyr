@@ -25,6 +25,7 @@ export const KEEP_MS = 24 * HOUR_MS;
 // and a payment that takes long to confirm.
 export const KEEP_PAID_MS = 7 * KEEP_MS;
 const WITH_MONEY = new Set(['seen', 'underpaid', 'no_memo', 'wrong_memo', 'paid', 'delayed', 'failed', 'refund']);
+const TERMINAL = new Set(['done', 'failed', 'refund']);
 
 export const isOrderId = (value) => typeof value === 'string' && ORDER_ID.test(value);
 
@@ -57,8 +58,8 @@ export class OrderStore {
       const id = name.slice(0, -'.sealed'.length);
       const file = join(this.#directory, name);
       const order = this.#orders.get(id);
-      // Documents whose order is gone: the process died between two steps.
-      if (!order) {
+      // Documents whose order is gone or already finished: no review will read them again.
+      if (!order || TERMINAL.has(order.state)) {
         rmSync(file, { force: true });
         continue;
       }
@@ -183,7 +184,10 @@ export class OrderStore {
     for (const order of [...this.#orders.values()]) {
       // An order that came back needs time until its payment is found again.
       const age = now - (order.answeredAt ?? order.restoredAt ?? order.createdAt);
-      if (age > (WITH_MONEY.has(order.state) ? KEEP_PAID_MS : KEEP_MS)) this.remove(order.id);
+      // A finished order's ticket still lives for KEEP_PAID_MS, so remember it as gone.
+      if (age > (WITH_MONEY.has(order.state) ? KEEP_PAID_MS : KEEP_MS)) {
+        this.remove(order.id, { byCustomer: order.state === 'done', now });
+      }
     }
   }
 

@@ -62,6 +62,7 @@ async function start(t, { pay, perDay = 20, aiCode, aiWorks = false, secret = nu
       }),
     });
     const app = createApp({
+      plainUploads: true,
       store: from, wallet, refunder, now, network: 'test', folders: {}, ticketSecret: secret,
       onRestore: (id) => worker.rescan(id),
       price: { quote: async () => ({ tenge: 500, zatoshis: PRICE, usdPerZec: 686 }) },
@@ -270,6 +271,7 @@ test('there is a limit of refunds per day, and a customer has a week to ask', as
 test('without a wallet that can spend, refunds are not offered', async (t) => {
   const s = await start(t);
   const app = createApp({
+    plainUploads: true,
     store: s.store, network: 'test', folders: {}, wallet: {},
     price: { quote: async () => ({ tenge: 500, zatoshis: PRICE, usdPerZec: 686 }) },
   });

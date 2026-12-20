@@ -64,6 +64,7 @@ async function start(t, { replies = [], retryMs = 0, options = {}, price, comple
   };
   const running = boot();
   const app = createApp({
+    plainUploads: true,
     store: running.store,
     wallet,
     network: 'test',

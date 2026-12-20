@@ -26,6 +26,7 @@ async function serve(t) {
   const paid = [];
   let addresses = 0;
   const app = createApp({
+    plainUploads: true,
     store,
     wallet: { newAddress: async () => `address-${(addresses += 1)}` },
     network: 'test',

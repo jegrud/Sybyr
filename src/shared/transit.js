@@ -113,6 +113,7 @@ export async function unwrapDocument({ orderId, wrapped, privateKey, publicKey }
   try {
     const key = await roadKey(privateKey, client, info);
     const sealed = fromBase64Url(wrapped.sealed);
+    if (toBase64Url(sealed) !== wrapped.sealed) throw new TransitError('bad_transit');
     const plain = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: sealed.subarray(0, IV_BYTES), additionalData: info },
       key,

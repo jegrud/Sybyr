@@ -145,22 +145,35 @@ export class Worker {
     while (this.#active.size > 0) await Promise.all(this.#active.values());
   }
 
-  #onPayment({ order: { id }, state, received, arrived, orderKey, txid, txids, block = null }) {
+  #onPayment({ order: { id }, state, received, arrived, orderKey, txid, txids, block = null, caughtUp = true }) {
     const order = this.#store.get(id);
     if (order && state === 'refunded') {
       const refund = { zatoshis: order.refund?.zatoshis ?? null, status: 'sent', txid };
       this.#store.update(id, { state: 'refund', refund, document: null });
       return;
     }
-    if (!order || FINAL.has(order.state)) return;
-    const money = { receivedZatoshis: String(received), arrivedZatoshis: String(arrived) };
+    if (!order) return;
+    const prevArrived = BigInt(order.arrivedZatoshis ?? '0');
+    // A wallet that has not caught up reports arrived as 0; never erase what was already recorded.
+    const nextArrived = caughtUp ? arrived : arrived > prevArrived ? arrived : prevArrived;
+    if (FINAL.has(order.state)) {
+      // An order that failed while the wallet was still behind learns its refundable sum once caught up.
+      if (order.state === 'failed' && caughtUp && nextArrived > prevArrived) {
+        this.#store.update(id, { arrivedZatoshis: String(nextArrived) });
+      }
+      return;
+    }
+    const money = { receivedZatoshis: String(received), arrivedZatoshis: String(nextArrived) };
     if (state !== 'paid') {
       // A stray second payment must not push a paid order back.
       const seenAt = order.seenAt ?? (state === 'waiting' ? undefined : this.#now());
       if (!PAID.has(order.state)) this.#store.update(id, { state, ...money, seenAt });
       return;
     }
-    if (this.#active.has(id)) return;
+    if (this.#active.has(id) || !orderKey) {
+      if (nextArrived !== prevArrived) this.#store.update(id, { arrivedZatoshis: String(nextArrived) });
+      return;
+    }
     // Kept from the first time: a server that starts again reads the payment anew.
     const { seenAt = this.#now(), paidAt = this.#now() } = order;
     this.#store.update(id, { state: 'paid', ...money, txids, seenAt, paidAt, block });

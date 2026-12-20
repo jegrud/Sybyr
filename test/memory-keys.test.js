@@ -79,6 +79,7 @@ async function start(t, { ticketSecret = 'a secret that outlives the disk', comp
     const transit = new TransitKeys({ now });
     const refunder = new Refunder({ store, network: 'test', perDay: 20, now, log: () => {}, pay: async () => 'refund-tx' });
     const app = createApp({
+      plainUploads: true,
       store, wallet, network: 'test', folders: {}, ticketSecret, now, transit, refunder, demoPayer,
       onRestore: (id) => worker.rescan(id),
       price: { quote: async () => ({ tenge: 500, zatoshis: PRICE, usdPerZec: 686 }) },

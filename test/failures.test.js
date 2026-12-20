@@ -82,6 +82,7 @@ async function start(t, { complete, price, ticketSecret = null } = {}) {
   };
   const running = boot();
   const app = createApp({
+    plainUploads: true,
     store: running.store,
     wallet,
     network: 'test',

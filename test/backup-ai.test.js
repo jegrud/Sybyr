@@ -107,6 +107,7 @@ async function startServer(t, { complete, backup = null, recorded, retryMs = 5, 
       pay: async () => 'refund-tx',
     });
   const app = createApp({
+    plainUploads: true,
     store,
     wallet,
     network: 'test',

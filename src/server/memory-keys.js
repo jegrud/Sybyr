@@ -74,7 +74,7 @@ export class TransitKeys {
   // Throws TransitError: 'transit_key_expired' when the pair is gone or full (the page
   // then asks for the new one and sends again), 'replayed' for an upload this pair has
   // opened before, 'bad_transit' for anything else.
-  async open(orderId, wrapped) {
+  async open(orderId, wrapped, { remember = true } = {}) {
     this.prune();
     const pair = this.#pairs.find(({ id }) => id === wrapped.keyId);
     if (!pair || pair.seen.size >= this.#maxSeen) throw new TransitError('transit_key_expired');
@@ -82,8 +82,19 @@ export class TransitKeys {
     // Remembered only once it opened: nobody can block a key they could not have made.
     // The page makes a new browser key for every send, so only a recording comes twice.
     if (pair.seen.has(wrapped.clientKey)) throw new TransitError('replayed');
-    pair.seen.add(wrapped.clientKey);
+    if (pair.seen.size >= this.#maxSeen) throw new TransitError('transit_key_expired');
+    if (remember) pair.seen.add(wrapped.clientKey);
     return document;
+  }
+
+  // Marks a browser key as spent after the handler has verified auth and fields.
+  remember(keyId, clientKey) {
+    this.prune();
+    const pair = this.#pairs.find(({ id }) => id === keyId);
+    if (!pair) throw new TransitError('transit_key_expired');
+    if (pair.seen.has(clientKey)) throw new TransitError('replayed');
+    if (pair.seen.size >= this.#maxSeen) throw new TransitError('transit_key_expired');
+    pair.seen.add(clientKey);
   }
 }
 

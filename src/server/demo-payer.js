@@ -57,7 +57,12 @@ export class DemoPayer {
     const text = await this.#open(orderKey, order.document);
     if (text === null || !this.#examples.has(text)) throw new DemoPayError('not_the_example');
     // From here on nothing waits, so a double click cannot pay twice.
-    if (order.state !== 'waiting' || ['sending', 'sent'].includes(this.progress(order.id))) {
+    // After a restart progress is gone, so order.demo guards against paying a waiting order again.
+    if (
+      order.state !== 'waiting' ||
+      (order.demo && this.progress(order.id) !== 'failed') ||
+      ['sending', 'sent'].includes(this.progress(order.id))
+    ) {
       throw new DemoPayError('already_paid');
     }
     if (!this.available) throw new DemoPayError('limit_reached');

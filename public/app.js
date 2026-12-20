@@ -353,6 +353,7 @@ async function loadInfo() {
   // Some parts of an open order depend on what the server offers.
   if (order && status) renderStatus();
   if (order && review) renderReviewInfo();
+  return Boolean(fresh);
 }
 
 // The coins are left out on buttons: there the payment step names the exact amount.
@@ -702,12 +703,15 @@ function wait(ms, signal) {
 }
 
 // The request as it leaves the browser: the sealed document wrapped for the server's
-// current key, made right now with a one-time key of ours that is never stored. A
-// server too old to offer a key gets the request as before.
+// current key, made right now with a one-time key of ours that is never stored.
 async function wireOf(sent, extra = {}, fresh = false) {
-  if (fresh || !info?.transitKey) await loadInfo();
+  const previous = info?.transitKey?.id ?? null;
+  let loaded = true;
+  if (fresh || !info?.transitKey) loaded = await loadInfo();
   const transitKey = info?.transitKey;
-  if (!transitKey) return { ...sent, ...extra };
+  // Never without the outer layer: a server that is still waking up, or somebody on the way
+  // who cut the key out, must not get the contract under one layer only. We wait and ask again.
+  if (!transitKey || (fresh && (!loaded || transitKey.id === previous))) throw new Error('unavailable');
   const { document, ...rest } = sent;
   return { ...rest, ...extra, wrapped: await wrapDocument({ orderId: sent.id, transitKey, document }) };
 }
@@ -1136,7 +1140,10 @@ function renderStatus() {
     seenSince = null;
   }
   const slow = seenSince !== null && now - seenSince > SLOW_MS;
-  $('status').textContent = t(state === 'offline' ? 'offline' : slow ? 'state_slow' : `state_${state}`, {
+  // A restart took the contract's key, and this browser has no copy to send again, for example
+  // because the order was opened by its memo. Then nobody is "trying again", and we say so.
+  const lost = Boolean(status.needsDocument) && !order.sent && ['underpaid', 'paid', 'delayed'].includes(state);
+  $('status').textContent = t(state === 'offline' ? 'offline' : lost ? 'state_document_gone' : slow ? 'state_slow' : `state_${state}`, {
     reason,
     received: inCoins(status.receivedZatoshis),
     total: inCoins(status.zatoshis),
@@ -1266,27 +1273,30 @@ async function bringBack() {
 // A server that refuses it three times will refuse it again: then we stop asking, and
 // the order takes the usual way to a refund. A lost connection does not count.
 const MAX_REFUSED_RESENDS = 3;
-let resending = null;
+const resending = new Map(); // order id -> in-flight promise
 const refusedResends = new Map(); // order id -> refusals
 async function sendDocumentAgain(password) {
   if (!order?.sent) return false;
   const { id, sent } = order;
   if ((refusedResends.get(id) ?? 0) >= MAX_REFUSED_RESENDS) return false;
-  resending ??= sendWrapped('POST', `/orders/${id}/document`, sent, { password })
-    .then(
-      () => {
-        refusedResends.delete(id);
-        return true;
-      },
-      (error) => {
-        if (error.status >= 400 && error.status < 500) refusedResends.set(id, (refusedResends.get(id) ?? 0) + 1);
-        return false;
-      },
-    )
-    .finally(() => {
-      resending = null;
-    });
-  return resending;
+  if (!resending.has(id)) {
+    const pending = sendWrapped('POST', `/orders/${id}/document`, sent, { password })
+      .then(
+        () => {
+          refusedResends.delete(id);
+          return true;
+        },
+        (error) => {
+          if (error.status >= 400 && error.status < 500) refusedResends.set(id, (refusedResends.get(id) ?? 0) + 1);
+          return false;
+        },
+      )
+      .finally(() => {
+        resending.delete(id);
+      });
+    resending.set(id, pending);
+  }
+  return resending.get(id);
 }
 
 async function poll({ showPay = false } = {}) {

@@ -16,9 +16,9 @@ test('every threat names a test that exists, and says what is left open', () => 
   for (const row of rows) {
     const cells = row.slice(2, -2).split(' | ');
     assert.equal(cells.length, 5, row);
-    const name = /^`(.+)`$/.exec(cells[3])?.[1];
-    assert.ok(name, `no test named: ${cells[0]}`);
-    assert.ok(tests.includes(`test('${name}'`) || tests.includes(`test("${name}"`), `no such test: ${name}`);
+    const names = cells[3].split('; ').map((part) => /^`(.+)`$/.exec(part)?.[1]);
+    assert.ok(names.length > 0 && names.every(Boolean), `no test named: ${cells[0]}`);
+    for (const name of names) assert.ok(tests.includes(`test('${name}'`) || tests.includes(`test("${name}"`), `no such test: ${name}`);
     assert.ok(cells[4].length > 20, `nothing is said about what is left open: ${cells[0]}`);
   }
 });

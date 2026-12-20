@@ -53,6 +53,7 @@ async function start(t, { visitorHeader = 'x-visitor' } = {}) {
   const originalError = console.error;
   console.error = (line) => errors.push(String(line));
   const app = createApp({
+    plainUploads: true,
     store, wallet, network: 'test', folders: {}, ticketSecret: 'secret', now, transit, visitorHeader,
     onRestore: (id) => worker.rescan(id),
     price: { quote: async () => ({ tenge: 500, zatoshis: PRICE, usdPerZec: 686 }) },

@@ -145,7 +145,7 @@ export class PaymentWatcher {
       touched.set(order.id, order);
       entry.order = order;
     }
-    this.#lookAgain(touched);
+    this.#lookAgain(touched, caughtUp);
 
     for (const order of touched.values()) {
       const entry = this.#orders.get(order.id);
@@ -155,16 +155,20 @@ export class PaymentWatcher {
       const returnable = caughtUp ? [...entry.outputs].filter(([, output]) => this.#isReturnable(output)) : [];
       for (const [id] of returnable) this.#counted.add(id);
       const arrived = sum(returnable.map(([, output]) => output));
-      const report = `${state}:${received}:${arrived}`;
+      const report = `${state}:${received}:${arrived}:${caughtUp}`;
       if (entry.reported === report) continue;
       const orderKey = state === 'paid' ? entry.orderKey : undefined;
       const paying = [...entry.outputs.values()].filter(({ problem }) => !problem);
       const txids = [...new Set(paying.map(({ txid }) => txid))];
       const block = Math.max(...paying.map((output) => output.block ?? 0)) || null;
-      await this.#onUpdate({ order, state, received, arrived, orderKey, txids, block });
-      // The key and the rest are not needed any more, so they do not stay here.
-      if (state === 'paid') this.#orders.set(order.id, { outputs: new Map(), reported: 'paid' });
-      else entry.reported = report;
+      await this.#onUpdate({ order, state, received, arrived, orderKey, txids, block, caughtUp });
+      // The key and the rest are not needed any more once caught up, so they do not stay here.
+      if (state === 'paid' && caughtUp) this.#orders.set(order.id, { outputs: new Map(), reported: 'paid' });
+      else {
+        if (state === 'paid') entry.orderKey = undefined;
+        entry.behind = !caughtUp;
+        entry.reported = report;
+      }
     }
 
     for (const [id, refund] of this.#refunded) {
@@ -180,8 +184,10 @@ export class PaymentWatcher {
   // What changes with time alone. The wallet repeats an unconfirmed payment every
   // time: one that has been gone for long expired, and its customer must be able
   // to pay again.
-  #lookAgain(touched) {
-    for (const { outputs, order } of this.#orders.values()) {
+  #lookAgain(touched, caughtUp) {
+    for (const entry of this.#orders.values()) {
+      const { outputs, order } = entry;
+      if (caughtUp && entry.behind && order) touched.set(order.id, order);
       for (const [id, { problem, confirmations, seenAt }] of outputs) {
         const expired = confirmations === 0 && this.#now() - seenAt >= FORGET_MS;
         if (expired) outputs.delete(id);
