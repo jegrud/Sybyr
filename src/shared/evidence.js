@@ -23,3 +23,13 @@ export async function tryToOpen(sent, key) {
   const [wrong, right] = [await open(createOrderKey()), await open(fromBase64Url(key))];
   return { wrong, firstLine: right?.split('\n').find((line) => line.trim()) ?? null };
 }
+
+// Flips one bit in a copy of the sent ciphertext and tries to open it with the
+// real key. AES-GCM refuses any modification, even a single bit.
+export async function tryTampered(sent, key) {
+  const sealed = fromBase64Url(sent.document);
+  if (sealed.length === 0) return null;
+  const copy = new Uint8Array(sealed);
+  copy[copy.length - 1] ^= 1;
+  return unseal(fromBase64Url(key), 'document', copy).catch(() => null);
+}

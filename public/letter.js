@@ -106,10 +106,20 @@ export function renderLetter(node, { findings, show, t, element }) {
     languages.append(button);
   }
 
+  let resetTimer = null;
   copy.addEventListener('click', async () => {
-    await navigator.clipboard.writeText(text.value);
-    copy.textContent = t('copied');
-    setTimeout(() => (copy.textContent = t('letterCopy')), 1_500);
+    let ok = false;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(text.value);
+      ok = true;
+    } catch {
+      text.focus?.();
+      text.select?.();
+    }
+    clearTimeout(resetTimer);
+    copy.textContent = t(ok ? 'copied' : 'copyManual');
+    resetTimer = setTimeout(() => (copy.textContent = t('letterCopy')), ok ? 1_500 : 3_000);
   });
   save.addEventListener('click', () => {
     // The byte order mark lets the simplest Windows editors read Cyrillic.

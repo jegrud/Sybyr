@@ -30,12 +30,22 @@
         <p class="lead" data-i18n="lead"></p>
       </section>
 
+      <nav id="stepper" class="stepper" data-i18n-label="stepsLabel">
+        <ol>
+          <li id="step-pill-write"><span class="step-num">1</span><span class="step-label" data-i18n="navStep1"></span></li>
+          <li id="step-pill-review"><span class="step-num">2</span><span class="step-label" data-i18n="navStep2"></span></li>
+          <li id="step-pill-pay"><span class="step-num">3</span><span class="step-label" data-i18n="navStep3"></span></li>
+          <li id="step-pill-result"><span class="step-num">4</span><span class="step-label" data-i18n="navStep4"></span></li>
+        </ol>
+      </nav>
+
       <p class="alert" id="alert" role="alert" hidden></p>
 
       <section id="step-write">
         <h2 data-i18n="step1" tabindex="-1"></h2>
         <textarea id="source" class="sheet" spellcheck="false" autocomplete="off"
           data-i18n-placeholder="placeholder" data-i18n-label="step1"></textarea>
+        <p id="live-redact" class="live-redact" role="status" aria-live="polite" hidden></p>
         <div class="actions">
           <button type="button" class="primary" id="to-review" data-i18n="toReview"></button>
           <button type="button" id="open-file" data-i18n="openFile"></button>
@@ -43,6 +53,7 @@
           <button type="button" id="see-example" data-i18n="seeExample"></button>
           <input type="file" id="file" accept=".pdf,.docx,.txt" hidden>
         </div>
+        <p class="note drop-hint" data-i18n="dropHint"></p>
         <details id="recover">
           <summary data-i18n="recover"></summary>
           <p data-i18n="recoverHelp"></p>
@@ -126,14 +137,70 @@
           <p data-i18n="backupHelp"></p>
           <dl id="backup-key" class="fields"></dl>
         </div>
-        <p class="note" id="proof" hidden></p>
-        <p class="note" id="cost" hidden></p>
+        <section id="receipt" class="receipt" hidden>
+          <h3 data-i18n="receiptTitle"></h3>
+          <ul id="receipt-checks" class="receipt-checks"></ul>
+          <p class="note" id="proof" hidden></p>
+          <p class="note" id="cost" hidden></p>
+        </section>
         <p class="note" data-i18n="disclaimer"></p>
         <div class="actions">
           <button type="button" class="primary" id="print" data-i18n="print"></button>
+          <button type="button" id="copy-report" data-i18n="copyReport"></button>
+          <button type="button" id="save-report" data-i18n="saveReport"></button>
           <button type="button" id="new-order" data-i18n="newOrder"></button>
         </div>
         <section id="letter" class="letter" hidden></section>
+      </section>
+
+      <section class="compare" id="compare">
+        <h2 data-i18n="compareTitle"></h2>
+        <div class="compare-grid">
+          <article class="compare-card compare-usual">
+            <h3 data-i18n="compareUsualTitle"></h3>
+            <ul>
+              <li data-i18n="compareUsual1"></li>
+              <li data-i18n="compareUsual2"></li>
+              <li data-i18n="compareUsual3"></li>
+            </ul>
+          </article>
+          <article class="compare-card compare-sybyr">
+            <h3 data-i18n="compareSybyrTitle"></h3>
+            <ul>
+              <li data-i18n="compareSybyr1"></li>
+              <li data-i18n="compareSybyr2"></li>
+              <li data-i18n="compareSybyr3"></li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section class="economics" id="economics" hidden>
+        <h2 data-i18n="econTitle"></h2>
+        <p class="note" data-i18n="econLead"></p>
+        <dl class="econ-grid">
+          <div>
+            <dt data-i18n="econPriceLabel"></dt>
+            <dd id="econ-price"></dd>
+            <dd class="econ-sub" id="econ-price-sub"></dd>
+          </div>
+          <div>
+            <dt data-i18n="econCostLabel"></dt>
+            <dd id="econ-cost"></dd>
+            <dd class="econ-sub" id="econ-cost-sub"></dd>
+          </div>
+          <div>
+            <dt data-i18n="econMarginLabel"></dt>
+            <dd id="econ-margin"></dd>
+            <dd class="econ-sub" id="econ-margin-sub"></dd>
+          </div>
+          <div>
+            <dt data-i18n="econChainLabel"></dt>
+            <dd id="econ-chain"></dd>
+            <dd class="econ-sub" id="econ-chain-sub"></dd>
+          </div>
+        </dl>
+        <p class="note econ-funding-note" id="econ-funding-note"></p>
       </section>
 
       <section class="who" id="who">

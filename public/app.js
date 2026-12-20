@@ -19,10 +19,13 @@ import {
   toBase64Url,
   unseal,
 } from './shared/envelope.js';
+import { countKinds } from './shared/evidence.js';
 import { redact, restore } from './shared/redact.js';
+import { formatReport } from './shared/report.js';
 import { buildPaymentUri, formatZec } from './shared/zip321.js';
 
 const POLL_MS = 2_000;
+const LIVE_REDACT_MS = 200;
 // Blocks come every 25 seconds on average, but now and then not for minutes.
 const SLOW_MS = 90_000;
 // A server that was asleep reads the chain first and cannot take an order yet.
@@ -32,6 +35,9 @@ const WAKING_MS = 3 * 60_000;
 const EXPLORER = 'https://testnet.zcashexplorer.app/transactions/';
 const MIN_CHARS = 80;
 const MAX_TEXT_BYTES = 2_000_000;
+// Measured real Overpay costs from samples/review-{en,ru,kk}.json (2.22, 2.25, 3.31 cents).
+const SAMPLE_COST_MIN_CENTS = 2.22;
+const SAMPLE_COST_MAX_CENTS = 3.31;
 const SAVED_ORDER = 'sybyr-order';
 const STEPS = ['write', 'review', 'pay', 'result'];
 const EXAMPLES = { ru: 'rental-ru', kk: 'rental-kk', en: 'rental-en' };
@@ -54,6 +60,8 @@ let exampleText = null; // Set while the field holds our example, unchanged.
 let review = null;
 let status = null; // { state, reason, demo, zatoshis, receivedZatoshis }
 let pollTimer = null;
+let liveTimer = null;
+let reportCopyTimer = null;
 let seenSince = null; // When this page first saw the payment wait for a block.
 let shownAlert = null;
 let placing = null; // AbortController for an order waiting for the server to wake up.
@@ -65,6 +73,35 @@ const t = (key, values = {}) =>
 // the language of the page.
 const kindLabel = (kind) => TEXTS[language].kinds[kind] ?? kind;
 
+function saveOrder() {
+  if (order?.address) sessionStorage.setItem(SAVED_ORDER, JSON.stringify(order));
+}
+
+function selectNodeText(node) {
+  if (!node) return;
+  if (typeof node.select === 'function') {
+    node.focus?.();
+    node.select();
+    return;
+  }
+  const range = document.createRange?.();
+  if (!range) return;
+  range.selectNodeContents(node);
+  const selection = getSelection();
+  selection?.removeAllRanges?.();
+  selection?.addRange?.(range);
+}
+
+async function copyText(text, fallbackNode = null) {
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    if (fallbackNode) selectNodeText(fallbackNode);
+    return false;
+  }
+}
 // Text always goes in as text, never as HTML: it comes from documents and AI.
 function element(tag, properties = {}, ...children) {
   const node = Object.assign(document.createElement(tag), properties);
@@ -83,8 +120,16 @@ function showAlert(key, values) {
 function showStep(step, { focus = true } = {}) {
   if (step !== 'review') placing?.abort();
   showAlert(null);
-  for (const name of STEPS) $(`step-${name}`).hidden = name !== step;
+  const active = STEPS.indexOf(step);
+  STEPS.forEach((name, index) => {
+    $(`step-${name}`).hidden = name !== step;
+    const pill = $(`step-pill-${name}`);
+    pill.dataset.state = index < active ? 'done' : index === active ? 'active' : 'todo';
+    if (index === active) pill.setAttribute('aria-current', 'step');
+    else pill.removeAttribute('aria-current');
+  });
   $('intro').hidden = step !== 'write';
+  $('compare').hidden = step !== 'write';
   if (focus) {
     const heading = $(`step-${step}`).querySelector('h2');
     heading.focus({ preventScroll: true });
@@ -96,6 +141,7 @@ function showStep(step, { focus = true } = {}) {
 
 function setLanguage(next) {
   language = next;
+  clearTimeout(reportCopyTimer);
   document.documentElement.lang = next;
   document.title = t('pageTitle');
   for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
@@ -107,6 +153,7 @@ function setLanguage(next) {
     button.setAttribute('aria-pressed', String(button.dataset.language === next));
   }
   renderInfo();
+  updateLiveRedact();
   if (shownAlert) $('alert').textContent = t(shownAlert.key, shownAlert.values);
   if (redacted) renderPreview();
   if (order) renderPayment();
@@ -161,9 +208,91 @@ function renderInfo() {
     n: funding?.topUps,
     sum: ((funding?.toppedUpCents ?? 0) / 100).toFixed(2),
   });
+  renderEconomics();
+}
+
+function renderEconomics() {
+  $('economics').hidden = !info;
+  if (!info) return;
+  const unit = info.network === 'main' ? 'ZEC' : 'TAZ';
+  const priceUsd = info.priceCents ? ` · ~$${(info.priceCents / 100).toFixed(2)}` : '';
+  $('econ-price').textContent = `${info.tenge} ₸`;
+  $('econ-price-sub').textContent = `${formatZec(BigInt(info.zatoshis))} ${unit}${priceUsd}`;
+
+  const { completed = 0, spentCents = 0, onChain = 0 } = info.stats ?? {};
+  const hasLiveCost = completed > 0 && spentCents > 0;
+  const avgCents = hasLiveCost ? spentCents / completed : SAMPLE_COST_MAX_CENTS;
+  if (hasLiveCost) {
+    $('econ-cost').textContent = `$${(avgCents / 100).toFixed(2)}`;
+    $('econ-cost-sub').textContent = t('econCostLiveSub', { n: completed });
+  } else {
+    $('econ-cost').textContent = `$${(SAMPLE_COST_MIN_CENTS / 100).toFixed(2)}–$${(SAMPLE_COST_MAX_CENTS / 100).toFixed(2)}`;
+    $('econ-cost-sub').textContent = t('econCostSampleSub');
+  }
+
+  if (info.priceCents) {
+    const netCents = Math.max(0, info.priceCents - avgCents);
+    const ratio = Math.max(1, Math.floor(info.priceCents / avgCents));
+    $('econ-margin').textContent = `~$${(netCents / 100).toFixed(2)}`;
+    const marginKey = hasLiveCost
+      ? info.network === 'test'
+        ? 'econMarginLiveTest'
+        : 'econMarginLive'
+      : info.network === 'test'
+        ? 'econMarginSampleTest'
+        : 'econMarginSample';
+    $('econ-margin-sub').textContent = t(marginKey, { ratio });
+  } else {
+    $('econ-margin').textContent = '—';
+    $('econ-margin-sub').textContent = '';
+  }
+
+  $('econ-chain').textContent = String(onChain);
+  $('econ-chain-sub').textContent = t(info.network === 'test' ? 'econChainTest' : 'econChainMain');
+
+  const funding = info.funding;
+  if (funding?.enabled && funding.creditCents !== null) {
+    $('econ-funding-note').textContent = t(funding.simulated ? 'econFundingSim' : 'econFundingOn', {
+      credit: (funding.creditCents / 100).toFixed(2),
+      n: funding.topUps,
+      sum: (funding.toppedUpCents / 100).toFixed(2),
+    });
+  } else if (funding?.enabled) {
+    $('econ-funding-note').textContent = t(funding.simulated ? 'econFundingSimWait' : 'econFundingGuard');
+  } else {
+    $('econ-funding-note').textContent = t('econFundingOff');
+  }
 }
 
 // ---- step 1 and 2: the contract ----
+
+function updateLiveRedact() {
+  clearTimeout(liveTimer);
+  const node = $('live-redact');
+  const text = $('source').value.trim();
+  if (text.length < MIN_CHARS) {
+    node.hidden = true;
+    node.textContent = '';
+    return;
+  }
+  const max = info?.maxDocumentChars ?? 60_000;
+  if (text.length > max) {
+    node.dataset.tone = 'warn';
+    node.textContent = t('errorLong', { max });
+    node.hidden = false;
+    return;
+  }
+  const { entries } = redact(text);
+  if (entries.length > 0) {
+    const kinds = countKinds(entries).map(([kind, n]) => `${kindLabel(kind)}: ${n}`).join(', ');
+    node.dataset.tone = 'good';
+    node.textContent = t('liveRedactFound', { n: entries.length, kinds });
+  } else {
+    node.dataset.tone = 'neutral';
+    node.textContent = t('liveRedactNone');
+  }
+  node.hidden = false;
+}
 
 function openReview() {
   const text = $('source').value.trim();
@@ -235,6 +364,7 @@ async function readFile(file) {
       $('source').value = text;
     }
     showAlert(null);
+    updateLiveRedact();
   } catch (error) {
     showAlert(error.code === 'scan' ? 'errorScan' : 'errorFile');
   } finally {
@@ -303,9 +433,9 @@ async function createOrder() {
     placing = null;
     $('to-payment').disabled = false;
     // Our own example with the automatic hiding, so nothing in it is the visitor's.
-    order = { id, key: toBase64Url(key), entries, sent, isExample, ...created };
+    order = { id, key: toBase64Url(key), entries, sent, isExample, demoPaid: false, ...created };
     // This tab only: closing it erases the key.
-    sessionStorage.setItem(SAVED_ORDER, JSON.stringify(order));
+    saveOrder();
     status = { state: 'waiting' };
     openPayment();
   } catch (error) {
@@ -349,26 +479,29 @@ function drawQr(text) {
 }
 
 function copyField(label, value, shown = value, className = '') {
+  const code = element('code', { textContent: shown, title: value });
   const button = element('button', { type: 'button', textContent: t('copy') });
+  let resetTimer = null;
   button.addEventListener('click', async () => {
-    await navigator.clipboard.writeText(value);
-    button.textContent = t('copied');
-    setTimeout(() => (button.textContent = t('copy')), 1_500);
+    const ok = await copyText(value, code);
+    clearTimeout(resetTimer);
+    button.textContent = t(ok ? 'copied' : 'copyManual');
+    resetTimer = setTimeout(() => (button.textContent = t('copy')), ok ? 1_500 : 3_000);
   });
-  return [
-    element('dt', { textContent: t(label) }),
-    element('dd', { className }, element('code', { textContent: shown, title: value }), button),
-  ];
+  return [element('dt', { textContent: t(label) }), element('dd', { className }, code, button)];
 }
 
 // Everything on the page that holds the key or text of an order.
-const ORDER_PARTS = ['qr', 'fields', 'evidence', 'report', 'letter', 'preview', 'backup-key', 'proof'];
+const ORDER_PARTS = ['qr', 'fields', 'evidence', 'report', 'letter', 'preview', 'backup-key', 'proof', 'receipt-checks'];
 
 function clearOrder() {
   for (const id of ORDER_PARTS) $(id).replaceChildren();
   $('evidence').hidden = true;
   $('evidence').open = false;
+  $('receipt').hidden = true;
   $('proof').hidden = true;
+  $('cost').hidden = true;
+  $('cost').textContent = '';
   $('refund-address').value = '';
   $('wallet-link').removeAttribute('href');
 }
@@ -405,6 +538,9 @@ function renderDemo() {
 
 async function payDemo() {
   $('demo-pay').disabled = true;
+  // The key leaves this browser for our server right here; remember that even if the server sleeps later.
+  order.demoPaid = true;
+  saveOrder();
   try {
     const { demo } = await api('POST', '/demo-payment', { id: order.id, memo: buildMemo(fromBase64Url(order.key)) });
     status = { ...status, demo };
@@ -505,6 +641,10 @@ async function poll({ showPay = false } = {}) {
   try {
     const answer = await api('GET', `/orders/${id}`);
     if (order?.id !== id) return; // Cancelled while we were asking.
+    if (answer.demo && !order.demoPaid) {
+      order.demoPaid = true;
+      saveOrder();
+    }
     if (answer.state === 'done') {
       order.txids = answer.txids;
       review = JSON.parse(await unseal(fromBase64Url(key), 'answer', fromBase64Url(answer.answer)));
@@ -532,11 +672,13 @@ async function poll({ showPay = false } = {}) {
 
 // ---- step 4: the answer ----
 
+const showRestored = (text) =>
+  restore(text, order?.entries ?? []).replace(/\[(\p{L}+)_(\d+)\]/gu, (token, kind, number) =>
+    kind in TEXTS[language].kinds ? `[${kindLabel(kind)} ${number}]` : token,
+  );
+
 function renderReview() {
-  const show = (text) =>
-    restore(text, order.entries).replace(/\[(\p{L}+)_(\d+)\]/gu, (token, kind, number) =>
-      kind in TEXTS[language].kinds ? `[${kindLabel(kind)} ${number}]` : token,
-    );
+  const show = showRestored;
   const tally = element('ul', { className: 'tally' });
   for (const level of ['high', 'medium', 'low']) {
     const count = review.findings.filter((finding) => finding.severity === level).length;
@@ -595,11 +737,42 @@ function renderReviewInfo() {
     ]),
   );
   $('cost').hidden = !review.costCents;
-  $('cost').textContent = t('cost', {
-    cost: ((review.costCents ?? 0) / 100).toFixed(2),
-    model: review.model,
-    tenge: info?.tenge ?? 500,
-  });
+  const cost = ((review.costCents ?? 0) / 100).toFixed(2);
+  const tenge = info?.tenge ?? 500;
+  const ratio = info?.priceCents && review.costCents ? Math.round(info.priceCents / review.costCents) : 0;
+  if (ratio >= 2) {
+    $('cost').textContent = t(info?.network === 'test' ? 'costMarginTest' : 'costMargin', {
+      cost,
+      model: review.model,
+      tenge,
+      priceUsd: (info.priceCents / 100).toFixed(2),
+      ratio,
+    });
+  } else {
+    $('cost').textContent = t('cost', { cost, model: review.model, tenge });
+  }
+  // Pre-saved example has no real payment or server erasure to certify.
+  $('receipt').hidden = Boolean(order.saved);
+  if (!$('receipt').hidden) {
+    const privacyLine = order.address
+      ? order.entries.length > 0
+        ? t('receiptHidden', {
+            n: order.entries.length,
+            kinds: countKinds(order.entries).map(([kind, n]) => `${kindLabel(kind)}: ${n}`).join(', '),
+          })
+        : t('receiptNoHidden')
+      : t('receiptRecovered');
+    const keyLine = order.demoPaid
+      ? t('receiptKeyDemo')
+      : order.address
+        ? t('receiptKeyMemo')
+        : t('receiptKeyRecovered');
+    $('receipt-checks').replaceChildren(
+      element('li', { textContent: privacyLine }),
+      element('li', { textContent: keyLine }),
+      element('li', { textContent: t('receiptErased') }),
+    );
+  }
 }
 
 // A review of our example that the AI wrote earlier, for a look without paying.
@@ -631,6 +804,7 @@ async function discard() {
   redacted = null;
   sessionStorage.removeItem(SAVED_ORDER);
   $('source').value = '';
+  updateLiveRedact();
   clearOrder();
   showStep('write');
   if (!id) return;
@@ -643,6 +817,21 @@ async function discard() {
 for (const button of document.querySelectorAll('[data-language]')) {
   button.addEventListener('click', () => setLanguage(button.dataset.language));
 }
+$('source').addEventListener('input', () => {
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(updateLiveRedact, LIVE_REDACT_MS);
+});
+$('source').addEventListener('dragover', (event) => {
+  event.preventDefault();
+  $('source').classList.toggle('dragging', true);
+});
+$('source').addEventListener('dragleave', () => $('source').classList.toggle('dragging', false));
+$('source').addEventListener('drop', (event) => {
+  event.preventDefault();
+  $('source').classList.toggle('dragging', false);
+  const [file] = event.dataTransfer?.files ?? [];
+  if (file) readFile(file);
+});
 $('to-review').addEventListener('click', openReview);
 $('open-file').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', () => {
@@ -657,6 +846,7 @@ $('use-example').addEventListener('click', async () => {
     $('source').value = await response.text();
     exampleText = redact($('source').value.trim()).text;
     showAlert(null);
+    updateLiveRedact();
   } catch {
     showAlert('errorServer');
   }
@@ -671,6 +861,25 @@ $('demo-pay').addEventListener('click', payDemo);
 $('refund-send').addEventListener('click', askRefund);
 $('new-order').addEventListener('click', discard);
 $('print').addEventListener('click', () => print());
+$('copy-report').addEventListener('click', async () => {
+  if (!review) return;
+  const ok = await copyText(formatReport({ review, show: showRestored, t }));
+  clearTimeout(reportCopyTimer);
+  if (!ok) {
+    showAlert('copyFailed');
+    return;
+  }
+  $('copy-report').textContent = t('copied');
+  reportCopyTimer = setTimeout(() => ($('copy-report').textContent = t('copyReport')), 1_500);
+});
+$('save-report').addEventListener('click', () => {
+  if (!review) return;
+  const text = formatReport({ review, show: showRestored, t });
+  // The byte order mark lets the simplest Windows editors read Cyrillic.
+  const url = URL.createObjectURL(new Blob(['\uFEFF', text.replaceAll('\n', '\r\n')], { type: 'text/plain' }));
+  element('a', { href: url, download: 'sybyr-review.txt' }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+});
 
 // Leaving the tab loses the hidden data, so ask first while an order is open.
 addEventListener('beforeunload', (event) => {

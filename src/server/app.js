@@ -149,6 +149,7 @@ export function createApp({
     const { tenge, zatoshis, usdPerZec } = await price.quote();
     const { completed, earnedZatoshis, spentCents } = store.stats;
     const earnedCents = (Number(earnedZatoshis) / 1e8) * usdPerZec * 100;
+    const priceCents = Math.round((Number(zatoshis) / 1e8) * usdPerZec * 100);
     return {
       network,
       temporary,
@@ -160,6 +161,7 @@ export function createApp({
       refunds: refunder?.available ?? false,
       tenge,
       zatoshis: String(zatoshis),
+      priceCents,
       maxDocumentChars: MAX_DOCUMENT_CHARS,
       stats: { completed, earnedCents, spentCents, onChain: countOrders((zatoshis * 4n) / 5n) },
       funding: treasury?.summary ?? null,

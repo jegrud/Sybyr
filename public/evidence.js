@@ -2,7 +2,7 @@
 // It shows the request itself, kept since the moment it was sent, and never
 // puts it together a second time for display.
 
-import { countKinds, ends, tryToOpen } from './shared/evidence.js';
+import { countKinds, ends, tryTampered, tryToOpen } from './shared/evidence.js';
 
 export function renderEvidence(node, { order, t, kindLabel, element }) {
   node.hidden = !order?.sent;
@@ -21,13 +21,19 @@ export function renderEvidence(node, { order, t, kindLabel, element }) {
   });
 
   const check = element('button', { type: 'button', textContent: t('sentCheck') });
-  const result = element('ul', { hidden: true });
+  const result = element('ul', { className: 'evidence-result', hidden: true });
   result.setAttribute('role', 'status');
   check.addEventListener('click', async () => {
-    const { wrong, firstLine } = await tryToOpen(sent, key);
+    const [{ wrong, firstLine }, tampered] = await Promise.all([tryToOpen(sent, key), tryTampered(sent, key)]);
+    const line = (ok, text) => {
+      const item = element('li', { textContent: text });
+      item.dataset.tone = ok ? 'good' : 'problem';
+      return item;
+    };
     result.replaceChildren(
-      element('li', { textContent: t(wrong === null ? 'sentWrongKey' : 'sentBroken') }),
-      element('li', { textContent: firstLine === null ? t('sentBroken') : t('sentRightKey', { line: firstLine }) }),
+      line(wrong === null, t(wrong === null ? 'sentWrongKey' : 'sentBroken')),
+      line(tampered === null, t(tampered === null ? 'sentTampered' : 'sentBroken')),
+      line(firstLine !== null, firstLine === null ? t('sentBroken') : t('sentRightKey', { line: firstLine })),
     );
     result.hidden = false;
   });

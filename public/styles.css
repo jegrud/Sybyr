@@ -62,6 +62,52 @@ h2:focus { outline: none; }
 .lead { max-width: 42rem; margin: 0; font-size: 1.1875rem; color: var(--muted); }
 .note { color: var(--muted); font-size: .9375rem; }
 
+.stepper { margin: 1.5rem 0 0; }
+.stepper ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.stepper li {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+  padding: .5rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: .375rem;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: .9375rem;
+  font-weight: 600;
+}
+.stepper .step-num {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--ground);
+  color: var(--muted);
+  font-size: .8125rem;
+  font-weight: 700;
+}
+.stepper li[data-state="active"] { border-color: var(--accent); color: var(--ink); }
+.stepper li[data-state="active"] .step-num { background: var(--accent); color: #fff; }
+.stepper li[data-state="done"] { border-color: var(--accent); color: var(--accent); }
+.stepper li[data-state="done"] .step-num { background: var(--low); color: var(--accent-strong); }
+
+.live-redact {
+  margin: .75rem 0 0;
+  padding: .625rem .875rem;
+  border: 1px solid var(--line);
+  border-radius: .375rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: .9375rem;
+}
+.live-redact[data-tone="good"] { border-color: var(--accent); background: #eff7f5; color: var(--accent-strong); font-weight: 600; }
+.live-redact[data-tone="warn"] { border-color: var(--danger); color: var(--danger); }
+.sheet.dragging { border-color: var(--accent); outline: 2px dashed var(--accent); outline-offset: -4px; }
+.drop-hint { margin: -.5rem 0 0; }
+
 .sheet {
   display: block;
   width: 100%;
@@ -143,6 +189,34 @@ details li { margin: .375rem 0; overflow-wrap: anywhere; }
 .evidence dd p { margin: .25rem 0 0; color: var(--muted); font-size: .9375rem; }
 .evidence code { font: .9375rem/1.45 Consolas, "Cascadia Mono", monospace; }
 .evidence dd button { display: flex; min-height: 2.25rem; margin-top: .5rem; padding: 0 .75rem; font-size: .9375rem; }
+.evidence-result { margin: .75rem 0 0; padding: 0; list-style: none; }
+.evidence-result li { margin: .375rem 0; padding: .5rem .75rem; border-radius: .375rem; background: var(--paper); border: 1px solid var(--line); }
+.evidence-result li[data-tone="good"] { border-color: var(--accent); color: var(--accent-strong); }
+.evidence-result li[data-tone="problem"] { border-color: var(--danger); color: var(--danger); }
+
+.receipt { margin: 1.75rem 0; padding: 1.25rem 1.5rem; border: 1px solid var(--accent); border-radius: .5rem; background: var(--paper); }
+.receipt h3 { margin: 0 0 .75rem; }
+.receipt-checks { margin: 0 0 .75rem; padding-left: 1.25rem; }
+.receipt-checks li { margin: .375rem 0; }
+.receipt .note { margin: .5rem 0 0; }
+
+.compare { margin-top: 3rem; padding-top: .25rem; border-top: 1px solid var(--line); }
+.compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 1rem; }
+.compare-card { padding: 1.125rem 1.25rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
+.compare-card h3 { margin: 0 0 .75rem; font-size: 1.0625rem; }
+.compare-card ul { margin: 0; padding-left: 1.25rem; }
+.compare-card li { margin: .375rem 0; color: var(--muted); font-size: .9688rem; }
+.compare-sybyr { border-color: var(--accent); }
+.compare-sybyr h3 { color: var(--accent-strong); }
+.compare-sybyr li { color: var(--ink); }
+
+.economics { margin-top: 3rem; padding-top: .25rem; border-top: 1px solid var(--line); }
+.econ-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11.5rem, 100%), 1fr)); gap: .875rem; margin: 1rem 0 0; }
+.econ-grid > div { padding: 1rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
+.econ-grid dt { color: var(--muted); font-size: .875rem; font-weight: 600; }
+.econ-grid dd { margin: .375rem 0 0; font-size: 1.25rem; font-weight: 750; color: var(--ink); overflow-wrap: anywhere; }
+.econ-grid .econ-sub { margin-top: .25rem; font-size: .875rem; font-weight: 400; color: var(--muted); }
+.econ-funding-note { margin: .875rem 0 0; }
 
 .letter { margin-top: 2.5rem; padding-top: .25rem; border-top: 1px solid var(--line); }
 .letter-choice { margin: 1rem 0; padding: 0; list-style: none; }
@@ -201,6 +275,24 @@ footer { padding-top: 1.5rem; padding-bottom: 3rem; color: var(--muted); font-si
 /* On a phone the wallet is usually on the same screen as the page, so the link
    comes first and the code for another device last. */
 @media (max-width: 42rem) {
+  .top { padding-top: .75rem; }
+  .testnet { margin-top: .75rem; padding: .5rem .75rem; font-size: .875rem; }
+  #temporary { margin: .5rem 0 0; font-size: .875rem; line-height: 1.4; }
+  h1 { margin: 1rem 0 .5rem; font-size: 1.75rem; }
+  h2 { margin: 1rem 0 .5rem; font-size: 1.25rem; }
+  .lead { font-size: 1rem; line-height: 1.45; }
+  .stepper { margin-top: .75rem; }
+  .stepper ol { display: flex; align-items: center; gap: .375rem; }
+  .stepper li { flex: none; padding: .375rem .5rem; font-size: .875rem; }
+  .stepper li[data-state="active"] { flex: 1 1 auto; }
+  .stepper li:not([data-state="active"]) .step-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .payment { display: flex; flex-direction: column; gap: 1.25rem; align-items: stretch; }
   .payment .fields { order: -1; display: flex; flex-direction: column; }
   .fields .button { order: -1; margin-bottom: 1rem; border-color: var(--accent); background: var(--accent); color: #fff; }
@@ -214,7 +306,7 @@ footer { padding-top: 1.5rem; padding-bottom: 3rem; color: var(--muted); font-si
 
 @media print {
   body { background: #fff; }
-  .top .languages, .testnet, #intro, .who, .letter, .backup, #proof, #cost, footer, .actions { display: none; }
+  .top .languages, .testnet, #intro, .stepper, .compare, .economics, .who, .letter, .backup, .receipt, #proof, #cost, footer, .actions { display: none; }
   .findings { border: 0; }
   .finding { break-inside: avoid; padding-inline: 0; }
   .finding mark, .tally li, .finding .level { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

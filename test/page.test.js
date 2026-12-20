@@ -46,6 +46,7 @@ const INFO = {
   refunds: true,
   tenge: 500,
   zatoshis: '160000',
+  priceCents: 108,
   maxDocumentChars: 60_000,
   stats: { completed: 1, earnedCents: 108, spentCents: 2, onChain: 5 },
   funding: { enabled: false, simulated: true, creditCents: null, topUps: 0, toppedUpCents: 0 },
@@ -113,8 +114,8 @@ function createElement(tag) {
       list.push(handler);
       listeners.set(event, list);
     },
-    async dispatch(event) {
-      for (const handler of listeners.get(event) ?? []) await handler({ target: node });
+    async dispatch(event, payload = {}) {
+      for (const handler of listeners.get(event) ?? []) await handler({ target: node, preventDefault() {}, ...payload });
     },
     click() {
       return node.dispatch('click');
@@ -124,6 +125,13 @@ function createElement(tag) {
       return null;
     },
     focus() {},
+    ...(tag === 'textarea' || tag === 'input'
+      ? {
+          select() {
+            node.selected = true;
+          },
+        }
+      : {}),
     scrollIntoView() {},
     contains() {
       return false;
@@ -133,9 +141,12 @@ function createElement(tag) {
 }
 
 let run = 0;
+const NATIVE_SET_TIMEOUT = globalThis.setTimeout;
+const NATIVE_CLEAR_TIMEOUT = globalThis.clearTimeout;
+const NATIVE_FETCH = globalThis.fetch;
 
 // Boots a fresh copy of public/app.js against the ids declared in index.html.
-async function openPage(t, { fetch: handleFetch }) {
+async function openPage(t, { fetch: handleFetch, initialStorage = null, clipboardWrite = null }) {
   const elements = new Map();
   const byAttr = { i18n: [], i18nLabel: [], language: [] };
   for (const [, tag, raw] of HTML.matchAll(/<([a-z0-9]+)\b([^>]*)>/gi)) {
@@ -165,11 +176,9 @@ async function openPage(t, { fetch: handleFetch }) {
     }
   }
 
-  const storage = new Map();
+  const storage = initialStorage ?? new Map();
+  const selectedNodes = [];
   const scheduled = new Set();
-  const realSetTimeout = globalThis.setTimeout;
-  const realClearTimeout = globalThis.clearTimeout;
-  const realFetch = globalThis.fetch;
   const savedGlobals = new Map();
   const setGlobal = (name, value) => {
     savedGlobals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
@@ -191,16 +200,28 @@ async function openPage(t, { fetch: handleFetch }) {
     },
     createElement,
     createElementNS: (_, tag) => createElement(tag),
+    createRange: () => ({
+      selectNodeContents: (node) => selectedNodes.push(node),
+    }),
   });
   setGlobal('sessionStorage', {
     getItem: (key) => storage.get(key) ?? null,
     setItem: (key, value) => storage.set(key, String(value)),
     removeItem: (key) => storage.delete(key),
   });
-  setGlobal('navigator', { languages: ['ru'], clipboard: { writeText: async () => {} } });
+  const copied = [];
+  setGlobal('navigator', {
+    languages: ['ru'],
+    clipboard: {
+      writeText: async (text) => {
+        if (clipboardWrite) return clipboardWrite(text);
+        copied.push(text);
+      },
+    },
+  });
   setGlobal('isSecureContext', true);
   setGlobal('addEventListener', () => {});
-  setGlobal('getSelection', () => ({ rangeCount: 0, toString: () => '' }));
+  setGlobal('getSelection', () => ({ rangeCount: 0, toString: () => '', removeAllRanges() {}, addRange() {} }));
   setGlobal('print', () => {});
   let loading = 0;
   setGlobal('fetch', async (...request) => {
@@ -220,7 +241,7 @@ async function openPage(t, { fetch: handleFetch }) {
       pendingTimers.push(entry);
       return entry;
     }
-    const id = realSetTimeout(() => {
+    const id = NATIVE_SET_TIMEOUT(() => {
       scheduled.delete(id);
       fn();
     }, ms);
@@ -233,24 +254,28 @@ async function openPage(t, { fetch: handleFetch }) {
       return;
     }
     scheduled.delete(id);
-    realClearTimeout(id);
+    NATIVE_CLEAR_TIMEOUT(id);
   });
 
-  const tick = () => new Promise((resolve) => realSetTimeout(resolve, 1));
+  const tick = () => new Promise((resolve) => NATIVE_SET_TIMEOUT(resolve, 1));
 
-  t.after(async () => {
+  let closed = false;
+  const close = async () => {
+    if (closed) return;
+    closed = true;
     // The page may still be reading an answer. Without its document it would
     // fail after the test, which Node 22 counts against the whole file.
     for (let i = 0; i < 20 && loading > 0; i += 1) await tick();
     for (let i = 0; i < 3; i += 1) await tick();
-    for (const id of scheduled) realClearTimeout(id);
+    for (const id of scheduled) NATIVE_CLEAR_TIMEOUT(id);
     scheduled.clear();
-    globalThis.fetch = realFetch;
+    globalThis.fetch = NATIVE_FETCH;
     for (const [name, descriptor] of savedGlobals) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);
       else delete globalThis[name];
     }
-  });
+  };
+  t.after(close);
 
   const waitUntil = async (condition, label = 'condition') => {
     for (let i = 0; i < 200; i += 1) {
@@ -267,14 +292,24 @@ async function openPage(t, { fetch: handleFetch }) {
     $: (id) => elements.get(id),
     languageButton: (code) => byAttr.language.find((button) => button.dataset.language === code),
     storage,
+    copied,
+    selectedNodes,
     setManualTimers: (on) => (manualTimers = on),
     fireTimers: async () => {
       const due = pendingTimers.splice(0).filter((entry) => !entry.cleared);
       for (const entry of due) entry.fn();
       await tick();
     },
+    // Keeps firing: a slow machine may set its next timer only after the first try.
+    fireUntil: (condition, label) =>
+      waitUntil(() => {
+        if (condition()) return true;
+        for (const entry of pendingTimers.splice(0)) if (!entry.cleared) entry.fn();
+        return false;
+      }, label),
     waitUntil,
     tick,
+    close,
   };
 }
 
@@ -353,8 +388,7 @@ test('clicking Back while the server is waking cancels the pending order instead
   assert.equal(page.$('alert').textContent, TEXTS.en.waking);
 
   // Fire retry timer -> second attempt hangs in-flight -> user clicks Back.
-  await page.fireTimers();
-  await page.waitUntil(() => orderAttempts === 2, 'second order attempt');
+  await page.fireUntil(() => orderAttempts === 2, 'second order attempt');
   await page.$('back').click();
   await placing;
   assert.equal(page.$('step-write').hidden, false);
@@ -586,4 +620,306 @@ test('opening a missing order by memo shows its real status on the payment step'
   await page.$('recover-open').click();
   await page.waitUntil(() => !page.$('step-pay').hidden, 'payment step with lost status');
   assert.equal(page.$('status').textContent, TEXTS.ru.state_lost);
+});
+
+test('live redaction preview counts personal data locally without showing values, and updates on language or drop', async (t) => {
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  assert.equal(page.$('live-redact').hidden, true);
+  await page.$('use-example').click();
+  await page.waitUntil(() => !page.$('live-redact').hidden, 'live redaction strip');
+  assert.equal(page.$('live-redact').dataset.tone, 'good');
+  assert.ok(page.$('live-redact').textContent.includes('ИИН'));
+  assert.ok(!page.$('live-redact').textContent.includes('850412300123'), 'raw personal data must never appear');
+
+  // Language switch translates both the summary and the category labels.
+  await page.languageButton('en').click();
+  assert.ok(page.$('live-redact').textContent.includes('ID NUMBER'));
+  await page.languageButton('kk').click();
+  assert.ok(page.$('live-redact').textContent.includes('ЖСН'));
+
+  // Drag-and-drop reads a dropped text file and clears the drag highlight.
+  await page.$('source').dispatch('dragover');
+  assert.equal(page.$('source').classList.contains('dragging'), true);
+  const plainContract = new File(['Настоящий договор заключён на двенадцать месяцев с оплатой первого числа каждого месяца. '.repeat(2)], 'plain.txt');
+  await page.$('source').dispatch('drop', { dataTransfer: { files: [plainContract] } });
+  await page.waitUntil(() => page.$('live-redact').dataset.tone === 'neutral', 'neutral live redact after plain drop');
+  assert.equal(page.$('source').classList.contains('dragging'), false);
+  assert.equal(page.$('live-redact').textContent, TEXTS.kk.liveRedactNone);
+
+  // Oversized text warns without crashing.
+  page.$('source').value = 'а'.repeat(60_001);
+  page.setManualTimers(true);
+  await page.$('source').dispatch('input');
+  await page.fireTimers();
+  assert.equal(page.$('live-redact').dataset.tone, 'warn');
+});
+
+test('stepper, comparison, live economics, 3-part ciphertext check, receipt and report copy work end to end', async (t) => {
+  const review = {
+    isContract: true,
+    documentType: 'Договор аренды',
+    summary: 'Высокий риск.',
+    findings: [{ severity: 'high', quote: 'Залог не возвращается', problem: 'Потеря залога.', suggestion: 'Вернуть залог.' }],
+    missing: ['Акт приёма-передачи'],
+    costCents: 2,
+    model: 'claude',
+  };
+  let orderKey = null;
+  let orderId = null;
+  let paid = false;
+  const txid = 'f'.repeat(64);
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/samples/review-ru.json') return json(200, review);
+      if (url === '/api/orders') {
+        const body = JSON.parse(options.body);
+        orderId = body.id;
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url === `/api/orders/${orderId}`) {
+        if (!paid) return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0' });
+        const answer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify(review)));
+        return json(200, { state: 'done', answer, txids: [txid] });
+      }
+      return json(200, { state: 'deleted' });
+    },
+  });
+
+  await page.waitUntil(() => !page.$('economics').hidden, 'economics panel');
+  assert.equal(page.$('econ-price').textContent, '500 ₸');
+  assert.ok(page.$('econ-price-sub').textContent.includes('$1.08'));
+  assert.equal(page.$('econ-cost').textContent, '$0.02');
+  assert.ok(page.$('econ-margin').textContent.includes('$1.06'));
+  assert.equal(page.$('econ-chain').textContent, '5');
+  assert.equal(page.$('econ-funding-note').textContent, TEXTS.ru.econFundingOff);
+  assert.equal(page.$('step-pill-write').dataset.state, 'active');
+  assert.equal(page.$('compare').hidden, false);
+
+  // Saved unpaid example hides the payment receipt.
+  await page.$('see-example').click();
+  await page.waitUntil(() => !page.$('step-result').hidden, 'saved example');
+  assert.equal(page.$('receipt').hidden, true, 'pre-saved example must not show a payment receipt');
+  await page.$('new-order').click();
+
+  // Real order flow: step 1 -> step 2 -> step 3.
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  assert.equal(page.$('step-pill-write').dataset.state, 'done');
+  assert.equal(page.$('step-pill-review').dataset.state, 'active');
+  assert.equal(page.$('compare').hidden, true);
+
+  page.setManualTimers(true);
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'payment step');
+  assert.equal(page.$('step-pill-pay').dataset.state, 'active');
+
+  // Run the interactive ciphertext & 1-byte tamper check in #evidence.
+  const checkButton = page.$('evidence').children.find((node) => node?.tagName === 'BUTTON');
+  const checkResult = page.$('evidence').children.find((node) => node?.tagName === 'UL');
+  assert.ok(checkButton && checkResult);
+  await checkButton.click();
+  await page.waitUntil(() => !checkResult.hidden, 'ciphertext verification results');
+  assert.equal(checkResult.children.length, 3);
+  assert.equal(checkResult.children[0].textContent, TEXTS.ru.sentWrongKey);
+  assert.equal(checkResult.children[1].textContent, TEXTS.ru.sentTampered);
+  assert.equal(checkResult.children[1].dataset.tone, 'good');
+
+  // Complete the order and verify the privacy & economics receipt and report copy.
+  const saved = JSON.parse(page.storage.get('sybyr-order'));
+  orderKey = Uint8Array.from(atob(saved.key.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+  paid = true;
+  await page.fireUntil(() => !page.$('step-result').hidden, 'completed review');
+  assert.equal(page.$('step-pill-result').dataset.state, 'active');
+  assert.equal(page.$('receipt').hidden, false);
+  assert.equal(page.$('receipt-checks').children.length, 3);
+  assert.ok(page.$('cost').textContent.includes('54×'), 'should display real price/AI-cost ratio');
+  assert.ok(page.$('proof').textContent.includes(txid.slice(0, 12)));
+
+  await page.$('copy-report').click();
+  assert.equal(page.copied.length, 1);
+  assert.ok(page.copied[0].includes('Договор аренды'));
+  assert.ok(page.copied[0].includes('Залог не возвращается'));
+  assert.ok(page.copied[0].includes('Акт приёма-передачи'));
+  assert.equal(page.$('copy-report').textContent, TEXTS.ru.copied);
+
+  await page.$('new-order').click();
+  assert.equal(page.$('receipt').hidden, true);
+  assert.equal(page.$('live-redact').hidden, true);
+});
+
+test('economics panel renders active auto-refill states and report download creates a UTF-8 file', async (t) => {
+  const key = createOrderKey();
+  const id = await deriveOrderId(key);
+  const review = { isContract: true, documentType: 'NDA', summary: 'Ок.', findings: [], missing: [], costCents: 2, model: 'm' };
+  const answer = toBase64Url(await seal(key, 'answer', JSON.stringify(review)));
+  const activeInfo = {
+    ...INFO,
+    network: 'main',
+    temporary: false,
+    stats: { completed: 0, earnedCents: 0, spentCents: 0, onChain: 12 },
+    funding: { enabled: true, simulated: false, creditCents: 1250, topUps: 2, toppedUpCents: 400 },
+  };
+  let savedBlob = null;
+  const origCreate = URL.createObjectURL;
+  const origRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = (blob) => {
+    savedBlob = blob;
+    return 'blob:report';
+  };
+  URL.revokeObjectURL = () => {};
+  t.after(() => {
+    URL.createObjectURL = origCreate;
+    URL.revokeObjectURL = origRevoke;
+  });
+
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, activeInfo);
+      if (url === `/api/orders/${id}`) return json(200, { state: 'done', answer, txids: ['e'.repeat(64)] });
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  await page.waitUntil(() => !page.$('economics').hidden, 'active economics panel');
+  assert.equal(page.$('econ-chain').textContent, '12');
+  assert.equal(page.$('econ-chain-sub').textContent, TEXTS.ru.econChainMain);
+  assert.equal(page.$('econ-cost').textContent, '$0.02–$0.03');
+  assert.equal(page.$('econ-cost-sub').textContent, TEXTS.ru.econCostSampleSub);
+  assert.ok(page.$('econ-margin').textContent.includes('$1.05'));
+  assert.ok(page.$('econ-funding-note').textContent.includes('$12.50'));
+  assert.ok(page.$('econ-funding-note').textContent.includes('$4.00'));
+
+  // Memo-recovered review shows the recovered privacy and key lines and saves a BOM-prefixed .txt file.
+  page.$('recover-memo').value = buildMemo(key);
+  await page.$('recover-open').click();
+  await page.waitUntil(() => !page.$('step-result').hidden, 'recovered review');
+  assert.equal(page.$('receipt').hidden, false);
+  assert.equal(page.$('receipt-checks').children[0].textContent, TEXTS.ru.receiptRecovered);
+  assert.equal(page.$('receipt-checks').children[1].textContent, TEXTS.ru.receiptKeyRecovered);
+  assert.equal(page.$('proof').hidden, true, 'testnet explorer link stays hidden on mainnet');
+
+  await page.$('save-report').click();
+  assert.ok(savedBlob instanceof Blob);
+  const content = await savedBlob.text();
+  assert.ok(content.includes('NDA'));
+  assert.ok(content.includes(TEXTS.ru.noFindings));
+});
+
+test('demo-paid order remembers across reload that the key passed through our server', async (t) => {
+  const review = { isContract: true, documentType: 'Аренда', summary: 'Ок.', findings: [], missing: [], costCents: 2, model: 'm' };
+  let orderId = null;
+  let orderKey = null;
+  let done = false;
+  const sharedStorage = new Map();
+  const handleFetch = async (url, options = {}) => {
+    if (url === '/api/info') return json(200, INFO);
+    if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+    if (url === '/api/orders') {
+      orderId = JSON.parse(options.body).id;
+      return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+    }
+    if (url === '/api/demo-payment') return json(202, { demo: 'sending' });
+    if (url === `/api/orders/${orderId}`) {
+      if (!done) return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0', demo: 'sending' });
+      const answer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify(review)));
+      // After a server sleep, demo is no longer reported by the server.
+      return json(200, { state: 'done', answer, txids: ['a'.repeat(64)], demo: null });
+    }
+    return json(404, { error: 'not_found' });
+  };
+
+  const first = await openPage(t, { fetch: handleFetch, initialStorage: sharedStorage });
+  first.setManualTimers(true);
+  await first.$('use-example').click();
+  await first.$('to-review').click();
+  await first.$('to-payment').click();
+  await first.waitUntil(() => !first.$('demo').hidden, 'demo payment button');
+  await first.$('demo-pay').click();
+
+  const saved = JSON.parse(sharedStorage.get('sybyr-order'));
+  assert.equal(saved.demoPaid, true, 'demoPaid must be saved in sessionStorage');
+  orderKey = Uint8Array.from(atob(saved.key.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+
+  // Simulate full browser tab reload (fresh module instance, same sessionStorage, server forgot demo flag).
+  await first.close();
+  done = true;
+  const reloaded = await openPage(t, { fetch: handleFetch, initialStorage: sharedStorage });
+  await reloaded.waitUntil(() => !reloaded.$('step-result').hidden, 'reloaded finished review');
+  assert.equal(reloaded.$('receipt-checks').children[1].textContent, TEXTS.ru.receiptKeyDemo);
+  await reloaded.languageButton('en').click();
+  assert.equal(reloaded.$('receipt-checks').children[1].textContent, TEXTS.en.receiptKeyDemo);
+});
+
+test('clipboard permission errors fall back cleanly instead of failing silently', async (t) => {
+  const review = {
+    isContract: true,
+    documentType: 'Аренда',
+    summary: 'Риск.',
+    findings: [{ severity: 'high', quote: 'Залог не возвращается', problem: 'Риск.', suggestion: 'Вернуть.' }],
+    missing: [],
+    costCents: 2,
+    model: 'm',
+  };
+  let orderId = null;
+  let orderKey = null;
+  let paid = false;
+  const denied = () => Promise.reject(Object.assign(new Error('Denied'), { name: 'NotAllowedError' }));
+  const page = await openPage(t, {
+    clipboardWrite: denied,
+    fetch: async (url, options = {}) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        orderId = JSON.parse(options.body).id;
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url === `/api/orders/${orderId}`) {
+        if (!paid) return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0' });
+        const answer = toBase64Url(await seal(orderKey, 'answer', JSON.stringify(review)));
+        return json(200, { state: 'done', answer, txids: [] });
+      }
+      return json(200, { state: 'deleted' });
+    },
+  });
+
+  page.setManualTimers(true);
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'payment step');
+
+  // 1) Payment copyField selects the code element and explains manual Ctrl+C.
+  const firstDd = page.$('fields').children.find((node) => node?.tagName === 'DD');
+  const fieldCopyButton = firstDd.children.find((node) => node?.tagName === 'BUTTON');
+  await fieldCopyButton.click();
+  assert.equal(fieldCopyButton.textContent, TEXTS.ru.copyManual);
+  assert.equal(page.selectedNodes.length, 1);
+
+  // Move to Step 4 to test #copy-report and letter copy.
+  const saved = JSON.parse(page.storage.get('sybyr-order'));
+  orderKey = Uint8Array.from(atob(saved.key.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+  paid = true;
+  await page.fireUntil(() => !page.$('step-result').hidden, 'result step');
+
+  // 2) Full report copy shows a clear alert pointing to Save .txt.
+  await page.$('copy-report').click();
+  assert.equal(page.$('alert').hidden, false);
+  assert.equal(page.$('alert').textContent, TEXTS.ru.copyFailed);
+
+  // 3) Letter copy selects the textarea and explains manual Ctrl+C.
+  const letterActions = page.$('letter').children.find((node) => node?.className === 'actions');
+  const letterCopyButton = letterActions.children[0];
+  const letterBox = page.$('letter').children.find((node) => node?.tagName === 'TEXTAREA');
+  await letterCopyButton.click();
+  assert.equal(letterCopyButton.textContent, TEXTS.ru.copyManual);
+  assert.equal(letterBox.selected, true);
 });

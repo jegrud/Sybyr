@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { countKinds, ends, tryToOpen } from '../src/shared/evidence.js';
+import { countKinds, ends, tryTampered, tryToOpen } from '../src/shared/evidence.js';
 import { createOrderKey, seal, toBase64Url } from '../src/shared/envelope.js';
 
 test('hidden values are counted by kind and never named', () => {
@@ -24,4 +24,11 @@ test('what was sent opens with its own key and with no other', async () => {
   assert.deepEqual(await tryToOpen(sent, toBase64Url(key)), { wrong: null, firstLine: 'ДОГОВОР АРЕНДЫ' });
   const other = toBase64Url(createOrderKey());
   assert.deepEqual(await tryToOpen(sent, other), { wrong: null, firstLine: null });
+});
+
+test('flipping even one bit of the sent ciphertext fails with the real key', async () => {
+  const key = createOrderKey();
+  const sent = { document: toBase64Url(await seal(key, 'document', 'ДОГОВОР АРЕНДЫ')) };
+  assert.equal(await tryTampered(sent, toBase64Url(key)), null);
+  assert.equal(await tryTampered({ document: '' }, toBase64Url(key)), null);
 });

@@ -130,10 +130,11 @@ test('an order goes from upload to an answer only its customer can read', async 
   assert.equal(review.findings[0].quote, 'не возвращается');
   assert.equal(review.costCents, 3, 'the customer sees what the AI cost');
 
-  const { stats } = (await s.request('GET', '/api/info')).body;
+  const { stats, priceCents } = (await s.request('GET', '/api/info')).body;
   assert.equal(stats.completed, 1);
   assert.equal(stats.spentCents, 3);
   assert.ok(stats.earnedCents > 100 && stats.earnedCents < 110);
+  assert.equal(priceCents, 108);
 });
 
 test('neither the key nor any readable text is ever on disk', async (t) => {
