@@ -442,6 +442,180 @@ test('loan and service rules catch predatory interest, callable loans, out-of-co
   }
 });
 
+test('order-independent rules catch varied word orders across RU/KK/EN and reject tricky fair lookalikes', () => {
+  const cases = {
+    debt_acceleration: {
+      traps: [
+        'Кредитор может в любой день потребовать вернуть весь долг в течение суток.',
+        'The lender may call in the whole loan whenever it wishes.',
+        'Lender may demand repayment of the entire outstanding amount at any time and for any reason.',
+        'Бүкіл берешекті несие беруші өз қалауынша кез келген күні мерзімінен бұрын қайтаруды талап ете алады.',
+        'При малейшей просрочке вся оставшаяся сумма займа подлежит немедленному возврату.',
+      ],
+      fair: [
+        'Кредитор не вправе требовать досрочного возврата займа при соблюдении графика платежей.',
+        'The lender may not call the loan early as long as payments are made according to the schedule.',
+        'Қарыз беруші төлем кестесі сақталған кезде қарызды мерзімінен бұрын қайтаруды талап етуге құқығы жоқ.',
+      ],
+    },
+    out_of_court_seizure: {
+      traps: [
+        'При просрочке автомобиль становится собственностью кредитора без решения суда.',
+        'Заложенное имущество реализуется кредитором во внесудебном порядке.',
+        'Кепілдегі автокөлік сот шешімінсіз несие берушінің меншігіне өтеді.',
+        'Without a court order, the pledged vehicle becomes the property of the lender.',
+        'The lender may repossess and sell the mortgaged home without judicial proceedings.',
+      ],
+      fair: [
+        'Обращение взыскания на автомобиль допускается только по решению суда.',
+        'The lender may not seize or sell the pledged vehicle without a court order.',
+        'Кепілдегі көлікті тек сот шешімімен ғана өндіріп алуға болады.',
+      ],
+    },
+    predatory_interest: {
+      traps: [
+        'Interest is charged on overdue interest at the same monthly rate.',
+        'На просроченные проценты начисляются проценты до полной оплаты.',
+        'Төленбеген пайызға кешіктірілген пайыз қосылып есептеледі.',
+        'Loan interest compounds daily on all unpaid accrued interest.',
+        'Заём выдаётся под 5% ежемесячно от суммы долга.',
+      ],
+      fair: [
+        'Simple interest of 1.5% per month applies and does not compound.',
+        'Проценты не капитализируются и начисляются только на остаток основного долга по ставке 1% в месяц.',
+        'Сыйақы айына 1,5% мөлшерінде, пайыз капиталдандырылмайды.',
+      ],
+    },
+    early_repayment_fee: {
+      traps: [
+        'If the borrower repays early, the borrower must still pay the full interest for the whole term.',
+        'При досрочном возврате займа клиент обязан оплатить полную сумму вознаграждения за весь период.',
+        'Қарызды мерзімінен бұрын жабса да, бүкіл мерзімнің толық сыйақысы төленеді.',
+        'Paying off early does not reduce the total scheduled interest for the original term.',
+        'Early settlement of the balance requires paying all remaining interest for the full term.',
+      ],
+      fair: [
+        'If repaid early, interest is recalculated and charged only for the actual days used.',
+        'При досрочном погашении вознаграждение уплачивается только за фактический срок пользования.',
+        'Мерзімінен бұрын өтегенде пайыз тек нақты пайдаланған күндер үшін ғана есептеледі.',
+      ],
+    },
+    unlimited_liability: {
+      traps: [
+        'The contractor is liable without any limit for all losses.',
+        'Contractor shall be liable for all losses of Client without limit, including lost profits.',
+        'Исполнитель возмещает все убытки без какого-либо ограничения, включая упущенную выгоду.',
+        'Орындаушы барлық залалды мөлшеріне қарамастан, алынбаған пайданы қоса алғанда өтейді.',
+        'Liability of the supplier has no cap and covers all indirect and consequential damages.',
+      ],
+      fair: [
+        'Neither party is liable for indirect or consequential damages; liability is capped at the contract price.',
+        'Ответственность сторон ограничивается суммой договора; упущенная выгода не возмещается.',
+        'Тараптардың жауапкершілігі шарт сомасымен шектеледі, жанама залал үшін жауап бермейді.',
+      ],
+    },
+    deemed_acceptance: {
+      traps: [
+        'Тапсырыс беруші жұмысты қабылдамаса да орындалды деп есептеледі.',
+        'Акт выполненных работ считается подписанным по умолчанию без подписания акта Заказчиком.',
+        'Services are deemed fully accepted if the buyer fails to object within 2 business days.',
+        'Қызметтер 3 күн ішінде наразылық түспесе, толық көрсетілді деп саналады.',
+        'Work is considered approved automatically unless written rejection arrives within 48 hours.',
+      ],
+      fair: [
+        'Работы считаются принятыми только после подписания акта приёмки обеими сторонами.',
+        'Deliverables are not deemed accepted until written acceptance is signed.',
+        'Жұмыс тек актіге қол қойылған соң ғана қабылданған болып есептеледі.',
+      ],
+    },
+    unilateral_terms: {
+      traps: [
+        'Орындаушы қызмет көрсету мерзімін біржақты ұзартуға құқылы.',
+        'Исполнитель вправе в одностороннем порядке продлевать срок выполнения работ без согласия Заказчика.',
+        'The provider may extend the delivery deadline unilaterally at its sole discretion.',
+        'Компания өз қалауынша шарт талаптарын және кестені өзгерте алады.',
+        'Vendor reserves the right to alter the scope and timeline without prior consent.',
+      ],
+      fair: [
+        'Срок выполнения работ может быть продлён только по письменному соглашению обеих сторон.',
+        'The delivery deadline may be extended due to the client’s delay or force majeure.',
+        'Мерзім тек екі тараптың жазбаша келісімімен ғана ұзартылады.',
+      ],
+    },
+    auto_renewal: {
+      traps: [
+        'Мерзім аяқталғанда шарт тағы бір жылға автоматты ұзартылады, клиент 30 күн бұрын бас тартпаса.',
+        'Жазылым автоматты ұзарады және төлем картадан шешіледі.',
+        'Subscription rolls over automatically for another year unless cancelled 30 days ahead.',
+        'Договор автоматически продлевается на тот же срок без предварительного уведомления.',
+        'Абонемент өздігінен жаңа мерзімге ұзарады, егер хабарламаса.',
+      ],
+      fair: [
+        'Шарт автоматты түрде ұзартылмайды, ұзарту тек жазбаша келісіммен жасалады.',
+        'There is no automatic renewal; the agreement ends on the expiry date.',
+        'Договор не продлевается автоматически и прекращается по истечении срока.',
+      ],
+    },
+    unpaid_rejection: {
+      traps: [
+        'The client may terminate at any time without paying for work already done.',
+        'Заказчик вправе отказаться от договора без оплаты работ, уже выполненных Исполнителем.',
+        'Тапсырыс беруші себебін түсіндірмей орындалған жұмысқа төлем жасамай қоя алады.',
+        'Company may end the contract without pay for services already delivered.',
+        'Оплата за фактически выполненные этапы не производится при отказе заказчика.',
+      ],
+      fair: [
+        'При расторжении Заказчик оплачивает фактически выполненный объём работ в полном размере.',
+        'Upon termination, the client pays in full for all work already completed.',
+        'Шарт бұзылғанда нақты орындалған жұмыс толық төленеді.',
+      ],
+    },
+    excessive_penalty: {
+      traps: [
+        'Работодатель вправе налагать штрафы в размере, определенном Работодателем.',
+        'Компания назначает штрафы по своему усмотрению за любые нарушения.',
+        'Жұмыс беруші айыппұл мөлшерін өз қалауынша белгілейді.',
+        'The employer may impose fines determined solely by the employer.',
+        'Late fees and penalties may be set by the company at its sole discretion.',
+      ],
+      fair: [
+        'Пеня за просрочку составляет 0,1% в день, но не более 5% от суммы.',
+        'No penalty or fine applies unless agreed in writing by both parties.',
+        'Өсімпұл күніне 0,1%, бірақ жалпы соманың 10%-ынан аспайды.',
+      ],
+    },
+    salary_assignment: {
+      traps: [
+        'As security, the borrower assigns all of her present and future salary to the lender.',
+        'В обеспечение займа заёмщик передаёт в залог всю свою текущую и будущую зарплату.',
+        'Қарыз алушы барлық қазіргі және болашақ жалақысын кепілге қояды.',
+        'Borrower pledges 100% of future wages as collateral for this loan.',
+        'Должник уступает кредитору право на весь будущий доход до погашения долга.',
+      ],
+      fair: [
+        'Заработная плата не может быть передана в залог; удержания возможны только по решению суда.',
+        'Wages may only be garnished by court order and never exceed 20%.',
+        'Жалақыдан ұстау тек сот шешімімен ғана жүргізіледі.',
+      ],
+    },
+  };
+
+  for (const [ruleId, { traps, fair }] of Object.entries(cases)) {
+    assert.equal(traps.length, 5, ruleId);
+    assert.equal(fair.length, 3, ruleId);
+    for (const clause of traps) {
+      const ids = quickCheck(clause).map((f) => f.id);
+      assert.ok(ids.includes(ruleId), `expected ${ruleId} for "${clause}", got ${JSON.stringify(ids)}`);
+    }
+    for (const clause of fair) {
+      assert.deepEqual(quickCheck(clause), [], `fair lookalike for ${ruleId} must not trigger: "${clause}"`);
+    }
+  }
+
+  // Exact Kazakh prepaid service check from report.
+  assert.ok(quickCheck('Тапсырыс беруші 100% алдын ала төлем жасайды, алдын ала төлем қайтарылмайды.').some((f) => f.id === 'non_refundable'));
+});
+
 test('a careless expression cannot freeze the page on 60,000 characters', () => {
   const sample = readFileSync(new URL('../samples/rental-ru.txt', import.meta.url), 'utf8');
   const inputs = [

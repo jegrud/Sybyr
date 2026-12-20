@@ -272,7 +272,7 @@ The last row is the honest one: rules do worse on what their author did not thin
 | Personal values hidden completely | 107 of 115 (93%), 5 more in part | 1 car model |
 | Traps found by the free check | 23 of 45 (51%) | 0 of 35 fair clauses |
 
-So outside the exam the free check finds about half of the traps, most of them in rental and job contracts and few in loans. It is a first look, and the page says so; the paid review is there for the rest. After the fixes the same contracts give 115 of 115 values hidden and 27 of 45 traps, still without a false alarm; they are known contracts now, so this shows repair and not skill.
+So outside the exam the free check found about half of the traps, most of them in rental and job contracts and few in loans. It is a first look, and the page says so; the paid review is there for the rest. After the fixes the same contracts give 115 of 115 values hidden and 34 of 45 traps, still without a false alarm; they are known contracts now, so this shows repair and not skill. On 20 sentences written after the last change, half of them traps, it found 6 of 10 and flagged none of the fair ones.
 
 The exam is public now ([`eval/quick-check-exam.js`](eval/quick-check-exam.js), repeat it with `npm run eval:quick`), so later results no longer measure unseen sentences. The check shows where to look. What a clause can cost and how to change it is the work of the paid review.
 
