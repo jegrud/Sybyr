@@ -495,6 +495,7 @@ function renderPreview() {
     if (!entry) return part;
     const bar = element('button', { type: 'button', className: 'bar', title: entry.value });
     bar.textContent = kindLabel(entry.kind);
+    bar.setAttribute('aria-label', t('barRevealLabel', { kind: kindLabel(entry.kind), value: entry.value }));
     bar.addEventListener('click', () => {
       if (placing) {
         placing.abort();
@@ -681,7 +682,7 @@ function drawQr(text) {
     for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
     return node;
   };
-  const svg = make('svg', { viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': 'QR', 'shape-rendering': 'crispEdges' });
+  const svg = make('svg', { viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': t('qrLabel'), 'shape-rendering': 'crispEdges' });
   svg.append(make('path', { d: path, fill: '#000' }));
   return svg;
 }
@@ -728,6 +729,7 @@ function clearOrder() {
   $('reset-redaction').hidden = true;
   $('to-letter').hidden = true;
   $('to-share').hidden = true;
+  $('to-share').setAttribute('aria-expanded', 'false');
   $('share').hidden = true;
   $('shared-note').hidden = true;
   $('wallet-link').removeAttribute('href');
@@ -1450,6 +1452,7 @@ $('to-share').addEventListener('click', () => {
   if (!review) return;
   const opening = $('share').hidden;
   $('share').hidden = !opening;
+  $('to-share').setAttribute('aria-expanded', String(opening));
   if (opening) {
     renderSharePanel();
     $('share').scrollIntoView({ block: 'start' });

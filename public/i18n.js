@@ -3,6 +3,10 @@
 export const TEXTS = {
   ru: {
     pageTitle: 'Sybyr: проверка договора без имени',
+    skipToMain: 'Перейти к основному содержанию',
+    languageGroupLabel: 'Выбор языка',
+    qrLabel: 'QR-код для оплаты Zcash',
+    barRevealLabel: '{kind}: {value} — нажать, чтобы показать',
     tagline: 'Приватная проверка договоров',
     testnet: 'Тестовая сеть. Оплата тестовыми монетами, настоящие деньги не нужны.',
     simulated: 'Имитация для разработки: кошелёк, платёж и ответ ИИ здесь не настоящие.',
@@ -330,6 +334,10 @@ export const TEXTS = {
   },
   kk: {
     pageTitle: 'Sybyr: шартты атыңызды атамай тексеру',
+    skipToMain: 'Негізгі мазмұнға өту',
+    languageGroupLabel: 'Тіл таңдау',
+    qrLabel: 'Zcash төлемінің QR-коды',
+    barRevealLabel: '{kind}: {value} — көрсету үшін басыңыз',
     tagline: 'Шартты құпия тексеру',
     testnet: 'Сынақ желісі. Төлем сынақ монеталарымен жасалады, нағыз ақша қажет емес.',
     simulated: 'Әзірлеуге арналған имитация: мұндағы әмиян, төлем және ЖИ жауабы шынайы емес.',
@@ -657,6 +665,10 @@ export const TEXTS = {
   },
   en: {
     pageTitle: 'Sybyr: check a contract without your name',
+    skipToMain: 'Skip to main content',
+    languageGroupLabel: 'Language',
+    qrLabel: 'Zcash payment QR code',
+    barRevealLabel: '{kind}: {value} — click to reveal',
     tagline: 'Private contract review',
     testnet: 'Test network. You pay with test coins, no real money is needed.',
     simulated: 'A simulation for development: the wallet, the payment and the AI answer here are not real.',

@@ -20,10 +20,12 @@ export function renderEvidence(node, { order, t, kindLabel, element }) {
   const dots = '•'.repeat(24);
   const secret = code(dots);
   const reveal = element('button', { type: 'button', textContent: t('sentReveal') });
+  reveal.setAttribute('aria-expanded', 'false');
   reveal.addEventListener('click', () => {
     const hidden = secret.textContent === dots;
     secret.textContent = hidden ? key : dots;
     reveal.textContent = t(hidden ? 'sentConceal' : 'sentReveal');
+    reveal.setAttribute('aria-expanded', String(hidden));
   });
 
   const check = element('button', { type: 'button', textContent: t('sentCheck') });

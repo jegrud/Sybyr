@@ -9,6 +9,7 @@
     <script type="module" src="app.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#main-content" data-i18n="skipToMain"></a>
     <header class="top">
       <div class="brand">
         <img class="brand-mark" src="icon.svg" alt="" width="28" height="28">
@@ -20,7 +21,7 @@
           <span class="chain-dot" aria-hidden="true"></span>
           <span id="chain-tip-text"></span>
         </span>
-        <div class="languages" role="group" aria-label="Language">
+        <div class="languages" role="group" data-i18n-label="languageGroupLabel">
           <button type="button" data-language="kk" lang="kk">Қаз</button>
           <button type="button" data-language="ru" lang="ru">Рус</button>
           <button type="button" data-language="en" lang="en">Eng</button>
@@ -28,7 +29,7 @@
       </div>
     </header>
 
-    <main>
+    <main id="main-content" tabindex="-1">
       <section id="no-script" class="fallback">
         <p lang="kk"><strong>Sybyr</strong> — қорғалған Zcash төлемі арқылы шартты ЖИ-мен құпия тексеру. Бет ашылмай қалса, оны жаңартыңыз немесе қазіргі браузерде ашыңыз (Chrome, Firefox, Edge не Safari 16+).</p>
         <p lang="ru"><strong>Sybyr</strong> — приватная проверка договоров с ИИ и оплатой через защищённый Zcash. Если интерфейс не загрузился, обновите страницу или откройте сайт в современном браузере (Chrome, Firefox, Edge или Safari 16+).</p>
@@ -84,7 +85,7 @@
             <button type="button" role="tab" id="view-tab-chain" aria-selected="false" aria-controls="view-panel" tabindex="-1" data-i18n="viewTabChain"></button>
             <button type="button" role="tab" id="view-tab-ai" aria-selected="false" aria-controls="view-panel" tabindex="-1" data-i18n="viewTabAi"></button>
           </div>
-          <div id="view-panel" role="tabpanel" aria-labelledby="view-tab-you">
+          <div id="view-panel" role="tabpanel" aria-labelledby="view-tab-you" tabindex="0">
             <div id="view-stage" class="view-stage" data-view="you">
               <div class="view-stage-head">
                 <strong id="view-stage-title"></strong>
@@ -276,7 +277,7 @@
           <button type="button" class="primary" id="print" data-i18n="print"></button>
           <button type="button" id="copy-report" data-i18n="copyReport"></button>
           <button type="button" id="save-report" data-i18n="saveReport"></button>
-          <button type="button" id="to-share" data-i18n="toShare" hidden></button>
+          <button type="button" id="to-share" data-i18n="toShare" aria-expanded="false" aria-controls="share" hidden></button>
           <button type="button" id="to-letter" data-i18n="toLetter" hidden></button>
           <button type="button" id="new-order" data-i18n="newOrder"></button>
         </div>

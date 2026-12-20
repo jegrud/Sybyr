@@ -2102,3 +2102,68 @@ test('step 1 shows live tenge price pitch and #who states UFVK view-only wallet 
   await offline.tick();
   assert.equal(offline.$('price-pitch').hidden, true);
 });
+
+test('accessibility: skip link, localized ARIA labels, bar reveal names, aria-expanded, WCAG focus/border contrast, and print rules', async (t) => {
+  const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
+  assert.ok(HTML.includes('href="#main-content"') && HTML.includes('id="main-content"'), 'skip link points to main');
+  assert.ok(HTML.includes('data-i18n-label="languageGroupLabel"'), 'language group label is localized');
+  assert.ok(HTML.includes('id="view-panel" role="tabpanel" aria-labelledby="view-tab-you" tabindex="0"'), 'tabpanel is keyboard focusable');
+  assert.ok(HTML.includes('aria-controls="share"'), 'share toggle declares controlled panel');
+
+  // Focus ring and control border contrast >= 3:1 (WCAG 1.4.11) on light surfaces.
+  const hexOf = (name) => new RegExp(`${name}:\\s*(#[0-9a-f]{3,6})`, 'i').exec(css)?.[1];
+  const lum = (hex) => {
+    const full = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex;
+    const [r, g, b] = full.slice(1).match(/../g).map((x) => {
+      const c = parseInt(x, 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const ratio = (a, b) => {
+    const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+  assert.ok(ratio(hexOf('--control-border'), hexOf('--ground')) >= 3, 'control border >= 3:1 on ground');
+  assert.ok(ratio(hexOf('--accent-strong'), hexOf('--ground')) >= 7, 'focus outline >= 7:1 on ground');
+  assert.ok(css.includes(':focus-visible { outline: 3px solid var(--accent-strong);'), 'high-contrast focus outline');
+  assert.ok(/@media print[\s\S]*\.chain-tip/.test(css), 'print hides live chain-tip pill');
+  assert.ok(/@media print[\s\S]*#preview\.sheet\s*\{\s*max-height:\s*none/.test(css), 'print expands clipped sheets');
+
+  const sampleReview = JSON.parse(readFileSync(new URL('../samples/review-ru.json', import.meta.url), 'utf8'));
+  const page = await openPage(t, {
+    fetch: async (url, options) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/samples/review-ru.json') return json(200, sampleReview);
+      if (url === '/api/orders' && options?.method === 'POST') {
+        return json(201, { address: `utest1${'q'.repeat(70)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url.startsWith('/api/orders/')) return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0', txids: [] });
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  // Step 2: every redaction bar gives screen readers both the kind and the hidden value.
+  page.$('source').value = SAMPLE_RU;
+  await page.$('to-review').click();
+  const bar = page.$('preview').children.find((node) => node?.className === 'bar');
+  assert.ok(bar, 'redaction bar rendered');
+  assert.ok(bar.getAttribute('aria-label')?.includes(bar.title), 'bar aria-label exposes hidden value to screen readers');
+
+  // Step 3: QR SVG uses localized aria-label.
+  page.setManualTimers(true);
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'step 3 opened');
+  assert.equal(page.$('qr').children[0].getAttribute('aria-label'), TEXTS.ru.qrLabel);
+
+  // Step 4: #to-share tracks aria-expanded state cleanly.
+  await page.$('cancel').click();
+  await page.$('see-example').click();
+  await page.waitUntil(() => !page.$('step-result').hidden, 'example opened');
+  assert.equal(page.$('to-share').getAttribute('aria-expanded'), 'false');
+  await page.$('to-share').click();
+  assert.equal(page.$('to-share').getAttribute('aria-expanded'), 'true');
+  await page.$('to-share').click();
+  assert.equal(page.$('to-share').getAttribute('aria-expanded'), 'false');
+});
