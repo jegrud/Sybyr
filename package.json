@@ -11,6 +11,7 @@
     "start": "node --env-file=.env src/server/index.js",
     "dev": "node scripts/dev-server.js",
     "test": "node --test \"test/**/*.test.js\"",
+    "check:site": "node scripts/check-site.js",
     "check:overpay": "node --env-file=.env scripts/check-overpay.js",
     "eval": "node --env-file=.env scripts/eval.js",
     "eval:quick": "node eval/quick-check-exam.js",
