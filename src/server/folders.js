@@ -7,5 +7,7 @@ export const folders = {
   '/shared/': folder('src/shared'),
   '/samples/': folder('samples'),
   '/vendor/': folder('node_modules/qrcode-generator/dist'),
-  '/vendor/pdfjs/': folder('node_modules/pdfjs-dist/build'),
+  // The legacy build: the other one needs functions that browsers got only
+  // recently, and does not even load in older ones.
+  '/vendor/pdfjs/': folder('node_modules/pdfjs-dist/legacy/build'),
 };

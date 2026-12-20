@@ -2,9 +2,6 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
-// The same pdf.js version the page uses; its legacy build is the one for Node.
-import * as library from 'pdfjs-dist/legacy/build/pdf.mjs';
-
 import {
   fixKazakhLetters,
   MAX_PDF_BYTES,
@@ -17,6 +14,10 @@ import { TEXTS } from '../public/i18n.js';
 import { createApp } from '../src/server/app.js';
 import { folders } from '../src/server/folders.js';
 import { redact } from '../src/shared/redact.js';
+
+// The very file that the server gives to browsers. Node 22 is as old as a Chrome
+// from 2024, so a build that needs a newer browser fails here.
+const library = await import(new URL('pdf.min.mjs', folders['/vendor/pdfjs/']));
 
 // The PDFs are made by test/fixtures/pdf/make-pdfs.js. All data in them is invented.
 const fixture = (name) => new URL(`./fixtures/pdf/${name}`, import.meta.url);
