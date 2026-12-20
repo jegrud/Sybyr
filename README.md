@@ -21,14 +21,14 @@ The first screen shows the whole idea on one line of a contract: what you see, w
 Open https://sybyr.onrender.com. The coins are free test coins. The free host may restart the site at any time, and the first page after that can take a minute; the page says what it is waiting for.
 
 1. Press *Use the example*, then *Hide personal data*. The black bars are applied in your browser.
-2. Press *Encrypt and pay*. Until the payment arrives, the server holds only ciphertext. Open *See what was sent to the server* to check that yourself.
+2. Press *Encrypt and go to payment*. Until the payment arrives, the server holds only ciphertext. Open *See what was sent to the server* to check that yourself.
 3. **No testnet wallet?** Press *Pay from our wallet*. A real testnet transaction with the key in its memo goes out, and the server treats it like any other payment. This works only with our unchanged example, because here the key passes through our server first.
    **With a wallet**, such as [Zingo PC](https://github.com/zingolabs/zingo-pc), choose *Wallet → Pay URI* and paste *Everything in one link*. Free coins: [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev). On December 20 the other known faucet, fauzec.com, sent coins on an old branch of the test network, where they cannot be spent here.
 4. The review usually appears one to two minutes later, with what it cost us. Now and then the test network makes no block for a few minutes; the page says so, and nothing is lost. Copy *Your spare key* from under it, or take the memo from your wallet, then open the site in another browser and paste it under *Already paid?*: the memo is the key.
 
 In a hurry? https://sybyr.onrender.com/?example=en shows what the AI said about our example earlier, with nothing sent or paid.
 
-The AI behind the site can be unreachable, as it was early on December 20. The page then says so before you pay, the server asks two other models and keeps trying, and a paid order is not lost.
+The AI behind the site can be unreachable, as it was for hours on December 20. The page then says so before you pay, the server asks two other models and keeps trying, and a paid order is not lost.
 
 **Do not trust our page?** `npm run check:site` is a second customer, a separate program that shares nothing with the page but the encryption and the hiding rules. It makes its own key, places an order on the live site, tries what nobody should be able to do, such as opening it with another key or deleting it without the password, and cleans up. With `-- --pay` it also has the demo wallet pay for real and opens the review itself.
 
@@ -48,6 +48,8 @@ The AI behind the site can be unreachable, as it was early on December 20. The p
 **For whom.** Anyone who was just handed a contract and wants to know what is dangerous in it before signing.
 
 **What comes out.** You paste the contract or open a .pdf, .docx or .txt file, and it never leaves the browser as it is. The review lists the dangerous clauses, and from the ones you tick the page writes a polite letter to the other side, in Russian, Kazakh or English. The stored contract is erased right after the review, the encrypted answer after a day or when you press *Delete*.
+
+**The other side sent a new version?** Paste it or open the file, and the page compares it with the first one, in the browser, free and without AI: which known traps appeared, stayed or are no longer found, and what changed in every clause, down to a single number. Line breaks and renumbered clauses do not count as changes, and a word with a letter from another alphabet is pointed out. It compares words, not meaning, and says so.
 
 **You decide who else gets access.** *Share with someone* makes a link with only the findings you tick, for a lawyer or a parent. The review is inside the link, after the `#`, a part that browsers do not send to servers: ours stores nothing and learns nothing. Hidden names stay hidden unless you open them. Whoever has the link can read it, the messenger that carries it included, and the page says so.
 
