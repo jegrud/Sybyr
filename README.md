@@ -58,7 +58,7 @@ The AI behind the site can be unreachable: on December 20 inference at Overpay r
 | --- | --- |
 | Myrzabek ([jegrud](https://github.com/jegrud)) | Team lead: idea, product decisions, testing, hosting, demo video |
 | Ilias ([Ilias-AK](https://github.com/Ilias-AK)) | PDF import, hiding of personal data, failure tests, Kazakh texts |
-| _third name to be filled in_ | Independent check of the finished project with 9 contracts of their own |
+| Mustafa | Independent check of the finished project with 9 contracts of their own |
 
 ## 2. Project description
 
