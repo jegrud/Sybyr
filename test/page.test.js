@@ -967,7 +967,7 @@ test('static HTML includes a Russian and English fallback that hides once app.js
   const match = /<section id="no-script"([^>]*)>([\s\S]*?)<\/section>/.exec(HTML);
   assert.ok(match, '#no-script fallback section must exist in index.html');
   assert.ok(!/\bhidden\b/.test(match[1]), '#no-script must be visible when app.js fails to load');
-  assert.ok(match[2].includes('lang="ru"') && match[2].includes('lang="en"'));
+  assert.ok(match[2].includes('lang="kk"') && match[2].includes('lang="ru"') && match[2].includes('lang="en"'));
 
   const page = await openPage(t, {
     fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
