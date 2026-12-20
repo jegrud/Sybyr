@@ -170,9 +170,11 @@ export async function analyzeContract({ client, document, language, orderId, mod
     throw new AnalysisError('The document is too long', 'document_too_long');
   }
 
+  // A contract must not be able to close its own frame and speak as if it were us.
+  const framed = document.replace(/<(?=\s*\/?\s*document\b)/gi, '‹');
   const messages = [
     { role: 'system', content: systemPrompt(language) },
-    { role: 'user', content: `<document>\n${document}\n</document>` },
+    { role: 'user', content: `<document>\n${framed}\n</document>` },
   ];
   const request = { messages, maxTokens: MAX_OUTPUT_TOKENS, authorizationCents: AUTHORIZATION_CENTS };
   const takenBy = { ...taken };

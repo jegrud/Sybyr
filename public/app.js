@@ -292,10 +292,13 @@ function setLanguage(next) {
 
 // ---- server ----
 
-async function api(method, path, body, signal) {
+async function api(method, path, body, signal, password) {
   const response = await fetch(`/api${path}`, {
     method,
-    headers: body && { 'Content-Type': 'application/json' },
+    headers: {
+      ...(body && { 'Content-Type': 'application/json' }),
+      ...(password && { Authorization: `Sybyr ${password}` }),
+    },
     body: body && JSON.stringify(body),
     signal,
   });
@@ -419,7 +422,9 @@ function renderEconomics() {
   } else if (funding?.enabled) {
     $('econ-funding-note').textContent = t(funding.simulated ? 'econFundingSimWait' : 'econFundingGuard');
   } else {
-    $('econ-funding-note').textContent = t('econFundingOff');
+    const left = funding?.creditCents ?? null;
+    const credit = left === null ? '' : `${t('econCredit', { credit: (left / 100).toFixed(2) })} `;
+    $('econ-funding-note').textContent = credit + t('econFundingOff');
   }
 }
 
@@ -1108,7 +1113,9 @@ async function poll({ showPay = false } = {}) {
   clearTimeout(pollTimer);
   const { id, key } = order;
   try {
-    const answer = await api('GET', `/orders/${id}`);
+    // In a header, because addresses may be logged. Without it the server keeps the transaction to itself.
+    const password = await deriveErasePassword(fromBase64Url(key));
+    const answer = await api('GET', `/orders/${id}`, null, undefined, password);
     if (order?.id !== id) return; // Cancelled while we were asking.
     if (answer.demo && !order.demoPaid) {
       order.demoPaid = true;

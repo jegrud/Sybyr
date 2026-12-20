@@ -60,6 +60,8 @@ export function reasonToWait({ settings, creditCents, topUps, now }) {
   return null;
 }
 
+const CREDITS_MS = 10 * 60_000;
+
 export class Treasury {
   #file;
   #settings;
@@ -71,6 +73,7 @@ export class Treasury {
   #log;
   #state = { address: null, topUps: [] };
   #creditCents = null;
+  #creditsReadAt = -Infinity;
   #lastReason = null;
 
   constructor({ directory, settings, network, wallet, overpay, price, now = Date.now, log = console.log }) {
@@ -116,11 +119,22 @@ export class Treasury {
 
   // One step. Returns what happened, mostly for tests and the log.
   async tick() {
-    if (!this.#settings.enabled) return 'off';
+    if (!this.#settings.enabled) {
+      await this.#readCredits();
+      return 'off';
+    }
     const outcome = await this.#step();
     if (outcome !== this.#lastReason) this.#log(`Top-up: ${outcome}`);
     this.#lastReason = outcome;
     return outcome;
+  }
+
+  // Nothing is sent, but the page can still say what the AI has left to live on.
+  async #readCredits() {
+    if (this.#now() - this.#creditsReadAt < CREDITS_MS) return;
+    this.#creditsReadAt = this.#now();
+    // An old number would be a claim we cannot back, so a failure shows none.
+    this.#creditCents = await this.#overpay.balanceCents().catch(() => null);
   }
 
   async #step() {

@@ -1015,13 +1015,13 @@ test('payment journey reflects real order states and economics ratio uses net re
 
   serverState = { state: 'seen', zatoshis: '160000', receivedZatoshis: '160000' };
   await page.fireTimers();
-  assert.equal(page.$('journey-2').dataset.state, 'done');
+  await page.waitUntil(() => page.$('journey-2').dataset.state === 'done', 'the payment is seen');
   assert.equal(page.$('journey-3').dataset.state, 'active');
   assert.equal(page.$('journey-3-note').textContent, TEXTS.ru.journey3Active);
 
   serverState = { state: 'paid', zatoshis: '160000', receivedZatoshis: '160000' };
   await page.fireTimers();
-  assert.equal(page.$('journey-3').dataset.state, 'done');
+  await page.waitUntil(() => page.$('journey-3').dataset.state === 'done', 'the payment is confirmed');
   assert.equal(page.$('journey-4').dataset.state, 'active');
   assert.equal(page.$('journey-4-note').textContent, TEXTS.ru.journey4Active);
 

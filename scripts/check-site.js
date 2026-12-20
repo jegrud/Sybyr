@@ -39,10 +39,13 @@ function check(what, passed, detail = '') {
   console.log(`${passed ? '  ok   ' : '  FAIL '} ${what}${detail && `: ${detail}`}`);
 }
 
-async function api(method, path, body) {
+async function api(method, path, body, key) {
   const response = await fetch(new URL(`/api${path}`, site), {
     method,
-    headers: body && { 'Content-Type': 'application/json' },
+    headers: {
+      ...(body && { 'Content-Type': 'application/json' }),
+      ...(key && { Authorization: `Sybyr ${await deriveErasePassword(key)}` }),
+    },
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(90_000),
   });
@@ -139,7 +142,7 @@ async function tryOrders() {
     let seen = '';
     let now = {};
     while (status === 202 && Date.now() - started < WAIT_MS) {
-      now = (await api('GET', `/orders/${order.id}`)).body;
+      now = (await api('GET', `/orders/${order.id}`, undefined, order.key)).body;
       if (now.state !== seen) console.log(`         ${seconds().padStart(5)}  ${now.state}${now.block ? `, block ${now.block}` : ''}`);
       seen = now.state;
       if (['done', 'failed'].includes(now.state)) break;
@@ -149,6 +152,8 @@ async function tryOrders() {
       await sleep(3_000);
     }
     check('the payment is in the chain', Boolean(now.txids?.length), now.txids?.[0]);
+    const passerby = await api('GET', `/orders/${order.id}`);
+    check('the address of the order alone does not tell which payment it was', passerby.status === 200 && !JSON.stringify(passerby.body).includes(now.txids?.[0] ?? 'txids'));
     if (now.state === 'done') {
       const locked = await unseal(createOrderKey(), 'answer', fromBase64Url(now.answer)).catch(() => null);
       check('another key does not open the review', locked === null);

@@ -32,6 +32,8 @@ const MIN_SEALED_CHARS = 38;
 const MAX_STORED_ORDERS = 1_000;
 // Enough for a hall full of people behind one address.
 const ORDERS_PER_HOUR = 60;
+// The demo wallet pays for everybody out of one small daily budget, so nobody may empty it alone.
+const DEMO_PAYMENTS_PER_HOUR = 5;
 const HOUR_MS = 60 * 60 * 1000;
 
 const TYPES = {
@@ -99,8 +101,14 @@ export function visitorName(address) {
   return groups.slice(0, 4).map((group) => Number.parseInt(group, 16).toString(16)).join(':');
 }
 
-// Counts new orders per visitor in memory, only to stop floods.
-function createLimiter(now) {
+// Takes the same time wherever the first difference is.
+function sameText(given, expected) {
+  const [a, b] = [given, expected].map((text) => Buffer.from(String(text)));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// Counts per visitor in memory, only to stop floods.
+function createLimiter(now, perHour) {
   let windowStart = now();
   let counts = new Map();
   return (visitor) => {
@@ -110,7 +118,7 @@ function createLimiter(now) {
     }
     const count = (counts.get(visitor) ?? 0) + 1;
     counts.set(visitor, count);
-    return count <= ORDERS_PER_HOUR;
+    return count <= perHour;
   };
 }
 
@@ -145,7 +153,8 @@ export function createApp({
   now = Date.now,
 }) {
   const files = loadFiles(folders);
-  const allowOrder = createLimiter(now);
+  const allowOrder = createLimiter(now, ORDERS_PER_HOUR);
+  const allowDemo = createLimiter(now, DEMO_PAYMENTS_PER_HOUR);
   const startedAt = new Date(now()).toISOString();
 
   async function info(request) {
@@ -242,6 +251,21 @@ export function createApp({
     };
   }
 
+  // The address of this request holds the id, and a host may log it next to the IP. Whoever
+  // reads such a log must not learn from us which transaction it was, so that part needs the
+  // password, which travels in a header. The answer itself is encrypted.
+  async function isOwner(request, order) {
+    const password = /^Sybyr ([A-Za-z0-9_-]{22})$/.exec(request.headers.authorization ?? '')?.[1];
+    return Boolean(password) && sameText(await fingerprint(password), order.eraseHash);
+  }
+
+  async function showOrder(request, id) {
+    const order = readOrder(id);
+    if (await isOwner(request, store.get(id) ?? {})) return order;
+    const { txids, block: at, times, ...open } = order;
+    return open;
+  }
+
   function readOrder(id) {
     const order = store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
@@ -272,7 +296,7 @@ export function createApp({
     const proof = typeof password === 'string' && (await fingerprint(password));
     const order = store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
-    if (!proof || proof !== order.eraseHash) throw new HttpError(403, 'wrong_password');
+    if (!proof || !sameText(proof, order.eraseHash)) throw new HttpError(403, 'wrong_password');
     return { order, body };
   }
 
@@ -300,6 +324,9 @@ export function createApp({
     const { id, memo } = (await readJson(request)) ?? {};
     const order = isOrderId(id) && store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
+    // Where the host does not name its visitors they would all share one limit.
+    const known = !visitorHeader || Boolean(request.headers[visitorHeader]);
+    if (known && !allowDemo(visitor(request))) throw new HttpError(429, 'too_many_payments');
     try {
       await demoPayer.start({ ...order, document: store.document(id) }, memo);
     } catch (error) {
@@ -316,7 +343,7 @@ export function createApp({
     const refundId = /^\/api\/orders\/([^/]+)\/refund$/.exec(path)?.[1];
     if (refundId && request.method === 'POST') return [202, await refundOrder(request, refundId)];
     const id = /^\/api\/orders\/([^/]+)$/.exec(path)?.[1];
-    if (id && request.method === 'GET') return [200, readOrder(id)];
+    if (id && request.method === 'GET') return [200, await showOrder(request, id)];
     if (id && request.method === 'DELETE') return [200, await eraseOrder(request, id)];
     throw new HttpError(404, 'not_found');
   }

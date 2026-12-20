@@ -46,7 +46,14 @@ function setup(t, { network = 'main', env = {} } = {}) {
       network,
       wallet,
       settings: readSettings({ TOPUP: 'on', ...env }),
-      overpay: { allowance: async () => ({ address: world.address, balanceCents: world.credits }) },
+      overpay: {
+        allowance: async () => ({ address: world.address, balanceCents: world.credits }),
+        balanceCents: async () => {
+          world.asked = (world.asked ?? 0) + 1;
+          if (world.overpayDown) throw new Error('down');
+          return world.credits;
+        },
+      },
       price: { quote: async () => ({ usdPerZec: 500 }) },
       now: () => world.now,
       log: () => {},
@@ -78,6 +85,20 @@ test('nothing happens with enough credits, or when switched off', async (t) => {
   assert.equal(await off.treasury.tick(), 'off');
   assert.equal(readSettings({}).enabled, false);
   assert.equal(on.world.attempts + off.world.attempts, 0);
+});
+
+test('switched off, it still says what the AI has left, asks rarely and never sends', async (t) => {
+  const { world, treasury } = setup(t, { env: { TOPUP: 'off' } });
+  world.credits = 4_890;
+  assert.equal(treasury.summary.creditCents, null);
+  await treasury.tick();
+  await treasury.tick();
+  assert.deepEqual([treasury.summary.enabled, treasury.summary.creditCents, world.asked], [false, 4_890, 1]);
+  world.now += 11 * MINUTE;
+  world.overpayDown = true;
+  assert.equal(await treasury.tick(), 'off');
+  assert.equal(treasury.summary.creditCents, null, 'an old number is not shown as if it were fresh');
+  assert.equal(world.attempts, 0);
 });
 
 test('there is a pause between top-ups and a limit per day', async (t) => {

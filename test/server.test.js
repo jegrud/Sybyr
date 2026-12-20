@@ -82,9 +82,10 @@ async function start(t, { replies = [], retryMs = 0, options = {}, price, comple
   });
 
   const base = `http://127.0.0.1:${app.address().port}`;
-  const request = async (method, path, body) => {
+  const request = async (method, path, body, headers) => {
     const response = await fetch(base + path, {
       method,
+      headers,
       body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     });
     return { status: response.status, body: await response.json() };
@@ -96,7 +97,10 @@ async function start(t, { replies = [], retryMs = 0, options = {}, price, comple
     const eraseHash = await eraseHashOf(orderKey);
     const created = await request('POST', '/api/orders', { id, document, language: 'ru', eraseHash, ...fields });
     const erase = async () => request('DELETE', `/api/orders/${id}`, { password: await deriveErasePassword(orderKey) });
-    return { orderKey, id, document, eraseHash, created, erase };
+    // As the customer's page asks: with the password in a header.
+    const look = async () =>
+      (await request('GET', `/api/orders/${id}`, undefined, { Authorization: `Sybyr ${await deriveErasePassword(orderKey)}` })).body;
+    return { orderKey, id, document, eraseHash, created, erase, look };
   };
   const pay = ({ orderKey, created }, fields) => {
     payments = [{
@@ -114,7 +118,7 @@ test('an order goes from upload to an answer only its customer can read', async 
   const order = await s.order();
   assert.equal(order.created.status, 201);
   assert.deepEqual(order.created.body, { address: 'address-1', zatoshis: '157000', network: 'test' });
-  const state = async () => (await s.request('GET', `/api/orders/${order.id}`)).body;
+  const state = order.look;
   assert.equal((await state()).state, 'waiting');
 
   s.pay(order, { confirmations: 0 });
@@ -304,7 +308,7 @@ test('an order keeps when things happened to it, and in which block', async (t) 
   const s = await start(t, { options: { block: () => 4_764_300 } });
   assert.equal((await s.request('GET', '/api/info')).body.block, 4_764_300);
   const order = await s.order();
-  const ask = async () => (await s.request('GET', `/api/orders/${order.id}`)).body;
+  const ask = order.look;
   const first = await ask();
   assert.deepEqual([Object.keys(first.times), first.block], [['created'], null]);
 
@@ -833,4 +837,37 @@ test('a restart does not hide that the key of a demo order passed through the se
 
   const own = await s.order();
   assert.equal(await demo(own.id), null);
+});
+
+test('somebody who only saw the address of an order does not learn its transaction', async (t) => {
+  const s = await start(t);
+  const order = await s.order();
+  s.pay(order);
+  await s.worker.poll();
+  await s.worker.idle();
+  const path = `/api/orders/${order.id}`;
+  const stranger = { Authorization: `Sybyr ${await deriveErasePassword(createOrderKey())}` };
+  for (const headers of [undefined, stranger, { Authorization: 'Sybyr ' }, { Authorization: order.eraseHash }]) {
+    const { status, body } = await s.request('GET', path, undefined, headers);
+    assert.deepEqual([status, body.state], [200, 'done']);
+    for (const hidden of ['txids', 'block', 'times']) assert.ok(!(hidden in body), hidden);
+    assert.ok(!JSON.stringify(body).includes('"tx"'));
+  }
+  assert.deepEqual((await order.look()).txids, ['tx']);
+});
+
+test('one visitor cannot use up the demo payments of everybody', async (t) => {
+  let started = 0;
+  const demoPayer = { available: true, start: async () => { started += 1; }, progress: () => null };
+  const s = await start(t, { options: { demoPayer, visitorHeader: 'x-visitor' } });
+  const order = await s.order();
+  const ask = async (headers) =>
+    (await s.request('POST', '/api/demo-payment', { id: order.id, memo: buildMemo(order.orderKey) }, headers)).status;
+  const statuses = [];
+  for (let i = 0; i < 7; i += 1) statuses.push(await ask({ 'x-visitor': '203.0.113.7' }));
+  assert.deepEqual(statuses, [202, 202, 202, 202, 202, 429, 429]);
+  assert.equal(started, 5);
+  assert.equal(await ask({ 'x-visitor': '203.0.113.8' }), 202, 'another visitor is not affected');
+  // A host that stops naming its visitors must not lock all of them out together.
+  for (let i = 0; i < 7; i += 1) assert.equal(await ask(), 202);
 });

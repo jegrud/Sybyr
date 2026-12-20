@@ -37,8 +37,9 @@ WALLET_PID=$!
 
 export ZECD_URL=http://127.0.0.1:18234 ZECD_USER=sybyr
 # Signs what a customer's browser keeps, so a lost order can come back. Made from
-# the token, because it must stay the same after the disk is wiped.
-TICKET_SECRET=$(printf 'sybyr-tickets:%s' "$OVERPAY_TOKEN" | sha256sum | cut -d' ' -f1)
+# the token if it is not set, because it must stay the same after the disk is wiped. With
+# its own value, a new token does not make the orders that are open right now unreadable.
+TICKET_SECRET=${TICKET_SECRET:-$(printf 'sybyr-tickets:%s' "$OVERPAY_TOKEN" | sha256sum | cut -d' ' -f1)}
 export TICKET_SECRET
 until ZECD_PASSWORD=$(cat "$SYBYR_HOME/wallets/rpc-password" 2>/dev/null) && [ -n "$ZECD_PASSWORD" ]; do
   kill -0 "$WALLET_PID" 2>/dev/null || { echo "The wallet did not start" >&2; exit 1; }

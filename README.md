@@ -114,7 +114,7 @@ A server that forgets everything could be asked for the same refund twice. So th
 | The hosting company | IP addresses, and whatever is in the server's memory | Hidden data |
 | zec.rocks light server | Which transactions our wallet downloads | Keys, memos |
 
-**About the IP address.** Like any site, ours sees it and could connect it to the text and the payment. We keep it in memory for up to an hour, only to limit the number of new orders, and do not write it down. That is a promise and not cryptography: a VPN or Tor makes the promise unnecessary. We have not tested the site in Tor Browser.
+**About the IP address.** Like any site, ours sees it and could connect it to the text and the payment. We keep it in memory for up to an hour, only to limit the number of new orders, and do not write it down. That is a promise and not cryptography: a VPN or Tor makes the promise unnecessary. We have not tested the site in Tor Browser. The address of a request holds the order id, and a host may log it. Whoever asks for an order without its password gets the encrypted answer, but not which transaction paid for it or when.
 
 ### Who guarantees what
 
