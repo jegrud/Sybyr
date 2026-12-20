@@ -13,7 +13,7 @@
 - **Zcash is the protocol here, not the cash desk.** The shielded memo carries the key that opens the contract. The same memo is the receipt and the way back in, and a signed mark on the chain stops a second refund. Addresses are checked by our own ZIP 316 decoder, without a library.
 - **Three clicks, no wallet:** [a finished review](https://sybyr.onrender.com/?example=en), *Change 1 letter* on the first screen, and *Start the attack* under *Try to cheat us*: nine attacks on the live server, each with its request and answer.
 - **Check us without us:** `npm run verify:chain` asks somebody else's server about our payments.
-- **It earns:** a review sells for about $1.08 and costs 2 to 3 cents of AI, bought from Overpay per call.
+- **The price covers the cost:** a review is priced at about $1.08, paid in free test coins for now, and takes 2 to 3 cents of real AI, bought from Overpay per call.
 - **The honest edge:** it runs on testnet, and after the payment our server reads the contract without the personal data, because the AI has to.
 
 | | An AI chat with a card | A lawyer | Sybyr |
@@ -21,7 +21,7 @@
 | Who learns whose contract it is | The chat, and the bank that you pay for it | The lawyer | Names, IDs, phones and addresses are hidden in your browser; nobody asks who you are |
 | What you need | An account and a card | An appointment | A Zcash wallet; the example needs nothing |
 | Invented clauses | You have to notice them | Unlikely | A finding without a real quote is thrown away by the program |
-| Measured here | not by us | not by us | 118 of 118 planted traps; 107 of 115 personal values on the first blind try, 115 after the fixes |
+| Measured here | not by us | not by us | 118 of 118 planted traps, with a question mark on 27 of 108 fair clauses; 107 of 115 personal values on the first blind try, 115 after the fixes |
 
 ## Proof that it works
 
@@ -206,7 +206,7 @@ One review sells for 500 ₸, about $1.08 at the rate of that day, and costs us 
 
 | | Today | Missing for mainnet |
 | --- | --- | --- |
-| Selling | 34 and more orders paid on testnet, our own tests included | `ALLOW_MAINNET=yes`, a mainnet wallet and a host with a lasting disk |
+| Selling | 34 and more orders paid on testnet, our own tests included | `ALLOW_MAINNET=yes`, a mainnet wallet, a host with a lasting disk, and the wallet script and explorer links switched from testnet |
 | Buying AI | Real, from Overpay, with three models to fall back on | nothing |
 | Paying Overpay by itself | Rehearsed with real test coins and a restart | `TOPUP=on` and real ZEC |
 
