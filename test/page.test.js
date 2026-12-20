@@ -1138,6 +1138,8 @@ test('a link to the example shows a finished review in its language and sends no
   await page.waitUntil(() => !page.$('step-result').hidden, 'the finished review');
   assert.equal(page.$('example-note').hidden, false);
   assert.equal(page.$('example-note').textContent, TEXTS.en.exampleNote);
+  // Above the review, so nobody takes it for one made just now.
+  assert.ok(HTML.indexOf('id="example-note"') < HTML.indexOf('id="report"'));
   assert.ok(asked.every((url) => url === '/api/info' || url.startsWith('/samples/')));
 });
 
