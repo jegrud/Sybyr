@@ -859,6 +859,9 @@ summary { width: fit-content; color: var(--accent); font-weight: 620; cursor: po
 .cheat-verdict { color: var(--accent-strong); font-weight: 700; }
 .cheat-list li[data-held="false"] .cheat-verdict { color: var(--danger); }
 .cheat-list small { grid-column: 1 / -1; color: var(--muted); }
+@media (min-width: 48rem) {
+  .cheat-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .cheat-summary { margin: .9rem 0 0; font-weight: 650; }
 .cheat-summary[data-tone="problem"] { color: var(--danger); }
 .version-diff { margin-top: .75rem; padding: .65rem .9rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }

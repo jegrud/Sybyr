@@ -4,6 +4,8 @@
 
 *Sybyr* (сыбыр) is Kazakh for "whisper". The interface speaks Kazakh, Russian and English.
 
+![The first screen: the idea in two sentences, and what the server sees of a contract before the payment](docs/images/first.jpg)
+
 | 1. Hide | 2. Check what left | 3. Pay, the key is in the memo | 4. Read |
 | --- | --- | --- | --- |
 | ![Personal data covered by black bars](docs/images/hide.jpg) | ![What was sent to the server next to what stayed in the browser](docs/images/check.jpg) | ![QR code and link with the key in the memo](docs/images/pay.jpg) | ![Dangerous clauses with suggested changes](docs/images/review.jpg) |
@@ -24,6 +26,8 @@
 | **It can pay for its AI itself** | Rehearsed with real test coins and a restart in the middle: [`fa2bb4bd2422b6f2…`](https://testnet.zcashexplorer.app/transactions/fa2bb4bd2422b6f23d352a035bec41480083c37e58c73259a03adcfac99d1e82), see [Business](#7-business) |
 | **Personal data stays home** | [Measured](#6-testing) on 22 invented contracts in three languages, with the misses written down |
 | **Not proven yet** | Mainnet, real phones, and what a native speaker says about the Kazakh. See [limitations](#8-project-limitations) |
+
+![Eight attacks on a real order, all of them blocked by the live server](docs/images/cheat.jpg)
 
 ## Try it in two minutes, without installing anything
 
