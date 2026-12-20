@@ -570,6 +570,11 @@ function hasUnpaidRejectionOrWork(s) {
     /(?:не\s+оплачива|не\s+(?:за)?плат[а-я]*|отказаться\s+от\s+оплаты|отказать\s+в\s+приемке|оплачивается\s+(?:только\s+)?после|төлемеу|төленбей|төлемей|төлем\s+жасал?май|қабылдамау|without\s+pay|refuse\s+payment|refuse\s+to\s+pay|withhold\s+payment|отказаться\s+(?:от\s+оплаты|платить)|reject\s+the\s+work|(?:don't|won't|will\s+not)\s+pay|pay(?:ment|able)?\s+(?:only\s+)?(?:after|if|when))/;
   if (subjective.test(s) && denyPay.test(s)) return true;
 
+  // Accepted, and still not paid: "deemed accepted, and the Client may still withhold payment".
+  const acceptedYetUnpaid =
+    /(?:принят|қабылданған|\baccepted\b).{0,80}(?:всё\s+равно|все\s+равно|тем\s+не\s+менее|все\s+же|сонда\s+да|бәрібір|\bstill\b|\beven\s+(?:so|then|after))\s+.{0,30}(?:не\s+(?:оплачива|плат)|отказа[а-я]*\s+(?:от\s+оплаты|в\s+оплате)|удерж[а-я]*\s+оплат|төлемеу|төлемей|төлеуден\s+бас\s+тарт|\bwithhold\b|\brefuse\s+(?:to\s+pay|payment)|\bnot\s+pay\b)/;
+  if (acceptedYetUnpaid.test(s)) return true;
+
   const completedWork =
     /(?:(?:уже\s+)?(?:выполненн|отработанн|сделанн|фактически\s+выполненн)[а-я]*\s+(?:работ|объем|час|дн|время|услуг|месяц|этап)|работ[а-я]*,?\s+(?:уже\s+)?(?:выполненн|сделанн)|последн[а-я]*\s+(?:отработанн[а-я]*\s+)?месяц|невыполнени[а-я]*\s+плана|соңғы\s+ай[а-яәғқңөұүһі]*\s+(?:жалақы|еңбекақы)|(?:орындалған|істелген|атқарылған)\s+жұмыс|(?:already\s+)?(?:completed|performed|worked|done)\s+(?:work|hours?|days?|tasks?|services?)|(?:work|services?|tasks?)\s+(?:already\s+)?(?:done|performed|completed|delivered)|(?:final|last)\s+(?:worked\s+)?(?:month'?s\s+|days?\s+)?(?:salary|pay|wages?|days?)|wages?\s+for\s+the\s+(?:final|last))/;
   return completedWork.test(s) && WITHOUT_PAY.test(s);
@@ -996,10 +1001,10 @@ const RULES = [
     test: (s) =>
       // What the employer pays on leaving is the employee's right, not a trap.
       !/(?:работодател[а-я]*\s+(?:обязан[а-я]*\s+)?(?:выплачива|выплатить|возмеща|возмест|возвраща)|жұмыс\s+беруші\s+.{0,40}(?:төлейді|өтейді|қайтарады)|employer\s+(?:shall\s+|must\s+|will\s+)?(?:pays?|reimburs|repay))/.test(s) &&
-      /(?:при\s+увольнении|уволится|увольняется|ранее\s+\d+\s+лет|до\s+окончания\s+срока|жұмыстан\s+шыққан|жұмыстан\s+кетсе|мерзімінен\s+бұрын\s+шықса|upon\s+resignation|if\s+the\s+employee\s+(?:leaves|resigns|quits)|(?:resigns|leaves|quits)\s+(?:the\s+company\s+)?within)/.test(s) &&
+      /(?:при\s+увольнении|уволится|увольняется|ранее\s+\d+\s+лет|до\s+окончания\s+срока|жұмыстан\s+шыққан|жұмыстан\s+(?:шықса|кетсе|босаса)|жұмыстан\s+шығып\s+кетсе|мерзімінен\s+бұрын\s+шықса|upon\s+resignation|if\s+the\s+employee\s+(?:leaves|resigns|quits)|(?:resigns|leaves|quits)\s+(?:the\s+company\s+)?within)/.test(s) &&
       /(?:выплачива|возмеща|верн[а-я]*|возвраща|штраф|төлейді|өтейді|қайтарады|айыппұл|must\s+pay|shall\s+pay|pays?\s+a\s+penalty|reimburs|\brepay|pay\s+back)/.test(s) &&
       /(?:\d{2,3}[ ,]?\d{3}|обучени|оқыту|training|penalty|штраф|айыппұл)/.test(s) &&
-      !/(?:пропорционально|pro-?rated|proportional|не\s+обязан|не\s+выплачива|міндетті\s+емес|not\s+(?:required|obliged|obligated)\s+to\s+pay)/.test(s),
+      !/(?:пропорционально|pro-?rated|proportional|не\s+обязан|не\s+выплачива|не\s+взыскива|штраф\s+не\s+(?:взимается|применяется)|міндетті\s+емес|өтелмейді|салынбайды|төленбейді|өндірілмейді|талап\s+етілмейді|not\s+(?:required|obliged|obligated)\s+to\s+pay|\bno\s+(?:penalty|fine)\b|\bwaived\b)/.test(s),
   },
   {
     id: 'non_compete',

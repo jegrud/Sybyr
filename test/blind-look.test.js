@@ -3,8 +3,9 @@
 // translation work). Their trap and fair lists were committed before the first run. Three ("work")
 // were used for changes: before 9 of 12 traps, after 12 of 12, no false alarm either time. The other
 // three ("held") were run once after those changes and gave 10 of 12 traps and 0 of 12 false
-// alarms, the same as the rules before the changes. Their two misses are left as they are, so that
-// this file keeps one honest unseen number; a later fix must say the held set is no longer unseen.
+// alarms, the same as the rules before the changes. That is the unseen number. The two misses were
+// fixed afterwards (training costs and a fine for leaving within two years in Kazakh, payment
+// withheld after acceptance in English), so the held three are known contracts now: 12 of 12.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,11 +54,10 @@ test('the three work contracts: 12 of 12 traps, no fair clause flagged', () => {
   assert.deepEqual(falseAlarms, []);
 });
 
-test('the three held contracts stay as measured once: 10 of 12 traps, no fair clause flagged', () => {
+test('the three held contracts, measured once at 10 of 12 and repaired since: 12 of 12, no fair clause flagged', () => {
   const { traps, found, falseAlarms } = score('held');
   assert.equal(traps, 12);
-  // At least 10: if a later rule finds more, the file header must say the held set is seen.
-  assert.ok(found >= 10, `found ${found}`);
+  assert.equal(found, 12);
   assert.deepEqual(falseAlarms, []);
 });
 
@@ -83,4 +83,17 @@ test('money paid kept on termination is flagged in Kazakh, a refund of unused mo
 test('a one-sided change of opening hours and classes is flagged, a change with notice and a way out is not', () => {
   assert.ok(ids('The Club may change its opening hours and list of classes at its sole discretion without notice.').length > 0);
   assert.deepEqual(ids('The Club may change its opening hours with 30 days written notice, and the Member may then cancel with a refund of unused months.'), []);
+});
+
+test('training costs and a fine for leaving early are flagged in Kazakh, a waiver is not', () => {
+  assert.ok(ids('Тағылымдамашы оқыту шығындарын және 500 000 теңге айыппұлды төлейді, егер ол 2 жылдың ішінде жұмыстан шықса.').includes('exit_penalty'));
+  assert.deepEqual(ids('Егер қызметкер 2 жылдың ішінде жұмыстан шықса, оқыту шығындары өтелмейді және айыппұл салынбайды.'), []);
+  assert.deepEqual(ids('If the employee leaves within 2 years, no penalty applies and training costs are waived.'), []);
+});
+
+test('payment withheld after the work is accepted is flagged, corrections after acceptance are not', () => {
+  assert.ok(ids('If the Client does not reject the translation within 2 days, it is deemed accepted, and the Client may still withhold payment.').includes('unpaid_rejection'));
+  assert.ok(ids('Работа считается принятой, но Заказчик все равно вправе не оплачивать ее.').includes('unpaid_rejection'));
+  assert.deepEqual(ids('The work is deemed accepted after 5 days, and the Client still pays within 10 days of acceptance.'), []);
+  assert.deepEqual(ids('Once accepted, the Client may still request small corrections free of charge within 7 days.'), []);
 });
