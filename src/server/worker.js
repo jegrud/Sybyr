@@ -32,6 +32,8 @@ const OUTAGES = new Set([
 // Any other refusal is tried again for a few hours and then given up.
 const MAX_REFUSALS = 20;
 const MAX_PAUSE_MS = 10 * 60 * 1000;
+// A refused call is free, and the customer has paid and is looking at the page.
+const MAX_OUTAGE_PAUSE_MS = 2 * 60 * 1000;
 const FINAL = new Set(['done', 'failed', 'refund']);
 const PAID = new Set(['paid', 'delayed', ...FINAL]);
 // Trying again with the same document would fail the same way.
@@ -52,6 +54,7 @@ export class Worker {
   #log;
   #now;
   #active = new Map();
+  #aiDown = false;
 
   constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log, now = Date.now, readRefund }) {
     this.#store = store;
@@ -78,6 +81,11 @@ export class Worker {
 
   poll() {
     return this.#watcher.poll();
+  }
+
+  // Whether the last thing we heard from the AI was that it cannot be reached.
+  get aiDown() {
+    return this.#aiDown;
   }
 
   rescan(orderId) {
@@ -120,11 +128,13 @@ export class Worker {
       const run = order.run ?? 1;
       try {
         await this.#answer(order, orderKey, run);
+        this.#aiDown = false;
         return;
       } catch (error) {
         // Only the error code is logged: messages could quote the document.
         const code = error.code ?? error.name;
         this.#log(`Order run ${run} failed: ${code}`);
+        if (!PERMANENT.has(code)) this.#aiDown = OUTAGES.has(code);
         const latest = this.#store.get(id);
         if (!latest || FINAL.has(latest.state)) return;
         // A run that is asked for again reports its whole cost when it is done.
@@ -149,7 +159,8 @@ export class Worker {
           abandoned,
           refusals,
         });
-        const pause = Math.min(this.#retryMs * 2 ** (run + waits - 1), MAX_PAUSE_MS);
+        const longest = OUTAGES.has(code) ? MAX_OUTAGE_PAUSE_MS : MAX_PAUSE_MS;
+        const pause = Math.min(this.#retryMs * 2 ** (run + waits - 1), longest);
         await new Promise((resolve) => setTimeout(resolve, pause));
       }
     }

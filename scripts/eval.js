@@ -4,6 +4,7 @@
 //
 //   npm run eval                 print the result
 //   npm run eval -- --save       also write eval/results.md
+//   npm run eval -- --model ID   examine one model instead of the usual chain
 
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -13,6 +14,8 @@ import { analyzeContract } from '../src/server/analyze.js';
 import { OverpayClient } from '../src/server/overpay.js';
 
 const client = new OverpayClient({ token: process.env.OVERPAY_TOKEN?.trim() });
+const chosen = process.argv.indexOf('--model');
+const models = chosen === -1 ? undefined : [process.argv[chosen + 1]];
 const simplify = (text) => text.toLowerCase().replaceAll('ё', 'е').replace(/\s+/g, ' ');
 
 // Overpay answers "upstream_unavailable" now and then. The service retries, so
@@ -32,7 +35,7 @@ async function withRetry(work) {
 async function examine({ id, language, text, traps }) {
   const started = Date.now();
   const review = await withRetry(() =>
-    analyzeContract({ client, document: text, language, orderId: `eval-${randomUUID()}` }),
+    analyzeContract({ client, document: text, language, orderId: `eval-${randomUUID()}`, models }),
   );
   const quotes = review.findings.map((finding) => simplify(finding.quote));
   const found = traps.filter(({ any }) => any.some((words) => quotes.some((quote) => quote.includes(simplify(words)))));

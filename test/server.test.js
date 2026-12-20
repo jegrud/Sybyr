@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { MODELS } from '../src/server/analyze.js';
 import { createApp, MAX_SEALED_CHARS, visitorName } from '../src/server/app.js';
 import { KEEP_MS, KEEP_PAID_MS, OrderStore } from '../src/server/orders.js';
 import { PriceFeed, tengeToZatoshis } from '../src/server/price.js';
@@ -65,6 +66,7 @@ async function start(t, { replies = [], retryMs = 0, options = {} } = {}) {
     store: running.store,
     wallet,
     network: 'test',
+    aiDown: () => running.worker.aiDown,
     ...options,
     price: { quote: async () => ({ tenge: 500, zatoshis: 157_000n, tengePerZec: 319_649, usdPerZec: 686 }) },
     folders: {
@@ -265,7 +267,8 @@ test('a ticket is worth nothing after a week, or on a server that gives none', a
 
 test('a temporary AI failure is retried, and a later payment does not disturb it', async (t) => {
   const failure = Object.assign(new Error('secret text'), { code: 'upstream_unavailable' });
-  const s = await start(t, { replies: [failure, REVIEW] });
+  // One refusal for each model, then the next run.
+  const s = await start(t, { replies: [...MODELS.map(() => failure), REVIEW] });
   const order = await s.order();
   s.pay(order);
   await s.worker.poll();
@@ -274,9 +277,27 @@ test('a temporary AI failure is retried, and a later payment does not disturb it
   await s.worker.idle();
   assert.equal(s.store.get(order.id).state, 'done');
   const names = [await callName(order.id, 1), await callName(order.id, 2)];
-  assert.deepEqual(s.calls.map((c) => c.idempotencyKey), names.map((name) => `${name}:1`));
+  assert.deepEqual(s.calls.map((c) => c.idempotencyKey), [
+    ...MODELS.map((_, i) => `${names[0]}:1${i ? `:${i}` : ''}`),
+    `${names[1]}:1`,
+  ]);
   assert.ok(!names.some((name) => name.includes(order.id)), 'Overpay must not learn the order id');
   assert.deepEqual(s.logs, ['Order run 1 failed: upstream_unavailable']);
+});
+
+test('visitors learn that the AI cannot be reached before they pay, and that it is back', async (t) => {
+  const failure = Object.assign(new Error('x'), { code: 'upstream_unavailable' });
+  const s = await start(t, { replies: MODELS.map(() => failure), retryMs: 300 });
+  const aiDown = async () => (await s.request('GET', '/api/info')).body.aiDown;
+  assert.equal(await aiDown(), false);
+  const order = await s.order();
+  s.pay(order);
+  await s.worker.poll();
+  while (s.store.get(order.id).state !== 'delayed') await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(await aiDown(), true);
+  await s.worker.idle();
+  assert.equal(s.store.get(order.id).state, 'done');
+  assert.equal(await aiDown(), false);
 });
 
 test('a call that did not finish is asked for again and not bought again', async (t) => {

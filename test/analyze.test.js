@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { analyzeContract, MAX_DOCUMENT_CHARS, readAnswer } from '../src/server/analyze.js';
+import { analyzeContract, MAX_DOCUMENT_CHARS, MODELS, readAnswer } from '../src/server/analyze.js';
 
 const DOCUMENT = `2.2. Депозит 500 000 тенге не возвращается
 ни при каких обстоятельствах. Арендатор [ИМЯ_1] согласен с «правилами дома».`;
@@ -81,6 +81,41 @@ test('the cost of an unusable attempt is not lost when the next one breaks', asy
   };
   const review = analyzeContract({ client, document: DOCUMENT, language: 'ru', orderId: 'order' });
   await assert.rejects(review, { code: 'upstream_unavailable', costCents: 3 });
+});
+
+// Overpay could not reach several models on December 20, 2026.
+function outage(isDown) {
+  const calls = [];
+  const complete = async (call) => {
+    calls.push(call);
+    const error = isDown(call.model);
+    if (error) throw Object.assign(new Error('x'), { code: 'upstream_unavailable' }, error);
+    return { text: JSON.stringify(answer()), model: call.model, chargedCents: 1 };
+  };
+  return { calls, client: { complete } };
+}
+
+test('another model answers when the first one cannot be reached', async () => {
+  const { client, calls } = outage((model) => model === MODELS[0] && {});
+  const result = await review(client);
+  assert.equal(result.model, MODELS[1]);
+  assert.deepEqual(calls.map((call) => call.model), MODELS.slice(0, 2));
+  // Another request needs another payment key, and after a crash the same one again.
+  assert.deepEqual(calls.map((call) => call.idempotencyKey), ['order:1', 'order:1:1']);
+});
+
+test('when no model can be reached, each was asked once and the error says so', async () => {
+  const { client, calls } = outage(() => ({}));
+  await assert.rejects(review(client), { code: 'upstream_unavailable', costCents: 0 });
+  assert.deepEqual(calls.map((call) => call.model), MODELS);
+});
+
+test('no second model is paid while the first call may still be answered', async () => {
+  for (const error of [{ unfinished: true }, { code: 'timeout', unfinished: true }, { code: 'insufficient_credits' }]) {
+    const { client, calls } = outage(() => error);
+    await assert.rejects(review(client), error);
+    assert.equal(calls.length, 1);
+  }
 });
 
 test('a fair contract may have no findings at all', () => {

@@ -140,6 +140,7 @@ const app = createApp({
   ticketSecret,
   onRestore: (id) => worker.rescan(id),
   countOrders: (minimum) => worker.countOrders(minimum),
+  aiDown: () => worker.aiDown,
 });
 app.listen(PORT, HOST, () => {
   const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;

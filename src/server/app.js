@@ -140,6 +140,7 @@ export function createApp({
   demoPayer = null,
   refunder = null,
   countOrders = () => 0,
+  aiDown = () => false,
   now = Date.now,
 }) {
   const files = loadFiles(folders);
@@ -159,6 +160,8 @@ export function createApp({
       visitorKnown: !visitorHeader || Boolean(request.headers[visitorHeader]),
       demoPayment: demoPayer?.available ?? false,
       refunds: refunder?.available ?? false,
+      // Known from the last order only; nobody asks the AI just to find out.
+      aiDown: aiDown(),
       tenge,
       zatoshis: String(zatoshis),
       priceCents,
