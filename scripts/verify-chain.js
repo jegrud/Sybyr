@@ -1,4 +1,4 @@
-// Checks the payments named in the README without our server, our wallet or any key.
+// Checks the payments named in the README and in docs/ without our server, our wallet or any key.
 //
 //   npm run verify:chain
 //
@@ -9,7 +9,7 @@
 // receiving wallet can read a memo, and publishing that key would hand out the keys of
 // all past orders.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { connect } from 'node:http2';
 import { pathToFileURL } from 'node:url';
 
@@ -107,10 +107,19 @@ async function check(txid) {
   return { problem: problem.message };
 }
 
+// The README keeps the short version and links to docs/ for the tables, so the
+// payments are looked for in both.
+export function namedTransactions(root = new URL('../', import.meta.url)) {
+  const docs = new URL('docs/', root);
+  const files = [new URL('README.md', root)];
+  for (const name of readdirSync(docs).sort()) if (name.endsWith('.md')) files.push(new URL(name, docs));
+  const text = files.map((file) => readFileSync(file, 'utf8')).join('\n');
+  return [...new Set([...text.matchAll(/transactions\/([0-9a-f]{64})/g)].map((match) => match[1]))];
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-  const txids = [...new Set([...readme.matchAll(/transactions\/([0-9a-f]{64})/g)].map((match) => match[1]))];
-  console.log(`${txids.length} transactions are named in the README. Asking a public server about them.\n`);
+  const txids = namedTransactions();
+  console.log(`${txids.length} transactions are named in the README and in docs/. Asking a public server about them.\n`);
   const results = await Promise.all(txids.map(check));
   let bad = 0;
   results.forEach(({ problem, server, height, version, shielded, bytes }, i) => {

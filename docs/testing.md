@@ -1,0 +1,97 @@
+# Testing and measurements
+
+The short version is in [the README](../README.md#6-testing). This page has every table we measured, the live checks, and the payments on testnet. The numbers are copied from the README as they were on December 20, 2026.
+
+## Automated tests
+
+```bash
+npm test
+```
+
+Expected: all tests pass in about ten seconds, without keys, coins or network. They cover encryption, payments in parts, orders a wiped server has lost, refunds and attacks on them, calls to the AI that fail halfway, limits against floods, PDF files, automatic top-ups and the demo payment. Many began as a script that broke an earlier version.
+
+One thing the tests cannot show: the order files on the server never hold a key or readable text, but the memo itself, with the key in it, stays in the server's wallet database, as in any wallet.
+
+## Hiding personal data
+
+**How well personal data is hidden.** We wrote 12 invented contracts, 6 in Russian and 6 in Kazakh, and listed every personal value in them. The rules were developed on 8 of them; the other 4 were set aside first and not used for tuning.
+
+| Contracts | Values hidden | Ordinary text hidden by mistake |
+| --- | --- | --- |
+| 8 used for development | 95 of 95 (100%) | 0% |
+| 4 set aside, measured before anybody looked at the result | 46 of 47 (97.8%) | 0% |
+
+The missed value was a name, «Андрееву Павлу». It is found now, so today's 47 of 47 no longer counts as a test on unseen contracts. Reviews by a teammate and by another AI found more values that stayed readable, such as a national ID with a hyphen or the special spaces of Word files. The rules now cover these too ([`test/redaction-phrases.test.js`](../test/redaction-phrases.test.js)), and there will be others, which is why the customer checks the text before sending it.
+
+English came later and did worse at first. Every list of values was again written before the first run ([`test/redaction-english.test.js`](../test/redaction-english.test.js)):
+
+| English contracts | Old rules | New rules, first look |
+| --- | --- | --- |
+| 4 used for development | 27 of 40 | 40 of 40 |
+| 2 set aside by the author of the rules | 15 of 23 | 23 of 23 |
+| 4 written by somebody who had not read the rules | not measured | 16 of 20 |
+
+The last row is the honest one: rules do worse on what their author did not think of. The four misses, such as the name after "Dear", are fixed too.
+
+## The free check for traps
+
+**How well the free check works.** Before any payment the page also looks for common traps with fixed rules, in the browser and without AI ([`src/shared/quick-check.js`](../src/shared/quick-check.js)). Somebody other than the author of the rules wrote an exam for it: 48 sentences with a trap and 40 fair ones, in Russian, Kazakh and English. The author saw only the totals.
+
+| | Sentences with a trap flagged | False alarms on fair sentences |
+| --- | --- | --- |
+| First rules, which had learned whole phrases by heart | 5 of 48 | 2 of 40 |
+| New rules, which look for who does what on which condition: first and only run | 40 of 48 (83%) | 1 of 40 |
+
+**And by a stranger to the rules.** On December 20 a teammate who had not read them wrote 9 more contracts ([`test/fixtures/unseen-contracts`](../test/fixtures/unseen-contracts)), fixed the lists of values and traps first, and ran both checks once:
+
+| 9 unseen contracts | Found | Wrongly flagged |
+| --- | --- | --- |
+| Personal values hidden completely | 107 of 115 (93%), 5 more in part | 1 car model |
+| Traps found by the free check | 23 of 45 (51%) | 0 of 35 fair clauses |
+
+So outside the exam the free check found about half of the traps, most of them in rental and job contracts and few in loans. It is a first look, and the page says so; the paid review is there for the rest. After the fixes the same contracts give 115 of 115 values hidden and 34 of 45 traps, still without a false alarm; they are known contracts now, so this shows repair and not skill. On 20 sentences written after the last change, half of them traps, it found 6 of 10 and flagged none of the fair ones.
+
+Today's rules give 40 of 48 and 0 of 40 on the exam. It is public now ([`eval/quick-check-exam.js`](../eval/quick-check-exam.js), repeat it with `npm run eval:quick`), so later results no longer measure unseen sentences. The check shows where to look. What a clause can cost and how to change it is the work of the paid review.
+
+## The paid AI review
+
+**How well the review works.** We wrote 8 more contracts: 6 with 33 planted traps (job, loan, freelance, rental and course; Russian, Kazakh and English) and 2 fair ones. The list of traps was fixed before the first complete run, and the prompt was not changed afterwards.
+
+| | Result |
+| --- | --- |
+| Planted traps found | 33 of 33 |
+| High or medium warnings on the 2 fair contracts | 0 |
+| Findings dropped for an invented quote | 0 |
+| Cost of one review | 0.6 to 3.2 cents |
+
+The contracts are in [`eval/contracts.js`](../eval/contracts.js), the full table is in [`eval/results.md`](../eval/results.md), and `npm run eval` repeats the exam for about 20 cents. We invented these contracts ourselves and their traps are clear-cut, so real contracts may be harder, and answers can differ from run to run.
+
+## Live checks
+
+**Live checks**, which use the real network:
+
+| Command | What it proves | Cost |
+| --- | --- | --- |
+| `npm run check:overpay` | The Overpay key works | free |
+| `npm run try:analysis -- samples/rental-en.txt en` | The real model reviews an invented rental contract with 7 planted traps ([English](../samples/rental-en.txt), [Russian](../samples/rental-ru.txt), [Kazakh](../samples/rental-kk.txt)). It found all 7 in every run we recorded: three in Russian, two in English, one in Kazakh. A run took 10 to 25 seconds | about 3 cents |
+| `npm run verify:chain` | The payments named here are on the chain and show no address or amount, asked from a public server without our keys | free |
+| `npm run try:payment` | Encrypts a text, forgets the key, and waits for a testnet payment whose memo brings it back | 0.001 TAZ |
+| `npm run try:topup` | The service pays for its AI on its own, with a second wallet of ours in the place of Overpay, and a restart in the middle does not make it pay twice | about 0.0015 TAZ, which stay ours |
+
+## Payments on testnet
+
+**The core demonstration.** Run the real version, press *Use the example*, hide, encrypt and pay. Expected: the page notices the payment within seconds, the network confirms it in about a minute, the review appears well under a minute later, and if the review mentions a hidden value, the browser puts it back although the server never had it.
+
+We did this on testnet on December 19, 2026. The links lead to a public block explorer, which is not ours: it knows that the payments took place, and shows no amount, address or memo.
+
+| Paid from | Transaction |
+| --- | --- |
+| [Zingo PC](https://github.com/zingolabs/zingo-pc) 3.1.1, an ordinary wallet, over its Nym mixnet route | [`d016f66521ca280d…`](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6) |
+| Our own zecd test wallet, to the public site on Render | [`ad4c77e7b5b39b05…`](https://testnet.zcashexplorer.app/transactions/ad4c77e7b5b39b05d271a56973d3b00e624076b41552554fa317775655b00e4e) |
+| Our own zecd test wallet, to the server running in Docker | [`a89f7f74868d581c…`](https://testnet.zcashexplorer.app/transactions/a89f7f74868d581c6e801b7b4482e45a804259ecbcbdbc352bd4c266f82de821) |
+| Our own zecd test wallet, one order paid in two parts, with the server wiped in between | [`604d2bdfb5be43b2…`](https://testnet.zcashexplorer.app/transactions/604d2bdfb5be43b28a26ed483ac97431f9eed872342f56f85fde21495c279bb9) and [`67ce79af3d7aac81…`](https://testnet.zcashexplorer.app/transactions/67ce79af3d7aac817a765e34bfd4cdcbddb581cb441a883099bc03a4c31a76fd) |
+| A refund with its mark, sent by the server in 12 seconds after 0.001 TAZ arrived for an order of 0.00162 TAZ | [`a0d1492a5bcfb3ba…`](https://testnet.zcashexplorer.app/transactions/a0d1492a5bcfb3ba7fa51b1bbfbf55f91c14cfe693a72b0e1ade9ff71e416780) |
+| Our own zecd test wallet, received by the server with the wallet that cannot spend | [`bf851dd94c461ca3…`](https://testnet.zcashexplorer.app/transactions/bf851dd94c461ca3889e28ef223248f6dc2b0adc621d30b3b3d61251d4643155) |
+
+
+In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one link* on the page. Address, amount and memo fill themselves in. With Zingo, the payment was confirmed 56 seconds after the server first saw it, and the review was ready 14 seconds later.
