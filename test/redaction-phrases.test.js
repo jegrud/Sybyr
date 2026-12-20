@@ -166,3 +166,20 @@ test('no text of the longest allowed size freezes the page', () => {
     assert.ok(ms < 2_000, `${JSON.stringify(piece)} took ${Math.round(ms)} ms`);
   }
 });
+
+test('a declined first name does not take the word before it out of the contract', () => {
+  for (const [text, stays, goes] of [
+    ['Депозит Алины не возвращается.', 'Депозит', 'Алины'],
+    ['Оплата Ириной в срок обязательна.', 'Оплата', 'Ириной'],
+    ['Подписан Договор с Татьяной на год.', 'Договор с', 'Татьяной'],
+    ['Арендатор А.А. Құнанбаев платит до 5 числа.', 'Арендатор', 'Құнанбаев'],
+    ['Арендатор Иванов И.И. платит до 5 числа.', 'Арендатор', 'Иванов'],
+  ]) {
+    const { text: hidden } = redact(text);
+    assert.ok(hidden.includes(stays), `${text} -> ${hidden}`);
+    assert.ok(!hidden.includes(goes), `${text} -> ${hidden}`);
+  }
+  // Two words that both belong to the name still go together.
+  const { text: pair } = redact('Деньги получает Алина Серикбай лично.');
+  assert.ok(!pair.includes('Алина') && !pair.includes('Серикбай'), pair);
+});

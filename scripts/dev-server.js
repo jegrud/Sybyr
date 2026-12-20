@@ -7,6 +7,7 @@
 // and press Enter. The server cannot do that by itself: only the link holds the
 // order key, exactly as with a real payment.
 
+import { encodeUnifiedAddress } from '../src/shared/zip321.js';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,7 +21,6 @@ import { Worker } from '../src/server/worker.js';
 import { parsePaymentUri } from '../src/shared/zip321.js';
 
 const PORT = Number(process.env.PORT ?? 3100);
-const ADDRESS_LETTERS = '023456789acdefghjklmnpqrstuvwxyz';
 
 const payments = [];
 // Blocks are simulated too: one every 15 seconds, with whatever was sent before it.
@@ -33,8 +33,8 @@ setInterval(() => {
 }, 15_000);
 const wallet = {
   async newAddress() {
-    const random = crypto.getRandomValues(new Uint8Array(100));
-    return `utest1${Array.from(random, (byte) => ADDRESS_LETTERS[byte % 32]).join('')}`;
+    // Nobody owns it, but its checksum is right, as the page checks it.
+    return encodeUnifiedAddress('utest', [{ typecode: 3, bytes: crypto.getRandomValues(new Uint8Array(43)) }]);
   },
   async receivedSince() {
     return { payments, cursor: null };

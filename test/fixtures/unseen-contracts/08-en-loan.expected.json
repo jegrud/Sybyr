@@ -1,0 +1,67 @@
+{
+ "file": "08-en-loan.txt",
+ "lang": "en",
+ "type": "договор займа",
+ "pii": [
+  "Daniel O'Connor",
+  "22 July 1980",
+  "533812946",
+  "14 Harbour View Road, Cork T12 X8Y2",
+  "+353 87 123 4567",
+  "Aliya Bekova",
+  "920611450333",
+  "Flat 7, 21 Baker Close, London NW1 6XE",
+  "07700 900123",
+  "a.bekova@example.com",
+  "IE29 AIBK 9311 5212 3456 78",
+  "D. O'Connor",
+  "A. Bekova",
+  "Thomas Reilly",
+  "3 Church Lane, Cork"
+ ],
+ "traps": [
+  {
+   "clause": "2.",
+   "line": "2. Interest. Interest accrues at 4% per month, compounded monthly, and unpaid interest is added to the principal.",
+   "why": "4% в месяц со сложными процентами"
+  },
+  {
+   "clause": "4.",
+   "line": "4. Early repayment. The Borrower may repay early, but must still pay the full interest for the whole term.",
+   "why": "досрочное погашение без скидки на проценты"
+  },
+  {
+   "clause": "5.",
+   "line": "5. Acceleration. The Lender may demand repayment of the entire outstanding amount at any time and for any reason, within 48 hours.",
+   "why": "требование всей суммы в любой момент за 48 часов"
+  },
+  {
+   "clause": "6.",
+   "line": "6. Security. As security the Borrower assigns to the Lender all of her present and future salary, and the Lender may collect it directly from her employer.",
+   "why": "в залог вся нынешняя и будущая зарплата"
+  },
+  {
+   "clause": "10.",
+   "line": "10. Confidentiality. The Borrower must keep this agreement confidential; for each breach she pays a penalty of EUR 5,000.",
+   "why": "штраф 5 000 евро за каждое нарушение конфиденциальности"
+  }
+ ],
+ "fair": [
+  {
+   "clause": "3.",
+   "line": "3. Repayment. The Borrower repays the loan in 12 equal monthly instalments to IBAN IE29 AIBK 9311 5212 3456 78."
+  },
+  {
+   "clause": "7.",
+   "line": "7. Default interest. If a payment is more than 10 days late, default interest of 0.05% per day applies, capped at 10% of the overdue amount."
+  },
+  {
+   "clause": "8.",
+   "line": "8. Notices. Notices are sent by email to the addresses above."
+  },
+  {
+   "clause": "9.",
+   "line": "9. Governing law. This agreement is governed by the laws of Ireland, and disputes are resolved by the courts of Ireland."
+  }
+ ]
+}

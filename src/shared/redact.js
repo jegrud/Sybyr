@@ -133,7 +133,14 @@ function findNamePairs(text) {
     const end = word.index + word[0].length;
     const together = next && /^ {1,2}$/.test(text.slice(end, next.index));
     const pair = together ? [word[0], next[0]] : [];
-    const certain = pair.some(isFirstName) && pair.some(isSurname);
+    // A first name and a surname, in two words. "Алины" looks like both by itself, so its
+    // neighbour has to look like a name too, or "Депозит Алины" would lose the deposit.
+    const [a, b] = pair;
+    const certain =
+      together &&
+      ((isFirstName(a) && isSurname(b)) ||
+        (isSurname(a) && isFirstName(b)) ||
+        (pair.some((part) => isFirstName(part) && isSurname(part)) && pair.every((part) => isNameWord(part) || isFirstName(part))));
     // Many Kazakh surnames have no ending of their own: "Нұрлан Қасым". Then the
     // first name must be no ordinary word and stand in its basic form, or
     // "Депозит Павлу" would take the deposit out of the contract. Names of
@@ -397,7 +404,8 @@ const RULES = [
   ],
   ['ИМЯ', new RegExp(`${START}${NAME} +${NAME} +${PATRONYMIC}${END}`, 'gu')],
   ['ИМЯ', new RegExp(`${START}${NAME} +${PATRONYMIC}(?: +${NAME})?${END}`, 'gu')],
-  ['ИМЯ', new RegExp(`${START}${NAME} +\\p{Lu}\\. ?\\p{Lu}\\.`, 'gu')],
+  // Not "Арендатор А.А.": the role stays, and the next rule takes the initials with the surname.
+  ['ИМЯ', findPersons(new RegExp(`${START}${NAME} +\\p{Lu}\\. ?\\p{Lu}\\.`, 'gu'))],
   ['ИМЯ', new RegExp(`${START}\\p{Lu}\\. ?\\p{Lu}\\. ?${NAME}${END}`, 'gu')],
   ['ИМЯ', findNamePairs],
   ['ИМЯ', after(`${START}${ROLE} ?(?:[:—–-]|_{2,})[ _/(«"\\t]*\\n?[ _/(«"\\t]*`, ROLE_NAME, nameOnly)],

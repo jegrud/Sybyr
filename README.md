@@ -268,7 +268,7 @@ The last row is the honest one: rules do worse on what their author did not thin
 | First rules, which had learned whole phrases by heart | 5 of 48 | 2 of 40 |
 | New rules, which look for who does what on which condition: first and only run | 40 of 48 (83%) | 1 of 40 |
 
-**And by a stranger to the rules.** On December 20 a teammate who had not read them wrote 9 more contracts, fixed the lists of values and traps first, and ran both checks once:
+**And by a stranger to the rules.** On December 20 a teammate who had not read them wrote 9 more contracts ([`test/fixtures/unseen-contracts`](test/fixtures/unseen-contracts)), fixed the lists of values and traps first, and ran both checks once:
 
 | 9 unseen contracts | Found | Wrongly flagged |
 | --- | --- | --- |
@@ -277,7 +277,7 @@ The last row is the honest one: rules do worse on what their author did not thin
 
 So outside the exam the free check found about half of the traps, most of them in rental and job contracts and few in loans. It is a first look, and the page says so; the paid review is there for the rest. After the fixes the same contracts give 115 of 115 values hidden and 34 of 45 traps, still without a false alarm; they are known contracts now, so this shows repair and not skill. On 20 sentences written after the last change, half of them traps, it found 6 of 10 and flagged none of the fair ones.
 
-The exam is public now ([`eval/quick-check-exam.js`](eval/quick-check-exam.js), repeat it with `npm run eval:quick`), so later results no longer measure unseen sentences. The check shows where to look. What a clause can cost and how to change it is the work of the paid review.
+Today's rules give 40 of 48 and 0 of 40 on the exam. It is public now ([`eval/quick-check-exam.js`](eval/quick-check-exam.js), repeat it with `npm run eval:quick`), so later results no longer measure unseen sentences. The check shows where to look. What a clause can cost and how to change it is the work of the paid review.
 
 **How well the review works.** We wrote 8 more contracts: 6 with 33 planted traps (job, loan, freelance, rental and course; Russian, Kazakh and English) and 2 fair ones. The list of traps was fixed before the first complete run, and the prompt was not changed afterwards.
 

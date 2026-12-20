@@ -3,7 +3,7 @@
 // caught by `npm test` without a browser or extra dependencies.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { register, registerHooks } from 'node:module';
 import { test } from 'node:test';
 
@@ -2795,5 +2795,18 @@ test('receipt shows trust-source badges, collapsed honest limits, and exports cl
 
   for (const forbidden of [stored.key, 'SYBYR1', secretName, 'Сериков', secretIin, '+7 701 123 45 67', address, sealedDoc.slice(0, 32), 'Депозит не возвращается']) {
     assert.equal(rawJson.includes(forbidden), false, `JSON receipt must never leak: ${forbidden}`);
+  }
+});
+
+test('the page never treats a live list of elements as an array', () => {
+  // In a browser `children` is an HTMLCollection without forEach or map. In these tests it
+  // is an array, so such a call works here and stops the page for a visitor.
+  const folder = new URL('../public/', import.meta.url);
+  for (const name of readdirSync(folder).filter((file) => file.endsWith('.js'))) {
+    assert.doesNotMatch(
+      readFileSync(new URL(name, folder), 'utf8'),
+      /\.children\??\.(?:forEach|map|filter|find|findIndex|some|every|reduce|slice|indexOf|includes)\b/,
+      name,
+    );
   }
 });

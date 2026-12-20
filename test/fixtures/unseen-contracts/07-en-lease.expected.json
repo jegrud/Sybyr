@@ -1,0 +1,68 @@
+{
+ "file": "07-en-lease.txt",
+ "lang": "en",
+ "type": "аренда жилья",
+ "pii": [
+  "Robert J. Whitaker",
+  "1427 Maple Ave, Apt 3B",
+  "(217) 555-0143",
+  "rwhitaker@example.com",
+  "Priya Nair",
+  "03/14/1996",
+  "123-45-6789",
+  "88 Oak Street, Unit 12",
+  "+1 217-555-0198",
+  "230 Elm Street, Apt 5",
+  "000123456789"
+ ],
+ "traps": [
+  {
+   "clause": "3.",
+   "line": "3. RENT. $1,250 per month due on the 1st. Landlord may raise the rent at any time during the term by written notice of 5 days.",
+   "why": "повышение аренды в любое время за 5 дней"
+  },
+  {
+   "clause": "4.",
+   "line": "4. SECURITY DEPOSIT. Tenant pays a deposit of $2,500, which is non-refundable regardless of the condition of the premises.",
+   "why": "депозит невозвратный"
+  },
+  {
+   "clause": "5.",
+   "line": "5. LATE FEE. A late fee of $100 per day applies to any rent not paid by the 3rd.",
+   "why": "штраф $100 в день"
+  },
+  {
+   "clause": "6.",
+   "line": "6. ENTRY. Landlord may enter the premises at any time, without notice, for any reason.",
+   "why": "вход без уведомления"
+  },
+  {
+   "clause": "7.",
+   "line": "7. REPAIRS. Tenant is responsible for all repairs, including the roof, plumbing, heating and structural repairs, regardless of the cause.",
+   "why": "арендатор платит за весь ремонт, включая крышу и конструкции"
+  },
+  {
+   "clause": "11.",
+   "line": "11. WAIVER. Tenant waives the right to a jury trial and agrees that Landlord is not liable for any injury on the premises, even if caused by Landlord's negligence.",
+   "why": "отказ от суда присяжных и от ответственности арендодателя даже за его небрежность"
+  }
+ ],
+ "fair": [
+  {
+   "clause": "2.",
+   "line": "2. TERM. 12 months, starting Jan 1, 2027."
+  },
+  {
+   "clause": "8.",
+   "line": "8. UTILITIES. Tenant pays electricity and internet; Landlord pays water and trash."
+  },
+  {
+   "clause": "9.",
+   "line": "9. PETS. No pets without Landlord's written consent."
+  },
+  {
+   "clause": "10.",
+   "line": "10. TERMINATION. Either party may end the lease at the end of the term with 30 days' written notice."
+  }
+ ]
+}

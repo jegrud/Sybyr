@@ -1,0 +1,64 @@
+{
+ "file": "09-en-services.txt",
+ "lang": "en",
+ "type": "услуги фрилансера",
+ "pii": [
+  "Megan Liu",
+  "Timur Abenov",
+  "45/3 Dostyk Ave., apt. 17, Almaty 050010",
+  "+7 (727) 2 33 44 55",
+  "+7-777-888-99-00",
+  "@timur_codes",
+  "timur.abenov.dev@example.com",
+  "KZ86 722C 0000 4567 8901",
+  "5169 4931 2233 4455",
+  "Timur A.",
+  "T. Abenov"
+ ],
+ "traps": [
+  {
+   "clause": "3.",
+   "line": "3. Acceptance. Client accepts or rejects the work at its sole discretion and is not required to give reasons; rejected work is not paid.",
+   "why": "приёмка на усмотрение клиента без причин, непринятое не оплачивается"
+  },
+  {
+   "clause": "4.",
+   "line": "4. Revisions. Contractor makes unlimited revisions at no additional charge.",
+   "why": "бесконечные правки бесплатно"
+  },
+  {
+   "clause": "6.",
+   "line": "6. Prior work. Contractor also assigns to Client all rights to any software, code or tools Contractor created before this agreement.",
+   "why": "передаются права и на всё, что создано до договора"
+  },
+  {
+   "clause": "7.",
+   "line": "7. Payment terms. Invoices are paid within 120 days of acceptance.",
+   "why": "оплата через 120 дней"
+  },
+  {
+   "clause": "8.",
+   "line": "8. Termination. Client may terminate at any time without paying for work already done.",
+   "why": "расторжение без оплаты сделанной работы"
+  },
+  {
+   "clause": "10.",
+   "line": "10. Liability. Contractor is liable for all losses of Client without limit, including lost profits.",
+   "why": "неограниченная ответственность исполнителя, включая упущенную выгоду"
+  }
+ ],
+ "fair": [
+  {
+   "clause": "2.",
+   "line": "2. Fees. Client pays USD 8,000 in two parts: 50% upfront and 50% after acceptance."
+  },
+  {
+   "clause": "5.",
+   "line": "5. Intellectual property. All rights to the work pass to Client upon payment."
+  },
+  {
+   "clause": "9.",
+   "line": "9. Non-solicitation. For 12 months neither party will hire the other's employees."
+  }
+ ]
+}

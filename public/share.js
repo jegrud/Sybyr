@@ -99,7 +99,7 @@ export function renderShare(
       choice.includeNames = namesBox.checked;
       // Update displayed finding quotes immediately so the user sees what goes into the link.
       const fmt = choice.includeNames ? showRestored : showRedacted;
-      list.children.forEach((li, index) => {
+      [...list.children].forEach((li, index) => {
         const label = li.children?.[0];
         const span = label?.children?.[2];
         if (span && review.findings[index]) span.textContent = fmt(review.findings[index].quote);

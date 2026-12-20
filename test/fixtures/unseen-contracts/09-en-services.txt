@@ -1,0 +1,19 @@
+FREELANCE SERVICES AGREEMENT
+
+between Brightline Media LLC ("Client"), 500 Market St, Suite 200, San Francisco, CA 94105, represented by its CEO Megan Liu,
+and Contractor: Timur Abenov, sole proprietor, address: 45/3 Dostyk Ave., apt. 17, Almaty 050010, Kazakhstan; ph: +7 (727) 2 33 44 55; WhatsApp +7-777-888-99-00; tg @timur_codes; email timur.abenov.dev@example.com
+
+1. Services. Contractor builds a mobile app as described in Annex 1.
+2. Fees. Client pays USD 8,000 in two parts: 50% upfront and 50% after acceptance.
+3. Acceptance. Client accepts or rejects the work at its sole discretion and is not required to give reasons; rejected work is not paid.
+4. Revisions. Contractor makes unlimited revisions at no additional charge.
+5. Intellectual property. All rights to the work pass to Client upon payment.
+6. Prior work. Contractor also assigns to Client all rights to any software, code or tools Contractor created before this agreement.
+7. Payment terms. Invoices are paid within 120 days of acceptance.
+8. Termination. Client may terminate at any time without paying for work already done.
+9. Non-solicitation. For 12 months neither party will hire the other's employees.
+10. Liability. Contractor is liable for all losses of Client without limit, including lost profits.
+11. Payment details: Kaspi Bank, IBAN KZ86 722C 0000 4567 8901, card 5169 4931 2233 4455 (Timur A.)
+
+Client: ______ Megan Liu, CEO
+Contractor: ______ T. Abenov
