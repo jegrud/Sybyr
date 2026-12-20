@@ -183,7 +183,7 @@ The 9 contracts are known contracts now: after the fixes they give 115 of 115 va
 - Files: .pdf with a text layer, .docx and plain text. Scans and photos are recognised as such, but not read.
 - Refunds have to be asked for, less the network fee, and they need a wallet that can spend: the public demo sends them from its small test wallet, up to 0.005 TAZ each, and with Docker's default setup, whose wallet only watches, they are off. Money that arrives after a refund was asked for, or on an address whose order is gone, is not returned.
 - A server that lost its disk does not remember that a customer deleted an order either. Whoever kept the ticket and the encrypted contract can bring the order back within a week; the AI call for it has the same name at Overpay and is not bought twice.
-- Checked in current Chromium browsers only. Browsers from before 2023 cannot run the page. The Kazakh texts were written by one AI and corrected by another, and not yet reviewed by a native speaker.
+- Checked in Chromium, and the whole path also in Firefox and in WebKit, the engine of Safari, with simulated payments; not on a real iPhone ([what passed](docs/testing.md#other-browsers)). Browsers from before 2023 cannot run the page. The Kazakh texts were written by one AI and corrected by another, and not yet reviewed by a native speaker.
 - Docker was checked on x86-64 only. The wallet program also has an ARM64 build, which the image would use.
 - It runs on testnet. Mainnet is blocked unless `ALLOW_MAINNET=yes` is set.
 
