@@ -147,6 +147,7 @@ const app = createApp({
   onRestore: (id) => worker.rescan(id),
   countOrders: (minimum) => worker.countOrders(minimum),
   aiDown: () => worker.aiDown,
+  block: () => lastBlock,
 });
 app.listen(PORT, HOST, () => {
   const shown = HOST === '0.0.0.0' ? 'localhost' : HOST;
@@ -157,6 +158,15 @@ app.listen(PORT, HOST, () => {
 // Render names the public address of the site.
 if (env.KEEP_AWAKE_UNTIL && env.RENDER_EXTERNAL_URL) {
   keepAwake({ url: env.RENDER_EXTERNAL_URL, until: env.KEEP_AWAKE_UNTIL });
+}
+
+// Shows visitors that the site talks to a living network.
+let lastBlock = null;
+async function watchChain() {
+  for (;;) {
+    lastBlock = await wallet.status().then(({ blocks }) => blocks || null, () => null);
+    await sleep(10_000);
+  }
 }
 
 async function watchPayments() {
@@ -195,4 +205,4 @@ async function watchAi() {
   }
 }
 
-await Promise.all([watchPayments(), watchCredits(), watchAi()]);
+await Promise.all([watchPayments(), watchChain(), watchCredits(), watchAi()]);

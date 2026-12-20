@@ -232,7 +232,7 @@ test('received payments are read from the wallet history', async () => {
   };
   const history = {
     transactions: [
-      { ...entry, category: 'receive' },
+      { ...entry, category: 'receive', confirmations: 3, blockheight: 98 },
       { ...entry, category: 'send', amount: -1 },
       { ...entry, category: 'receive', vout: 2, memoStr: undefined },
     ],
@@ -243,8 +243,8 @@ test('received payments are read from the wallet history', async () => {
   const answers = { getwalletinfo: () => ({ scanning }), getblockchaininfo: () => chain };
   const { client, requests } = zecd(200, (method) => ({ result: answers[method]?.() ?? history, error: null }));
   const payments = [
-    { id: 'ab:1', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: 'hi' },
-    { id: 'ab:2', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: null },
+    { id: 'ab:1', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 3, memo: 'hi', block: 98 },
+    { id: 'ab:2', txid: 'ab', address: 'utest1x', zatoshis: 156_000n, confirmations: 0, memo: null, block: null },
   ];
   assert.deepEqual(await client.receivedSince(null, 10), { payments, cursor: 'ff', caughtUp: true });
   const list = requests.find(({ body }) => body.method === 'listsinceblock');

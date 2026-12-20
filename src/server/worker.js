@@ -116,7 +116,7 @@ export class Worker {
     while (this.#active.size > 0) await Promise.all(this.#active.values());
   }
 
-  #onPayment({ order: { id }, state, received, arrived, orderKey, txid, txids }) {
+  #onPayment({ order: { id }, state, received, arrived, orderKey, txid, txids, block = null }) {
     const order = this.#store.get(id);
     if (order && state === 'refunded') {
       const refund = { zatoshis: order.refund?.zatoshis ?? null, status: 'sent', txid };
@@ -127,11 +127,14 @@ export class Worker {
     const money = { receivedZatoshis: String(received), arrivedZatoshis: String(arrived) };
     if (state !== 'paid') {
       // A stray second payment must not push a paid order back.
-      if (!PAID.has(order.state)) this.#store.update(id, { state, ...money });
+      const seenAt = order.seenAt ?? (state === 'waiting' ? undefined : this.#now());
+      if (!PAID.has(order.state)) this.#store.update(id, { state, ...money, seenAt });
       return;
     }
     if (this.#active.has(id)) return;
-    this.#store.update(id, { state: 'paid', ...money, txids });
+    // Kept from the first time: a server that starts again reads the payment anew.
+    const { seenAt = this.#now(), paidAt = this.#now() } = order;
+    this.#store.update(id, { state: 'paid', ...money, txids, seenAt, paidAt, block });
     const work = this.#work(id, orderKey).finally(() => this.#active.delete(id));
     this.#active.set(id, work);
   }

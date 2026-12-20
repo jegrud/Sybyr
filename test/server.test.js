@@ -300,6 +300,33 @@ test('visitors learn that the AI cannot be reached before they pay, and that it 
   assert.equal(await aiDown(), false);
 });
 
+test('an order keeps when things happened to it, and in which block', async (t) => {
+  const s = await start(t, { options: { block: () => 4_764_300 } });
+  assert.equal((await s.request('GET', '/api/info')).body.block, 4_764_300);
+  const order = await s.order();
+  const ask = async () => (await s.request('GET', `/api/orders/${order.id}`)).body;
+  const first = await ask();
+  assert.deepEqual([Object.keys(first.times), first.block], [['created'], null]);
+
+  s.clock.ahead = 10_000;
+  s.pay(order, { confirmations: 0 });
+  await s.worker.poll();
+  s.clock.ahead = 70_000;
+  s.pay(order, { confirmations: 1, block: 4_764_268 });
+  await s.worker.poll();
+  await s.worker.idle();
+  const { times, block, state } = await ask();
+  assert.deepEqual([state, block], ['done', 4_764_268]);
+  assert.ok(times.created < times.seen && times.seen < times.paid && times.paid <= times.answered);
+  assert.ok(times.paid - times.seen >= 60_000);
+
+  // A restarted server reads the same payment again and must not move the times.
+  const again = s.boot();
+  s.clock.ahead = 200_000;
+  await again.worker.poll();
+  assert.equal(again.store.get(order.id).seenAt, times.seen);
+});
+
 test('the info names the start of the server, and it stays the same', async (t) => {
   const before = Date.now();
   const s = await start(t);

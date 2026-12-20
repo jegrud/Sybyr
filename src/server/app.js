@@ -141,6 +141,7 @@ export function createApp({
   refunder = null,
   countOrders = () => 0,
   aiDown = () => false,
+  block = () => null,
   now = Date.now,
 }) {
   const files = loadFiles(folders);
@@ -165,6 +166,8 @@ export function createApp({
       refunds: refunder?.available ?? false,
       // From the last order or the last check, whichever came later.
       aiDown: aiDown(),
+      // The last block our wallet has read.
+      block: block(),
       tenge,
       zatoshis: String(zatoshis),
       // No dollars on the page when the rate is only our estimate.
@@ -241,6 +244,7 @@ export function createApp({
     const order = store.get(id);
     if (!order) throw new HttpError(404, 'not_found');
     const { state, answer = null, reason = null, receivedZatoshis = '0', zatoshis, refund = null, txids = [] } = order;
+    const { createdAt: created, seenAt: seen, paidAt: paid, answeredAt: answered, block = null } = order;
     return {
       state,
       answer,
@@ -250,6 +254,9 @@ export function createApp({
       refundableZatoshis: String(refunder?.quote(order) ?? 0),
       refund,
       txids,
+      block,
+      // When things happened here, for the customer's own record. JSON leaves out what did not.
+      times: { created, seen, paid, answered },
       demo: demoPayer?.progress(id) ?? null,
     };
   }

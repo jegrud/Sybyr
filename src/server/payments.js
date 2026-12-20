@@ -42,7 +42,8 @@ export class PaymentWatcher {
 
   // findOrder(address, paidId) -> { id, zatoshis } | null, where paidId is the
   // order the memo belongs to, or null.
-  // onUpdate({ order, state, received, arrived, orderKey, txids }) runs once per change.
+  // onUpdate({ order, state, received, arrived, orderKey, txids, block }) runs once per change.
+  // `block` is the height at which the last part of the price was confirmed.
   // `received` counts towards the price, `arrived` is all confirmed money on the
   // address, also with a wrong memo: what could be given back.
   // readRefund(memo) -> the id of an order whose refund this memo proves, or null.
@@ -138,7 +139,7 @@ export class PaymentWatcher {
       // Below zero: another transaction spent the same coins, it will never count.
       if (confirmations < 0) entry.outputs.delete(payment.id);
       else entry.outputs.set(payment.id, {
-        problem, foreign, zatoshis, confirmations, firstAt, seenAt: this.#now(), txid: payment.txid,
+        problem, foreign, zatoshis, confirmations, firstAt, seenAt: this.#now(), txid: payment.txid, block: payment.block ?? null,
       });
       if (!problem) entry.orderKey = orderKey;
       touched.set(order.id, order);
@@ -159,7 +160,8 @@ export class PaymentWatcher {
       const orderKey = state === 'paid' ? entry.orderKey : undefined;
       const paying = [...entry.outputs.values()].filter(({ problem }) => !problem);
       const txids = [...new Set(paying.map(({ txid }) => txid))];
-      await this.#onUpdate({ order, state, received, arrived, orderKey, txids });
+      const block = Math.max(...paying.map((output) => output.block ?? 0)) || null;
+      await this.#onUpdate({ order, state, received, arrived, orderKey, txids, block });
       // The key and the rest are not needed any more, so they do not stay here.
       if (state === 'paid') this.#orders.set(order.id, { outputs: new Map(), reported: 'paid' });
       else entry.reported = report;

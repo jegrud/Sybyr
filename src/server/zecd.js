@@ -118,6 +118,7 @@ export class ZecdClient {
         zatoshis: toZatoshis(entry.amount),
         confirmations: entry.confirmations,
         memo: entry.memoStr ?? null,
+        block: entry.blockheight ?? null,
       }));
     // Until the next block comes, a wallet may call itself busy although it has
     // everything. What counts is that no memo is missing from the list.

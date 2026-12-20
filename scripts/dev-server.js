@@ -23,6 +23,14 @@ const PORT = Number(process.env.PORT ?? 3100);
 const ADDRESS_LETTERS = '023456789acdefghjklmnpqrstuvwxyz';
 
 const payments = [];
+// Blocks are simulated too: one every 15 seconds, with whatever was sent before it.
+let block = 1_000_000;
+setInterval(() => {
+  block += 1;
+  for (const payment of payments) {
+    if (payment.confirmations === 0) Object.assign(payment, { confirmations: 1, block });
+  }
+}, 15_000);
 const wallet = {
   async newAddress() {
     const random = crypto.getRandomValues(new Uint8Array(100));
@@ -74,7 +82,7 @@ const refunder = new Refunder({
   },
 });
 
-createApp({ store, refunder, wallet, price, network: 'test', simulated: true, folders }).listen(PORT, '127.0.0.1', () => {
+createApp({ store, refunder, wallet, price, network: 'test', simulated: true, folders, block: () => block }).listen(PORT, '127.0.0.1', () => {
   console.log(`SIMULATED wallet and AI. The page is at http://localhost:${PORT}`);
   console.log('To pay, paste a payment link here and press Enter.');
 });
@@ -82,8 +90,8 @@ createApp({ store, refunder, wallet, price, network: 'test', simulated: true, fo
 createInterface({ input: process.stdin }).on('line', (line) => {
   try {
     const id = `simulated-${payments.length}`;
-    payments.push({ id, txid: id, confirmations: 1, ...parsePaymentUri(line.trim(), 'test') });
-    console.log('Simulated payment received');
+    payments.push({ id, txid: id, confirmations: 0, ...parsePaymentUri(line.trim(), 'test') });
+    console.log('Simulated payment sent, it is confirmed with the next simulated block');
   } catch (error) {
     console.log(`Not accepted: ${error.message}`);
   }
