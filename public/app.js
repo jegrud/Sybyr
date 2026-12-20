@@ -63,6 +63,8 @@ let pollTimer = null;
 let liveTimer = null;
 let reportCopyTimer = null;
 let inspectSeq = 0;
+let sourceSeq = 0;
+let exampleSeq = 0;
 let seenSince = null; // When this page first saw the payment wait for a block.
 let shownAlert = null;
 let placing = null; // AbortController for an order waiting for the server to wake up.
@@ -118,8 +120,17 @@ function showAlert(key, values) {
   if (key) $('alert').scrollIntoView({ block: 'center' });
 }
 
+// A file or example that is still loading must not arrive in a later step, and
+// its button must work again, because nobody waits for it any more.
+function abandonLoads() {
+  sourceSeq += 1;
+  exampleSeq += 1;
+  for (const id of ['open-file', 'use-example', 'see-example']) $(id).disabled = false;
+}
+
 function showStep(step, { focus = true } = {}) {
   if (step !== 'review') placing?.abort();
+  if (step !== 'write') abandonLoads();
   showAlert(null);
   const active = STEPS.indexOf(step);
   STEPS.forEach((name, index) => {
@@ -160,7 +171,7 @@ function setLanguage(next) {
   updateRefundHint();
   if (shownAlert) $('alert').textContent = t(shownAlert.key, shownAlert.values);
   if (redacted) renderPreview();
-  if (order) renderPayment();
+  if (order && !review) renderPayment();
   if (status) renderStatus();
   if (review) renderReview();
 }
@@ -378,24 +389,32 @@ function resetRedaction() {
 }
 
 async function readFile(file) {
+  const seq = ++sourceSeq;
   $('open-file').disabled = true;
+  $('use-example').disabled = true;
   try {
     const name = file.name.toLowerCase();
-    if (name.endsWith('.pdf')) $('source').value = await readPdf(file);
-    else if (name.endsWith('.docx')) $('source').value = await readDocx(file);
+    let text;
+    if (name.endsWith('.pdf')) text = await readPdf(file);
+    else if (name.endsWith('.docx')) text = await readDocx(file);
     else {
       if (file.size > MAX_TEXT_BYTES) throw new Error('The file is too large');
-      const text = await file.text();
+      text = await file.text();
       // Reject binary files (such as legacy .doc or photos) instead of pasting garbage.
       if (text.includes('\0')) throw new Error('Binary file');
-      $('source').value = text;
     }
+    if (seq !== sourceSeq) return;
+    $('source').value = text;
+    exampleText = null;
     showAlert(null);
     updateLiveRedact();
   } catch (error) {
-    showAlert(error.code === 'scan' ? 'errorScan' : 'errorFile');
+    if (seq === sourceSeq) showAlert(error.code === 'scan' ? 'errorScan' : 'errorFile');
   } finally {
-    $('open-file').disabled = false;
+    if (seq === sourceSeq) {
+      $('open-file').disabled = false;
+      $('use-example').disabled = false;
+    }
   }
 }
 
@@ -569,14 +588,18 @@ function renderDemo() {
 }
 
 async function payDemo() {
+  const id = order?.id;
+  if (!id) return;
   $('demo-pay').disabled = true;
   // The key leaves this browser for our server right here; remember that even if the server sleeps later.
   order.demoPaid = true;
   saveOrder();
   try {
-    const { demo } = await api('POST', '/demo-payment', { id: order.id, memo: buildMemo(fromBase64Url(order.key)) });
+    const { demo } = await api('POST', '/demo-payment', { id, memo: buildMemo(fromBase64Url(order.key)) });
+    if (order?.id !== id) return;
     status = { ...status, demo };
   } catch {
+    if (order?.id !== id) return;
     status = { ...status, demo: 'failed' };
   } finally {
     $('demo-pay').disabled = false;
@@ -638,6 +661,8 @@ function renderRefund() {
 }
 
 async function askRefund() {
+  const id = order?.id;
+  if (!id) return;
   const address = $('refund-address').value.trim();
   const network = refundNetwork();
   const kind = classifyAddress(address, network);
@@ -646,21 +671,25 @@ async function askRefund() {
     updateRefundHint();
     return showAlert(key, values);
   }
+  clearTimeout(pollTimer);
   $('refund-send').disabled = true;
   try {
     const password = await deriveErasePassword(fromBase64Url(order.key));
-    status = await api('POST', `/orders/${order.id}/refund`, { password, address });
+    const next = await api('POST', `/orders/${id}/refund`, { password, address });
+    if (order?.id !== id) return;
+    status = next;
     $('refund-address').value = '';
     updateRefundHint();
     showAlert(null);
     poll();
   } catch (error) {
+    if (order?.id !== id) return;
     const alerts = { bad_address: 'refundBadAddress', limit_reached: 'refundLimit', too_large: 'refundTooLarge' };
     showAlert(alerts[error.message] ?? 'errorServer');
   } finally {
     $('refund-send').disabled = false;
   }
-  renderStatus();
+  if (order?.id === id) renderStatus();
 }
 
 function renderJourney(slow) {
@@ -766,6 +795,7 @@ async function recoverOrder() {
   const extracted = extractAccessKey($('recover-memo').value);
   if (!extracted) return showAlert('errorMemo');
   const { key } = extracted;
+  exampleSeq += 1;
   $('recover-open').disabled = true;
   try {
     clearOrder();
@@ -804,6 +834,8 @@ async function poll({ showPay = false } = {}) {
     }
     if (answer.state === 'done') {
       order.txids = answer.txids;
+      order.done = true;
+      saveOrder();
       review = JSON.parse(await unseal(fromBase64Url(key), 'answer', fromBase64Url(answer.answer)));
       activeSeverity = null;
       status = null;
@@ -967,27 +999,38 @@ function renderReviewInfo() {
 
 // A review of our example that the AI wrote earlier, for a look without paying.
 async function showExample() {
+  const seq = ++exampleSeq;
+  const lang = language;
   const file = async (name) => {
     const response = await fetch(`/samples/${name}`);
     if (!response.ok) throw new Error(`No ${name}`);
     return response;
   };
+  $('see-example').disabled = true;
   try {
-    const source = (await (await file(`${EXAMPLES[language]}.txt`)).text()).trim();
-    review = await (await file(`review-${language}.json`)).json();
+    const [sourceResponse, reviewResponse] = await Promise.all([
+      file(`${EXAMPLES[lang]}.txt`),
+      file(`review-${lang}.json`),
+    ]);
+    const [sourceText, reviewJson] = await Promise.all([sourceResponse.text(), reviewResponse.json()]);
+    if (seq !== exampleSeq) return;
+    review = reviewJson;
     activeSeverity = null;
     clearOrder();
-    order = { entries: redact(source).entries, saved: true };
+    order = { entries: redact(sourceText.trim()).entries, saved: true };
     renderReview();
     showStep('result');
   } catch {
-    showAlert('errorServer');
+    if (seq === exampleSeq) showAlert('errorServer');
+  } finally {
+    if (seq === exampleSeq) $('see-example').disabled = false;
   }
 }
 
 // Erases the order here and on the server.
 async function discard() {
   clearTimeout(pollTimer);
+  abandonLoads();
   const { id, key } = order ?? {};
   order = null;
   review = null;
@@ -1010,8 +1053,12 @@ for (const button of document.querySelectorAll('[data-language]')) {
   button.addEventListener('click', () => setLanguage(button.dataset.language));
 }
 $('source').addEventListener('input', () => {
+  sourceSeq += 1;
+  $('open-file').disabled = false;
+  $('use-example').disabled = false;
   clearTimeout(liveTimer);
-  liveTimer = setTimeout(updateLiveRedact, LIVE_REDACT_MS);
+  const delay = $('source').value.length > 15_000 ? 600 : LIVE_REDACT_MS;
+  liveTimer = setTimeout(updateLiveRedact, delay);
 });
 $('source').addEventListener('dragover', (event) => {
   event.preventDefault();
@@ -1021,6 +1068,7 @@ $('source').addEventListener('dragleave', () => $('source').classList.toggle('dr
 $('source').addEventListener('drop', (event) => {
   event.preventDefault();
   $('source').classList.toggle('dragging', false);
+  if ($('open-file').disabled) return;
   const [file] = event.dataTransfer?.files ?? [];
   if (file) readFile(file);
 });
@@ -1032,15 +1080,22 @@ $('file').addEventListener('change', () => {
   $('file').value = '';
 });
 $('use-example').addEventListener('click', async () => {
+  const seq = ++sourceSeq;
+  const lang = language;
+  $('use-example').disabled = true;
   try {
-    const response = await fetch(`/samples/${EXAMPLES[language]}.txt`);
+    const response = await fetch(`/samples/${EXAMPLES[lang]}.txt`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    $('source').value = await response.text();
-    exampleText = redact($('source').value.trim()).text;
+    const text = await response.text();
+    if (seq !== sourceSeq) return;
+    $('source').value = text;
+    exampleText = redact(text.trim()).text;
     showAlert(null);
     updateLiveRedact();
   } catch {
-    showAlert('errorServer');
+    if (seq === sourceSeq) showAlert('errorServer');
+  } finally {
+    if (seq === sourceSeq) $('use-example').disabled = false;
   }
 });
 $('see-example').addEventListener('click', showExample);
@@ -1115,7 +1170,18 @@ if (!isSecureContext) {
 } else if (example in EXAMPLES) {
   showExample();
 } else if (saved) {
-  order = JSON.parse(saved);
-  status = { state: 'waiting' };
-  openPayment();
+  let restored = null;
+  try {
+    restored = JSON.parse(saved);
+  } catch {
+    sessionStorage.removeItem(SAVED_ORDER);
+  }
+  if (restored?.id && restored?.key) {
+    order = restored;
+    status = { state: 'waiting' };
+    if (order.done) poll({ showPay: true });
+    else openPayment();
+  } else if (saved) {
+    sessionStorage.removeItem(SAVED_ORDER);
+  }
 }

@@ -1234,3 +1234,157 @@ test('step 4 filters multi-severity findings interactively and preserves filter 
   await getFilterButtons()[2].click();
   assert.equal(getFindings().length, 3);
 });
+
+test('cancelling an order while demo-pay or refund is in flight does not crash', async (t) => {
+  let orderId = null;
+  let releaseDemo;
+  let releaseRefund;
+  let orderState = { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0' };
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        orderId = JSON.parse(options.body).id;
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url === '/api/demo-payment') return new Promise((resolve) => (releaseDemo = () => resolve(json(202, { demo: 'sending' }))));
+      if (url === `/api/orders/${orderId}/refund`) {
+        return new Promise((resolve) => (releaseRefund = () => resolve(json(202, { ...orderState, state: 'refund', refund: { status: 'sending', zatoshis: '90000' } }))));
+      }
+      if (url === `/api/orders/${orderId}` && options.method === 'DELETE') return json(200, { state: 'deleted' });
+      if (url === `/api/orders/${orderId}`) return json(200, orderState);
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  page.setManualTimers(true);
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('demo').hidden, 'demo button');
+
+  const demoClick = page.$('demo-pay').click();
+  await page.waitUntil(() => typeof releaseDemo === 'function', 'demo-payment in flight');
+  await page.$('cancel').click();
+  releaseDemo();
+  await demoClick;
+  assert.equal(page.$('step-write').hidden, false, 'user must stay on step 1 after cancel');
+  assert.equal(page.$('step-pay').hidden, true);
+
+  // Repeat for refund in flight.
+  orderState = { state: 'underpaid', zatoshis: '160000', receivedZatoshis: '100000', refundableZatoshis: '90000' };
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('refund').hidden, 'refund form');
+  page.$('refund-address').value = `utest1${'p'.repeat(100)}`;
+  const refundClick = page.$('refund-send').click();
+  await page.waitUntil(() => typeof releaseRefund === 'function', 'refund in flight');
+  await page.$('cancel').click();
+  releaseRefund();
+  await refundClick;
+  assert.equal(page.$('step-write').hidden, false);
+  assert.equal(page.$('step-pay').hidden, true);
+});
+
+test('slow example fetch never overwrites typed contract or hijacks step 2, and locks one language', async (t) => {
+  let releaseUseExample;
+  let releaseSeeExample;
+  const askedReviews = [];
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') {
+        if (!releaseUseExample) {
+          return new Promise((resolve) => (releaseUseExample = () => resolve(new Response(SAMPLE_RU, { status: 200 }))));
+        }
+        return new Response(SAMPLE_RU, { status: 200 });
+      }
+      if (url.startsWith('/samples/review-')) {
+        askedReviews.push(url);
+        return new Promise((resolve) =>
+          (releaseSeeExample = () =>
+            resolve(json(200, { isContract: true, documentType: 'Аренда', summary: 'Ок.', findings: [], missing: [], costCents: 2, model: 'm' }))),
+        );
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  // 1) Slow Use-the-example must not overwrite text typed by the user while waiting.
+  const useClick = page.$('use-example').click();
+  await page.waitUntil(() => typeof releaseUseExample === 'function', 'use-example in flight');
+  const ownText = 'Мой собственный договор аренды квартиры в городе Алматы на двенадцать месяцев без залога и штрафов.';
+  page.$('source').value = ownText;
+  await page.$('source').dispatch('input');
+  releaseUseExample();
+  await useClick;
+  assert.equal(page.$('source').value, ownText, 'late sample must not overwrite user text');
+
+  // 2) Slow See-finished-review must not hijack step 2 if user moved on.
+  const seeClick = page.$('see-example').click();
+  await page.waitUntil(() => typeof releaseSeeExample === 'function', 'see-example in flight');
+  await page.languageButton('kk').click();
+  await page.$('to-review').click();
+  releaseSeeExample();
+  await seeClick;
+  assert.equal(askedReviews[0], '/samples/review-ru.json', 'source and review must lock to same language');
+  assert.equal(page.$('step-review').hidden, false, 'late example must not hijack step 2');
+  assert.equal(page.$('step-result').hidden, true);
+});
+
+test('reloading a completed order opens step 4 directly without flashing step 3, and corrupt sessionStorage recovers', async (t) => {
+  const key = createOrderKey();
+  const id = await deriveOrderId(key);
+  const review = { isContract: true, documentType: 'Аренда', summary: 'Ок.', findings: [], missing: [], costCents: 2, model: 'm' };
+  const answer = toBase64Url(await seal(key, 'answer', JSON.stringify(review)));
+  let releasePoll;
+
+  // 1) Corrupt sessionStorage must not brick page boot.
+  const brokenStorage = new Map([['sybyr-order', '{corrupt json']]);
+  const clean = await openPage(t, {
+    initialStorage: brokenStorage,
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+  assert.equal(clean.$('step-write').hidden, false);
+  assert.equal(brokenStorage.has('sybyr-order'), false, 'corrupt storage must be cleared');
+  await clean.close();
+
+  // 2) Reloading a done order must stay off step 3 until the server answers, then open step 4.
+  const doneStorage = new Map([
+    ['sybyr-order', JSON.stringify({ id, key: toBase64Url(key), entries: [], address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test', done: true })],
+  ]);
+  const reloaded = await openPage(t, {
+    initialStorage: doneStorage,
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === `/api/orders/${id}`) return new Promise((resolve) => (releasePoll = () => resolve(json(200, { state: 'done', answer, txids: [] }))));
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await reloaded.waitUntil(() => typeof releasePoll === 'function', 'done reload poll');
+  assert.equal(reloaded.$('step-pay').hidden, true, 'must not flash payment QR when reloading a finished review');
+  releasePoll();
+  await reloaded.waitUntil(() => !reloaded.$('step-result').hidden, 'step 4 opened');
+});
+
+test('leaving step 1 while the example is still loading does not lock its buttons', async (t) => {
+  const waiting = [];
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      return new Promise((resolve) => waiting.push(() => resolve(new Response(SAMPLE_RU, { status: 200 }))));
+    },
+  });
+  page.$('source').value = 'Аренда квартиры. '.repeat(10);
+  const loading = page.$('use-example').click();
+  const reading = page.$('see-example').click();
+  await page.$('to-review').click();
+  await page.$('back').click();
+  for (const go of waiting) go();
+  await Promise.all([loading, reading]);
+  assert.match(page.$('source').value, /^Аренда/, 'a late answer must not replace the text');
+  assert.equal(page.$('step-write').hidden, false);
+  for (const id of ['use-example', 'see-example', 'open-file']) assert.equal(page.$(id).disabled, false, id);
+});

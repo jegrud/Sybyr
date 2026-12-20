@@ -412,7 +412,6 @@ const ENGLISH_RULES = [
   ['АДРЕС', new RegExp(`${START}\\d+[A-Za-z]?,? (?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET}${FLAT}`, 'gu')],
   ['АДРЕС', new RegExp(`${START}(?:[A-Z][A-Za-z'’-]+ ){1,3}${STREET},? *\\d+[A-Za-z]?${FLAT}`, 'gu')],
   ['ДОКУМЕНТ', /(?<=(?:passport|identity card|ID card|ID)(?: number)?:? ?(?:No\.? ?)?)[A-Z]?\d{8,9}(?!\d)/giu],
-  ['ИМЯ', findEnglishPersons(`(?<=\\b(?:Mr|Mrs|Ms|Miss|Dr)\\.? )${LATIN_NAME}(?: ${LATIN_NAME}){0,2}`)],
   ['ИМЯ', findEnglishPersons(`(?<=(?:represented by|on behalf of|between|I,) )${LATIN_PERSON}${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_PERSON}(?=,? *\\(?(?:IIN|ID\\b|born|passport|hereinafter|the [“"]|[“"]))`)],
   ['ИМЯ', findEnglishPersons(`${START}(?:${LATIN_FIRST_NAMES}) (?:[A-Z]\\. )?${LATIN_NAME}${END}`)],
@@ -421,6 +420,9 @@ const ENGLISH_RULES = [
   ['ИМЯ', findEnglishPersons(`${START}(?:[A-Z]\\. ?){1,2}[A-Z][a-z'’-]{2,}${END}`)],
   ['ИМЯ', findEnglishPersons(`${START}${LATIN_SURNAME} (?:[A-Z]\\. ?){1,2}(?![a-z])`)],
 ];
+
+// Honorifics like "Mr. David Miller" identify a person even inside a Cyrillic sentence.
+RULES.push(['ИМЯ', findEnglishPersons(`(?<=\\b(?:Mr|Mrs|Ms|Miss|Dr)\\.? )${LATIN_NAME}(?: ${LATIN_NAME}){0,2}`)]);
 
 // Latin words also occur in Russian and Kazakh contracts, mostly in names of
 // companies and products, so these rules count only where the text around is

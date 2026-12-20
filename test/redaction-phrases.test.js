@@ -73,6 +73,10 @@ const FROM_A_SECOND_REVIEW = [
       'Client: Mr. David Brown, Passport No. A12345678, residing at 10 Abay Street, apt. 25. Signed by John Smith.',
     ['David', 'Brown', 'A12345678', 'Abay', 'John', 'Smith'],
   ],
+  [
+    'Настоящий договор аренды заключён в городе Алматы на двенадцать месяцев. Представитель заказчика Mr. David Miller и стороны обязуются соблюдать условия договора.',
+    ['David', 'Miller'],
+  ],
 ];
 
 test('spaces and invisible characters from Word and PDF files do not protect a value', () => {
