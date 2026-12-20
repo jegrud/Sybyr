@@ -1121,6 +1121,8 @@ footer { margin-top: 2rem; }
 .journey li[data-state="active"] { border-top-color: var(--ink); }
 .journey li[data-state="problem"] { border-top-color: var(--danger); }
 .journey-dot { display: none; }
+.demo, .evidence section { padding: 1.4rem 1.6rem; border: 0; border-radius: 1.375rem; background: var(--ground); }
+.evidence-result li { padding: .7rem 1rem; border: 0; border-radius: .875rem; background: var(--ground); }
 .qr { border: 0; border-radius: 1.375rem; box-shadow: 0 0 0 1px var(--line); }
 .button { border-radius: 999px; }
 #preview.sheet { border-radius: 1.125rem; box-shadow: none; }
