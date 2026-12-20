@@ -6,6 +6,9 @@
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_PER_DAY = 100;
+// About a hundred ordinary contracts. Without it a few visitors with the longest texts, paid
+// with free test coins, could use up the owner's tokens in days.
+const CHARS_PER_DAY = 800_000;
 const DEFAULT_TIMEOUT_MS = 120_000;
 
 export class BackupAiError extends Error {
@@ -70,7 +73,7 @@ export class BackupAiClient {
   #perDay;
   #fetch;
   #now;
-  #times = [];
+  #calls = []; // { time, chars } of the last 24 hours
 
   constructor({
     url,
@@ -114,12 +117,13 @@ export class BackupAiClient {
 
   #prune() {
     const current = this.#now();
-    this.#times = this.#times.filter((time) => current - time < DAY_MS);
+    this.#calls = this.#calls.filter(({ time }) => current - time < DAY_MS);
   }
 
   get available() {
     this.#prune();
-    return this.#times.length < this.#perDay;
+    const chars = this.#calls.reduce((sum, call) => sum + call.chars, 0);
+    return this.#calls.length < this.#perDay && chars < CHARS_PER_DAY;
   }
 
   async complete({ messages, maxTokens, timeoutMs = DEFAULT_TIMEOUT_MS }) {
@@ -127,7 +131,7 @@ export class BackupAiClient {
       throw new BackupAiError('Backup AI daily limit reached', { code: 'backup_limit_reached' });
     }
     // Count before sending so concurrent calls or a broken upstream cannot bypass the daily cap.
-    this.#times.push(this.#now());
+    this.#calls.push({ time: this.#now(), chars: messages.reduce((sum, { content }) => sum + content.length, 0) });
 
     const signal = AbortSignal.timeout(timeoutMs);
     let response;

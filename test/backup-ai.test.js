@@ -888,3 +888,24 @@ test('only a plain true in the order counts as permission', async (t) => {
     assert.equal(server.store.get(id).backup, undefined, String(backup));
   }
 });
+
+test('a few visitors with very long contracts cannot use up the tokens', async () => {
+  let now = 0;
+  let calls = 0;
+  const backup = new BackupAiClient({
+    url: 'https://backup.example.com/v1',
+    key: 'sk-backup',
+    model: 'backup-m',
+    now: () => now,
+    fetch: async () => {
+      calls += 1;
+      return chatReply(VALID_REVIEW);
+    },
+  });
+  const ask = () => backup.complete({ messages: [{ role: 'user', content: 'д'.repeat(60_000) }], maxTokens: 10 });
+  while (backup.available) await ask();
+  assert.equal(calls, 14, 'far fewer than the 100 short ones');
+  await assert.rejects(ask(), { code: 'backup_limit_reached' });
+  now += 24 * 60 * 60_000;
+  assert.equal(backup.available, true, 'open again the next day');
+});
