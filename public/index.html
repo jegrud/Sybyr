@@ -31,14 +31,72 @@
       <p class="testnet" id="testnet" data-i18n="testnet" hidden></p>
       <p class="note" id="temporary" data-i18n="temporary" hidden></p>
 
-      <section id="intro">
-        <h1 data-i18n="title"></h1>
-        <p class="lead" data-i18n="lead"></p>
-        <ul class="pillars" aria-label="Privacy guarantees">
-          <li data-i18n="pillar1"></li>
-          <li data-i18n="pillar2"></li>
-          <li data-i18n="pillar3"></li>
-        </ul>
+      <section id="intro" class="hero">
+        <div class="hero-copy">
+          <p class="whisper-kicker">
+            <svg class="whisper-waves" viewBox="0 0 28 20" width="22" height="16" aria-hidden="true">
+              <rect x="1.5" y="7" width="8.5" height="6" rx="1.5" fill="currentColor"/>
+              <path d="M13.5 5.5a6.5 6.5 0 0 1 0 9M18 3a10 10 0 0 1 0 14M22.5 1a13.5 13.5 0 0 1 0 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span data-i18n="whisperKicker"></span>
+          </p>
+          <h1 data-i18n="title"></h1>
+          <p class="lead" data-i18n="lead"></p>
+          <ol id="key-route" class="key-route" data-i18n-label="keyRouteLabel">
+            <li id="route-you" data-active="true">
+              <span class="route-tag" data-i18n="routeYouTag"></span>
+              <span class="route-sub" data-i18n="routeYouSub"></span>
+            </li>
+            <li id="route-chain" class="route-key" data-active="false">
+              <span class="route-tag" data-i18n="routeChainTag"></span>
+              <span class="route-sub" data-i18n="routeChainSub"></span>
+            </li>
+            <li id="route-server" class="route-blind" data-active="false">
+              <span class="route-tag" data-i18n="routeServerTag"></span>
+              <span class="route-sub" data-i18n="routeServerSub"></span>
+            </li>
+            <li id="route-ai" data-active="false">
+              <span class="route-tag" data-i18n="routeAiTag"></span>
+              <span class="route-sub" data-i18n="routeAiSub"></span>
+            </li>
+          </ol>
+          <div class="hero-actions">
+            <button type="button" class="primary" id="jump-to-form" data-i18n="heroCheckBtn"></button>
+            <button type="button" id="hero-example" data-i18n="seeExample"></button>
+          </div>
+        </div>
+
+        <aside id="four-views" class="four-views" data-view="you" data-i18n-label="fourViewsLabel">
+          <div class="views-head">
+            <span class="views-kicker" data-i18n="fourViewsHeading"></span>
+            <span id="view-live-tag" class="views-tag" hidden></span>
+          </div>
+          <div class="views-tabs" role="tablist" data-i18n-label="fourViewsTabsLabel">
+            <button type="button" role="tab" id="view-tab-you" aria-selected="true" aria-controls="view-panel" data-i18n="viewTabYou"></button>
+            <button type="button" role="tab" id="view-tab-server" aria-selected="false" aria-controls="view-panel" tabindex="-1" data-i18n="viewTabServer"></button>
+            <button type="button" role="tab" id="view-tab-chain" aria-selected="false" aria-controls="view-panel" tabindex="-1" data-i18n="viewTabChain"></button>
+            <button type="button" role="tab" id="view-tab-ai" aria-selected="false" aria-controls="view-panel" tabindex="-1" data-i18n="viewTabAi"></button>
+          </div>
+          <div id="view-panel" role="tabpanel" aria-labelledby="view-tab-you">
+            <div id="view-stage" class="view-stage" data-view="you">
+              <div class="view-stage-head">
+                <strong id="view-stage-title"></strong>
+                <span id="view-seal-grid" class="seal-grid" aria-hidden="true" hidden></span>
+              </div>
+              <div id="view-body" class="view-body"></div>
+              <div id="view-cipher-meta" class="view-cipher-meta" hidden>
+                <span class="cipher-badge" data-i18n="viewNoKeyBadge"></span>
+                <span id="view-cipher-id"></span>
+              </div>
+              <p id="view-stage-note" class="view-stage-note"></p>
+            </div>
+          </div>
+          <div class="view-tweak">
+            <input type="text" id="view-input" spellcheck="false" autocomplete="off" data-i18n-label="viewInputLabel">
+            <button type="button" id="view-mutate" data-i18n="viewMutate"></button>
+          </div>
+          <p class="views-foot" data-i18n="viewComputedLocal"></p>
+        </aside>
       </section>
 
       <nav id="stepper" class="stepper" data-i18n-label="stepsLabel">

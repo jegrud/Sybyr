@@ -22,7 +22,7 @@ test('every text exists in all three languages, with the same values to fill in'
 test('every text the page asks for exists, and no text is left over', () => {
   const inPage = [...read('index.html').matchAll(/data-i18n(?:-\w+)?="(\w+)"/g)].map((match) => match[1]);
   for (const key of inPage) assert.ok(key in TEXTS.ru, key);
-  const code = ['app.js', 'letter.js', 'evidence.js'].map(read).join('\n');
+  const code = ['app.js', 'four-views.js', 'letter.js', 'evidence.js'].map(read).join('\n');
   for (const key of Object.keys(TEXTS.ru)) {
     const used = inPage.includes(key) || code.includes(`'${key}'`) || code.includes(`.${key}`);
     assert.ok(used || /^(state|demo|refund)_/.test(key), `not used: ${key}`);

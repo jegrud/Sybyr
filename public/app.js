@@ -4,6 +4,7 @@
 import qrcode from './vendor/qrcode.mjs';
 import { readDocx } from './docx.js';
 import { renderEvidence } from './evidence.js';
+import { createFourViews } from './four-views.js';
 import { renderLetter } from './letter.js';
 import { readPdf } from './pdf.js';
 import { TEXTS } from './i18n.js';
@@ -70,6 +71,7 @@ let exampleSeq = 0;
 let seenSince = null; // When this page first saw the payment wait for a block.
 let shownAlert = null;
 let placing = null; // AbortController for an order waiting for the server to wake up.
+let fourViews = null;
 
 const t = (key, values = {}) =>
   TEXTS[language][key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
@@ -127,7 +129,7 @@ function showAlert(key, values) {
 function abandonLoads() {
   sourceSeq += 1;
   exampleSeq += 1;
-  for (const id of ['open-file', 'use-example', 'see-example']) $(id).disabled = false;
+  for (const id of ['open-file', 'use-example', 'see-example', 'hero-example']) $(id).disabled = false;
 }
 
 function showStep(step, { focus = true } = {}) {
@@ -144,6 +146,7 @@ function showStep(step, { focus = true } = {}) {
   });
   $('intro').hidden = step !== 'write';
   $('compare').hidden = step !== 'write';
+  fourViews?.setVisible(step === 'write');
   if (focus) {
     const heading = $(`step-${step}`).querySelector('h2');
     heading.focus({ preventScroll: true });
@@ -168,6 +171,7 @@ function setLanguage(next) {
     button.setAttribute('aria-pressed', String(button.dataset.language === next));
   }
   renderInfo();
+  fourViews?.refreshLanguage();
   updateLiveRedact();
   updateRecoverPreview();
   updateRefundHint();
@@ -1038,6 +1042,7 @@ async function showExample() {
     return response;
   };
   $('see-example').disabled = true;
+  $('hero-example').disabled = true;
   try {
     const [sourceResponse, reviewResponse] = await Promise.all([
       file(`${EXAMPLES[lang]}.txt`),
@@ -1054,7 +1059,10 @@ async function showExample() {
   } catch {
     if (seq === exampleSeq) showAlert('errorServer');
   } finally {
-    if (seq === exampleSeq) $('see-example').disabled = false;
+    if (seq === exampleSeq) {
+      $('see-example').disabled = false;
+      $('hero-example').disabled = false;
+    }
   }
 }
 
@@ -1084,6 +1092,12 @@ async function discard() {
 for (const button of document.querySelectorAll('[data-language]')) {
   button.addEventListener('click', () => setLanguage(button.dataset.language));
 }
+fourViews = createFourViews({ $, t, kindLabel });
+$('jump-to-form').addEventListener('click', () => {
+  $('source').scrollIntoView({ block: 'center' });
+  $('source').focus();
+});
+$('hero-example').addEventListener('click', showExample);
 $('source').addEventListener('input', () => {
   sourceSeq += 1;
   $('open-file').disabled = false;

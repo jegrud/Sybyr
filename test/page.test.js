@@ -1412,5 +1412,79 @@ test('leaving step 1 while the example is still loading does not lock its button
   await Promise.all([loading, reading]);
   assert.match(page.$('source').value, /^Аренда/, 'a late answer must not replace the text');
   assert.equal(page.$('step-write').hidden, false);
-  for (const id of ['use-example', 'see-example', 'open-file']) assert.equal(page.$(id).disabled, false, id);
+  for (const id of ['use-example', 'see-example', 'open-file', 'hero-example']) assert.equal(page.$(id).disabled, false, id);
+});
+
+test('first-screen four-views panel computes real redact() and AES-GCM seal() locally with zero network calls', async (t) => {
+  const requests = [];
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      requests.push(url);
+      if (url === '/api/info') return json(200, INFO);
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  await page.waitUntil(() => !page.$('view-live-tag').hidden, 'live AES-GCM tag computed');
+  const firstTag = page.$('view-live-tag').textContent;
+  assert.match(firstTag, /^AES-GCM: [A-Za-z0-9_-]{12}…$/);
+  assert.equal(page.$('view-stage').dataset.view, 'you');
+  assert.equal(page.$('view-tab-you').getAttribute('aria-selected'), 'true');
+  assert.equal(page.$('route-you').dataset.active, 'true');
+  assert.ok(page.$('view-body').textContent.includes('Сериков Алмас Болатұлы'));
+
+  // Switch to Server view: real base64url ciphertext + 16-block seal + 0 bytes of key.
+  await page.$('view-tab-server').click();
+  assert.equal(page.$('view-stage').dataset.view, 'server');
+  assert.equal(page.$('view-tab-server').getAttribute('aria-selected'), 'true');
+  assert.equal(page.$('view-tab-you').getAttribute('aria-selected'), 'false');
+  assert.equal(page.$('route-server').dataset.active, 'true');
+  assert.equal(page.$('view-cipher-meta').hidden, false);
+  assert.equal(page.$('view-seal-grid').children.length, 16);
+  const cipher1 = page.$('view-body').textContent;
+  assert.match(cipher1, /^[A-Za-z0-9_-]+…$/);
+  assert.ok(!cipher1.includes('Сериков'), 'ciphertext must not leak personal names');
+  assert.ok(!cipher1.includes('Депозит'), 'ciphertext must not leak contract terms');
+
+  // Mutating 1 letter immediately scrambles AES-256-GCM ciphertext locally.
+  await page.$('view-mutate').click();
+  await page.waitUntil(() => page.$('view-body').textContent !== cipher1, 'ciphertext changed after 1-letter edit');
+  assert.notEqual(page.$('view-live-tag').textContent, firstTag);
+
+  // Keyboard navigation moves from Server -> Zcash chain -> AI redacted view.
+  await page.$('view-tab-server').dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(page.$('view-stage').dataset.view, 'chain');
+  assert.equal(page.$('route-chain').dataset.active, 'true');
+  assert.ok(page.$('view-body').textContent.includes('Orchard (shielded)'));
+  assert.ok(page.$('view-body').textContent.includes('████████'));
+
+  await page.$('view-tab-chain').dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(page.$('view-stage').dataset.view, 'ai');
+  assert.equal(page.$('route-ai').dataset.active, 'true');
+  assert.ok(!page.$('view-body').textContent.includes('Сериков'), 'AI view must redact personal names');
+  assert.ok(page.$('view-body').textContent.includes('ИМЯ'));
+  assert.ok(page.$('view-body').textContent.includes('Депозит'));
+
+  // Language switch translates labels while preserving the visitor's custom edit.
+  const customValue = page.$('view-input').value;
+  await page.languageButton('en').click();
+  await page.waitUntil(() => page.$('view-stage-title').textContent.includes('AI after payment'), 'English stage title');
+  assert.equal(page.$('view-input').value, customValue, 'custom text must not be wiped on language switch');
+
+  // Everything happened locally: only the boot /api/info request ever left the browser.
+  assert.deepEqual(requests, ['/api/info']);
+});
+
+test('first-screen four-views translates default excerpt across RU/KK/EN when untouched', async (t) => {
+  const page = await openPage(t, {
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+  await page.waitUntil(() => !page.$('view-live-tag').hidden, 'initial seal');
+  assert.ok(page.$('view-input').value.includes('Арендатор'));
+
+  await page.languageButton('kk').click();
+  await page.waitUntil(() => page.$('view-input').value.includes('Жалға алушы'), 'Kazakh default excerpt');
+
+  await page.languageButton('en').click();
+  await page.waitUntil(() => page.$('view-input').value.includes('Tenant Almas Serikov'), 'English default excerpt');
 });
