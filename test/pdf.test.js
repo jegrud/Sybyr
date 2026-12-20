@@ -152,7 +152,7 @@ test('a hyphen at the end of a wrapped line keeps the word whole', () => {
 
 test('the page offers PDF files and explains every failure in three languages', () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  assert.match(html, /accept="\.pdf,\.docx,\.txt"/);
+  assert.match(html, /accept="\.pdf,\.docx,\.txt,image\/\*"/, 'a photo can be chosen too, and gets advice');
   for (const language of ['ru', 'kk', 'en']) {
     assert.match(TEXTS[language].openFile, /\.pdf/);
     assert.ok(TEXTS[language].errorScan.length > 20);

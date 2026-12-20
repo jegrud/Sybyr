@@ -180,7 +180,7 @@ function updateStorageWarning() {
 }
 
 function saveOrder() {
-  if (!order?.address) return;
+  if (!order?.address || order.erased) return;
   try {
     sessionStorage.setItem(SAVED_ORDER, JSON.stringify(order));
     storageBlocked = false;
@@ -617,6 +617,8 @@ function resetRedaction() {
 
 async function extractContractText(file) {
   const name = file.name.toLowerCase();
+  // A photo of a paper contract gets an answer of its own: how to take the text out of it.
+  if (file.type?.startsWith('image/')) throw Object.assign(new Error('A picture'), { code: 'scan' });
   if (name.endsWith('.pdf')) return readPdf(file);
   if (name.endsWith('.docx')) return readDocx(file);
   if (file.size > MAX_TEXT_BYTES) throw new Error('The file is too large');
@@ -798,6 +800,8 @@ function clearOrder() {
   $('hide-word').value = '';
   $('reset-redaction').hidden = true;
   $('to-letter').hidden = true;
+  $('erase-now').hidden = true;
+  $('erased-note').hidden = true;
   $('to-share').hidden = true;
   $('to-share').setAttribute('aria-expanded', 'false');
   $('to-diff').hidden = true;
@@ -1337,7 +1341,9 @@ function renderReview() {
   }
   // The memo opens the review again in any browser. Who paid from our wallet has
   // no wallet history to take it from.
-  $('backup').hidden = !order.address;
+  $('backup').hidden = !order.address || Boolean(order.erased);
+  $('erase-now').hidden = Boolean(order.saved || order.shared || order.erased);
+  $('erased-note').hidden = !order.erased;
   if (order.address) $('backup-key').replaceChildren(...copyField('memo', buildMemo(fromBase64Url(order.key))));
   renderReviewInfo();
   if (!$('share').hidden) renderSharePanel();
@@ -1512,6 +1518,30 @@ async function discard() {
   await api('DELETE', `/orders/${id}`, { password }).catch(() => {});
 }
 
+// The answer stays on the server for a day, so that the memo opens it elsewhere. Who does
+// not need that can shorten the day to a moment. The review stays on this page, and the tab
+// forgets the order too: its hidden names and its key would open nothing any more.
+async function eraseNow() {
+  const { id, key } = order ?? {};
+  if (!id || !review || order.saved || order.shared) return;
+  $('erase-now').disabled = true;
+  showAlert(null);
+  try {
+    const password = await deriveErasePassword(fromBase64Url(key));
+    await api('DELETE', `/orders/${id}`, { password }).catch((error) => {
+      if (error.status !== 404) throw error; // Already gone is what was asked for.
+    });
+    if (order?.id !== id) return;
+    order.erased = true;
+    removeSavedOrder();
+    renderReview();
+  } catch {
+    if (order?.id === id) showAlert('errorErase');
+  } finally {
+    $('erase-now').disabled = false;
+  }
+}
+
 // ---- start ----
 
 for (const button of document.querySelectorAll('[data-language]')) {
@@ -1618,6 +1648,7 @@ $('recover-open').addEventListener('click', recoverOrder);
 $('demo-pay').addEventListener('click', payDemo);
 $('refund-address').addEventListener('input', updateRefundHint);
 $('refund-send').addEventListener('click', askRefund);
+$('erase-now').addEventListener('click', eraseNow);
 $('new-order').addEventListener('click', discard);
 $('to-letter').addEventListener('click', () => $('letter').scrollIntoView({ block: 'start' }));
 $('to-share').addEventListener('click', () => {

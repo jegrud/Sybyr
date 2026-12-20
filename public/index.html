@@ -139,7 +139,7 @@
           <button type="button" id="open-file" data-i18n="openFile"></button>
           <button type="button" id="use-example" data-i18n="useExample"></button>
           <button type="button" id="see-example" data-i18n="seeExample"></button>
-          <input type="file" id="file" accept=".pdf,.docx,.txt" hidden>
+          <input type="file" id="file" accept=".pdf,.docx,.txt,image/*" hidden>
         </div>
         <details id="recover">
           <summary data-i18n="recover"></summary>
@@ -266,6 +266,7 @@
         <div id="report"></div>
         <p class="alert calm" id="recorded-note" hidden></p>
         <p class="note" id="recovered-note" data-i18n="recoveredNote" hidden></p>
+        <p class="alert calm" id="erased-note" data-i18n="erasedNote" role="status" hidden></p>
         <div id="backup" class="backup" hidden>
           <h3 data-i18n="backupTitle"></h3>
           <p data-i18n="backupHelp"></p>
@@ -300,6 +301,7 @@
           <button type="button" id="to-share" data-i18n="toShare" aria-expanded="false" aria-controls="share" hidden></button>
           <button type="button" id="to-diff" data-i18n="diffToggle" aria-expanded="false" aria-controls="result-diff-wrap" hidden></button>
           <button type="button" id="to-letter" data-i18n="toLetter" hidden></button>
+          <button type="button" id="erase-now" data-i18n="eraseNow" hidden></button>
           <button type="button" id="new-order" data-i18n="newOrder"></button>
         </div>
         <section id="share" class="share" hidden></section>

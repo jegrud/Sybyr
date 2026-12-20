@@ -8,7 +8,7 @@ import { register, registerHooks } from 'node:module';
 import { test } from 'node:test';
 
 import { TEXTS } from '../public/i18n.js';
-import { buildMemo, createOrderKey, deriveErasePassword, deriveOrderId, fingerprint, seal, toBase64Url } from '../src/shared/envelope.js';
+import { buildMemo, createOrderKey, deriveErasePassword, deriveOrderId, fingerprint, fromBase64Url, seal, toBase64Url } from '../src/shared/envelope.js';
 import { redact } from '../src/shared/redact.js';
 import { decodeShareFragment, encodeShareFragment } from '../src/shared/share.js';
 import { buildPaymentUri, encodeUnifiedAddress } from '../src/shared/zip321.js';
@@ -2820,4 +2820,90 @@ test('the steps under the four views stand in the order of the tabs', () => {
   const order = (prefix) => [...HTML.matchAll(new RegExp(`id="${prefix}-(you|server|chain|ai)"`, 'g'))].map((match) => match[1]);
   assert.deepEqual(order('view-tab'), ['you', 'server', 'chain', 'ai']);
   assert.deepEqual(order('route'), order('view-tab'));
+});
+
+test('the review can be erased from the server and stay on the page', async (t) => {
+  const review = {
+    isContract: true,
+    documentType: 'Договор аренды',
+    summary: 'Высокий риск.',
+    findings: [{ severity: 'high', quote: 'Залог не возвращается', problem: 'Потеря залога.', suggestion: 'Вернуть залог.' }],
+    missing: [],
+    costCents: 2,
+    model: 'claude',
+  };
+  let order = null;
+  let paid = false;
+  let broken = true;
+  const erased = [];
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/samples/review-ru.json') return json(200, review);
+      if (url === '/api/orders') {
+        order = JSON.parse(options.body);
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (order && url === `/api/orders/${order.id}`) {
+        if (options.method === 'DELETE') {
+          if (broken) return json(500, { error: 'server_error' });
+          erased.push(await fingerprint(JSON.parse(options.body).password));
+          return json(200, { state: 'deleted' });
+        }
+        if (!paid) return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0' });
+        const key = fromBase64Url(JSON.parse(page.storage.get('sybyr-order')).key);
+        return json(200, { state: 'done', answer: toBase64Url(await seal(key, 'answer', JSON.stringify(review))), txids: [] });
+      }
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  // The saved example is on no server, so there is nothing to erase.
+  await page.$('see-example').click();
+  await page.waitUntil(() => !page.$('step-result').hidden, 'saved example');
+  assert.equal(page.$('erase-now').hidden, true);
+  await page.$('new-order').click();
+
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  page.setManualTimers(true);
+  await page.$('to-payment').click();
+  await page.waitUntil(() => !page.$('step-pay').hidden, 'payment step');
+  paid = true;
+  await page.fireUntil(() => !page.$('step-result').hidden, 'completed review');
+  assert.equal(page.$('erase-now').hidden, false);
+  assert.equal(page.$('backup').hidden, false);
+
+  // The server did not answer: nothing may claim that it is erased.
+  await page.$('erase-now').click();
+  await page.waitUntil(() => page.$('alert').textContent === TEXTS.ru.errorErase, 'honest failure');
+  assert.equal(page.$('erased-note').hidden, true);
+  assert.ok(page.storage.get('sybyr-order'));
+
+  broken = false;
+  await page.$('erase-now').click();
+  await page.waitUntil(() => !page.$('erased-note').hidden, 'erased');
+  assert.deepEqual(erased, [order.eraseHash], 'erased with the password of this order');
+  assert.equal(page.$('erase-now').hidden, true);
+  assert.equal(page.$('backup').hidden, true, 'the memo opens nothing any more');
+  assert.equal(page.$('step-result').hidden, false, 'the review stays on the page');
+  assert.ok(page.$('report').textContent.includes('Залог не возвращается'));
+  assert.ok(!page.storage.get('sybyr-order'), 'names and key are gone from the tab storage');
+
+  // Another language draws the page again and must bring nothing back.
+  await page.languageButton('en').click();
+  assert.equal(page.$('erased-note').hidden, false);
+  assert.equal(page.$('backup').hidden, true);
+  assert.ok(!page.storage.get('sybyr-order'));
+  await page.$('new-order').click();
+  assert.equal(page.$('erased-note').hidden, true);
+});
+
+test('a photo of a contract gets advice and is never read as text', async (t) => {
+  const page = await openPage(t, { fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, {})) });
+  page.$('file').files = [{ name: 'contract.jpg', type: 'image/jpeg', size: 9, text: async () => assert.fail('a picture was read as text') }];
+  await page.$('file').dispatch('change');
+  await page.waitUntil(() => page.$('alert').textContent === TEXTS.ru.errorScan, 'advice about the photo');
+  assert.equal(page.$('source').value, '');
 });

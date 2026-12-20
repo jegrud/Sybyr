@@ -2,7 +2,7 @@
 
 These rules hold for people and for every AI assistant, Claude, Codex or another.
 
-Sybyr reviews contracts with AI without learning who the customer is. The browser hides personal data and encrypts the contract; the decryption key travels in the memo of a shielded Zcash payment. Built for Zcash Build Weekend. **Submission deadline: Sunday, December 20, 2026, 23:59 Astana time (UTC+5). No new features after 18:00 that day.**
+Sybyr reviews contracts with AI without learning who the customer is. The browser hides personal data and encrypts the contract; the decryption key travels in the memo of a shielded Zcash payment. Built for Zcash Build Weekend. **Submission deadline: Sunday, December 20, 2026, 23:59 Astana time (UTC+5). No new features after 21:00 that day.**
 
 ## Who does what
 
