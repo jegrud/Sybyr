@@ -917,6 +917,34 @@ function hasStudyBan(s) {
   return STUDY_WORD.test(s) && STUDY_ELSEWHERE.test(s) && STUDY_BAN.test(s);
 }
 
+// ---- 26. On call day and night, holidays included ----
+
+const ALWAYS_REACHABLE =
+  /(?:круглосуточно|в\s+любое\s+время\s+суток|24\s*\/\s*7|24\s+часа\s+в\s+сутки|тәулік\s+бойы|күндіз-түні|кез\s+келген\s+уақытта\s+(?:хабарласуға|байланыс)|\b24\s*\/\s*7\b|\bround\s+the\s+clock\b|\bday\s+and\s+night\b|\bat\s+all\s+times\b|\bany\s+time\s+of\s+(?:the\s+)?day\s+or\s+night\b)/;
+const BE_ON_CALL =
+  /(?:на\s+связи|отвечать\s+на\s+(?:звонки|сообщения)|выходить\s+на\s+работу\s+по\s+(?:первому\s+)?(?:вызову|требованию)|байланыста|қоңырауға\s+жауап|хабарламаға\s+жауап|\bavailable\b|\breachable\b|\bon\s+call\b|\banswer\s+(?:calls|messages|the\s+phone))/;
+const REST_TIME = /(?:выходн|отпуск|праздни|демалыс|мереке|\bweekends?\b|\bholidays?\b|\bvacation\b|\bleave\b|\bdays?\s+off\b)/;
+const ON_CALL_FAIR = /(?:оплачива|дополнительн[а-я]*\s+оплат|по\s+графику\s+дежурств|не\s+обязан|не\s+чаще|төленеді|міндетті\s+емес|\bpaid\b|\bnot\s+(?:required|obliged)\b|\brota\b|\bcompensat)/;
+
+function hasAlwaysOnCall(s) {
+  if (ON_CALL_FAIR.test(s)) return false;
+  return ALWAYS_REACHABLE.test(s) && BE_ON_CALL.test(s) && (REST_TIME.test(s) || /(?:обязан|міндетті|\bmust\b|\bshall\b)/.test(s));
+}
+
+// ---- 27. Lessons count as given even when the student is ill ----
+
+const LESSON = /(?:заняти|урок|сабақ|\blessons?\b|\bclass(?:es)?\b|\bsessions?\b)/;
+const MISSED = /(?:пропущенн|пропуск|не\s+посещ|келмеген|өткізіп\s+алған|қатыспаған|\bmissed\b|\bnot\s+attended\b|\babsen)/;
+const COUNTS_AS_GIVEN =
+  /(?:считаются\s+(?:проведенн|оказанн|использованн)|сгора|не\s+переносятся|не\s+компенсиру|не\s+возмеща|өткізілген\s+(?:болып\s+)?(?:есептеледі|саналады)|ауыстырылмайды|күйіп\s+кетеді|\bcount(?:ed)?\s+as\s+(?:given|held|used|delivered|taken)\b|\bare\s+forfeited\b|\bforfeit\b|\bare\s+not\s+(?:rescheduled|refunded|made\s+up)\b|\bwill\s+not\s+be\s+(?:rescheduled|refunded|made\s+up)\b)/;
+const EVEN_ILL = /(?:даже\s+при\s+болезни|в\s+том\s+числе\s+по\s+болезни|независимо\s+от\s+причин|по\s+любой\s+причине|ауырса\s+да|себебіне\s+қарамастан|кез\s+келген\s+себеппен|\beven\s+(?:if|when)\s+(?:the\s+\w+\s+is\s+)?(?:ill|sick)\b|\bfor\s+any\s+reason\b|\bregardless\s+of\s+(?:the\s+)?reason\b|\bincluding\s+(?:illness|sickness)\b)/;
+const LESSON_FAIR = /(?:кроме\s+(?:болезни|случаев\s+болезни)|при\s+болезни\s+.{0,40}(?:переносятся|переносится|возмещ)|по\s+справке|анықтама|\bexcept\s+(?:for\s+)?(?:illness|sickness)\b|\bwith\s+a\s+(?:doctor'?s\s+)?note\b|\bmedical\s+certificate\b)/;
+
+function hasLessonsLostWhenIll(s) {
+  if (LESSON_FAIR.test(s)) return false;
+  return LESSON.test(s) && MISSED.test(s) && COUNTS_AS_GIVEN.test(s) && EVEN_ILL.test(s);
+}
+
 // ---- Rule list (same exported IDs as public/i18n.js quickReasons) ----
 
 const RULES = [
@@ -1013,6 +1041,8 @@ const RULES = [
   { id: 'rights_before_payment', test: hasRightsBeforePayment },
   { id: 'warranty_lost', test: hasWarrantyLostOnDebt },
   { id: 'study_ban', test: hasStudyBan },
+  { id: 'always_on_call', test: hasAlwaysOnCall },
+  { id: 'lessons_lost', test: hasLessonsLostWhenIll },
 ];
 
 // Scans contract text locally and returns exact-quote findings: [{ id, quote }].

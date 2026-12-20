@@ -431,6 +431,8 @@ export const TEXTS = {
       rights_before_payment: 'Права на вашу работу переходят к заказчику ещё до оплаты.',
       warranty_lost: 'Гарантия пропадает из-за просрочки или долга по оплате.',
       study_ban: 'Вам запрещают учиться в других местах.',
+      always_on_call: 'От вас требуют быть на связи круглосуточно, даже в выходные и в отпуске.',
+      lessons_lost: 'Пропущенные занятия сгорают даже при болезни.',
     },
   },
   kk: {
@@ -863,6 +865,8 @@ export const TEXTS = {
       rights_before_payment: 'Жұмысыңызға құқық ақы төленбей тұрып тапсырыс берушіге өтеді.',
       warranty_lost: 'Төлем кешіксе не қарыз болса, кепілдік жойылады.',
       study_ban: 'Басқа жерде оқуға тыйым салынады.',
+      always_on_call: 'Демалыс пен еңбек демалысында да тәулік бойы байланыста болу талап етіледі.',
+      lessons_lost: 'Ауырып қалсаңыз да, өткізіп алған сабақтар күйіп кетеді.',
     },
   },
   en: {
@@ -1295,6 +1299,8 @@ export const TEXTS = {
       rights_before_payment: 'The rights to your work pass to the client before you are paid.',
       warranty_lost: 'The warranty is lost over a late payment or a debt.',
       study_ban: 'You are forbidden to study anywhere else.',
+      always_on_call: 'You must be reachable day and night, weekends and holidays included.',
+      lessons_lost: 'Missed lessons are lost even when you are ill.',
     },
   },
 };
