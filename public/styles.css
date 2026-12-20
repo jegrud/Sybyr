@@ -454,6 +454,7 @@ textarea.sheet:focus { border-color: var(--accent); }
 .live-redact[data-tone="good"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent-strong); font-weight: 600; }
 .live-redact[data-tone="warn"] { border-color: var(--danger); color: var(--danger); font-weight: 600; }
 .drop-hint { margin: -.25rem 0 0; }
+.price-pitch { margin: .55rem 0 .1rem; color: var(--ink); font-size: .925rem; }
 
 .sheet-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .625rem; margin: .5rem 0 .45rem; }
 .sheet-tool-buttons { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -805,6 +806,7 @@ summary { width: fit-content; color: var(--accent); font-weight: 620; cursor: po
 .who dt { font-weight: 680; }
 .who dd { margin: .125rem 0 0; color: var(--muted); font-size: .95rem; }
 .who { margin-top: 2.5rem; padding-top: .25rem; border-top: 1px solid var(--line); }
+.who-wallet { margin: 1rem 0 0; padding: .625rem .875rem; border-left: 3px solid var(--accent); background: var(--accent-tint); border-radius: .35rem; color: var(--ink); font-size: .9375rem; }
 footer { padding-top: 1.25rem; padding-bottom: 2.5rem; color: var(--muted); font-size: .90625rem; }
 
 /* On a phone the wallet is usually on the same screen as the page, so the link

@@ -2076,3 +2076,29 @@ test('partial and empty shared links disclose omitted findings and never claim a
   assert.equal(spoofed.$('report').textContent.includes(TEXTS.ru.noFindings), false, 'must never claim no dangerous clauses');
   assert.ok(spoofed.$('report').textContent.includes(TEXTS.ru.sharedNoFindings), 'must state findings were not included');
 });
+
+test('step 1 shows live tenge price pitch and #who states UFVK view-only wallet and timing honesty', async (t) => {
+  const page = await openPage(t, {
+    fetch: async (url) => (url === '/api/info' ? json(200, { ...INFO, tenge: 650 }) : json(404, { error: 'not_found' })),
+  });
+  await page.waitUntil(() => !page.$('price-pitch').hidden, 'price pitch loaded');
+  assert.ok(page.$('price-pitch').textContent.includes('650 ₸'));
+  assert.ok(page.$('who-wallet').textContent.includes('UFVK'));
+  assert.ok(TEXTS.ru.seesServerText.includes('сопоставить'));
+
+  await page.languageButton('kk').click();
+  assert.ok(page.$('price-pitch').textContent.includes('650 ₸'));
+  assert.ok(page.$('who-wallet').textContent.includes('UFVK'));
+
+  await page.languageButton('en').click();
+  assert.ok(page.$('price-pitch').textContent.includes('650 ₸'));
+  assert.ok(page.$('who-wallet').textContent.includes('UFVK'));
+  await page.close();
+
+  // When /api/info fails, #price-pitch stays hidden instead of rendering an empty currency string.
+  const offline = await openPage(t, {
+    fetch: async () => json(503, { error: 'unavailable' }),
+  });
+  await offline.tick();
+  assert.equal(offline.$('price-pitch').hidden, true);
+});

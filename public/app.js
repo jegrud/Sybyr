@@ -325,6 +325,8 @@ function renderInfo() {
   }
   $('ai-down').hidden = !info?.aiDown;
   $('to-payment').textContent = t('toPayment', { tenge: info?.tenge ?? '' });
+  $('price-pitch').hidden = !info?.tenge;
+  $('price-pitch').textContent = info?.tenge ? t('pricePitch', { tenge: info.tenge }) : '';
   $('testnet').hidden = info?.network !== 'test';
   $('testnet').textContent = t(info?.simulated ? 'simulated' : 'testnet');
   $('temporary').hidden = !info?.temporary;
