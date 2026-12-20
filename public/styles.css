@@ -464,7 +464,7 @@ details li { margin: .4rem 0; overflow-wrap: anywhere; }
 .view-tweak button:hover { background: var(--paper); box-shadow: 0 0 0 1px var(--ink); }
 .views-foot { max-width: 46rem; margin: .875rem auto 0; color: var(--muted); font-size: .8125rem; line-height: 1.45; text-align: center; text-wrap: balance; }
 
-/* ---- The key's route, under the stage: browser → memo → server (blind) → AI ---- */
+/* ---- The key's route, under the stage: browser → server (blind) → memo → AI, as in the tabs ---- */
 
 .key-route {
   order: 6;

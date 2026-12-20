@@ -2815,3 +2815,9 @@ test('the page never treats a live list of elements as an array', () => {
     );
   }
 });
+
+test('the steps under the four views stand in the order of the tabs', () => {
+  const order = (prefix) => [...HTML.matchAll(new RegExp(`id="${prefix}-(you|server|chain|ai)"`, 'g'))].map((match) => match[1]);
+  assert.deepEqual(order('view-tab'), ['you', 'server', 'chain', 'ai']);
+  assert.deepEqual(order('route'), order('view-tab'));
+});
