@@ -2103,6 +2103,96 @@ test('step 1 shows live tenge price pitch and #who states UFVK view-only wallet 
   assert.equal(offline.$('price-pitch').hidden, true);
 });
 
+test('version diff works offline on step 1 and step 4 with zero network calls, zero storage, and safe textContent', async (t) => {
+  const sampleReview = JSON.parse(readFileSync(new URL('../samples/review-ru.json', import.meta.url), 'utf8'));
+  const requests = [];
+  const storage = new Map();
+  const page = await openPage(t, {
+    search: '?example=ru',
+    initialStorage: storage,
+    fetch: async (url) => {
+      requests.push(url);
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/samples/review-ru.json') return json(200, sampleReview);
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('step-result').hidden, 'example opened');
+  const reqCountBefore = requests.length;
+
+  const findById = (root, id) => {
+    if (!root || typeof root !== 'object') return null;
+    if (root.id === id) return root;
+    for (const child of root.children ?? []) {
+      const hit = findById(child, id);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const collectTags = (node) => [
+    ...(node?.tagName ? [node.tagName.toLowerCase()] : []),
+    ...(node?.children ?? []).flatMap((child) => (typeof child === 'string' ? [] : collectTags(child))),
+  ];
+
+  // Open Step 4 version diff: automatically uses the loaded example contract as base.
+  assert.equal(page.$('to-diff').hidden, false);
+  await page.$('to-diff').click();
+  assert.equal(page.$('result-diff-wrap').hidden, false);
+  assert.equal(findById(page.$('result-diff'), 'result-diff-base-note').hidden, false);
+
+  const newBox = findById(page.$('result-diff'), 'result-diff-new');
+  const output = findById(page.$('result-diff'), 'result-diff-output');
+  const revised = SAMPLE_RU
+    .replace(
+      'Депозит не возвращается ни при каких обстоятельствах.',
+      'Депозит возвращается в течение 5 рабочих дней.',
+    )
+    + '\n5.2. Арендодатель вправе удерживать паспорт <script>alert(1)</script> до выезда.';
+  newBox.value = revised;
+  await newBox.dispatch('input');
+
+  // Shows no-longer-flagged traps with replacement clause, newly appeared trap, stayed traps — with zero network or storage writes.
+  assert.ok(output.textContent.includes(TEXTS.ru.quickReasons.non_refundable), 'shows no-longer-flagged deposit trap');
+  assert.ok(output.textContent.includes('возвращается в течение 5 рабочих дней'), 'shows what stands in place of removed trap');
+  assert.ok(output.textContent.includes(TEXTS.ru.quickReasons.withhold_documents), 'shows snuck-in passport trap');
+  assert.ok(output.textContent.includes('Больше не находим'), 'uses honest non-reassuring heading');
+  assert.ok(output.textContent.includes('Появились новые ловушки'), 'shows appeared heading');
+  assert.equal(collectTags(output).includes('script'), false, 'HTML in revised contract must stay inert text');
+  assert.equal(requests.length, reqCountBefore, 'version diff must send zero requests');
+  assert.equal(storage.size, 0, 'version diff must save nothing to sessionStorage');
+
+  // Homoglyph attack in revised version warns explicitly about mixed alphabets.
+  newBox.value = SAMPLE_RU.replace('Депозит', 'Дeпозит');
+  await newBox.dispatch('input');
+  assert.ok(output.textContent.includes('смешаны алфавиты') && output.textContent.includes('Дeпозит'));
+
+  // Over-limit text warns honestly on line 1 and NEVER says "Различий в тексте не найдено".
+  const hugeText = 'а. '.repeat(40_500);
+  await page.$('new-order').click();
+  assert.equal(page.$('step-write').hidden, false);
+  const wOld = findById(page.$('write-diff'), 'write-diff-old');
+  const wNew = findById(page.$('write-diff'), 'write-diff-new');
+  const wOut = findById(page.$('write-diff'), 'write-diff-output');
+  wOld.value = hugeText;
+  await wOld.dispatch('input');
+  wNew.value = `${hugeText} Депозит не возвращается.`;
+  await wNew.dispatch('input');
+  assert.ok(wOut.textContent.includes('120000'));
+  assert.equal(wOut.textContent.includes(TEXTS.ru.diffIdentical), false, 'truncated diff must never claim identical');
+
+  // Step 1 version diff also works standalone across RU/KK/EN without touching the server.
+  wOld.value = '1. Deposit is non-refundable under any circumstances.';
+  await wOld.dispatch('input');
+  wNew.value = '2. Deposit is refunded within 5 business days after move-out.';
+  await wNew.dispatch('input');
+  await page.languageButton('kk').click();
+  assert.ok(wOut.textContent.includes(TEXTS.kk.quickReasons.non_refundable));
+  await page.languageButton('en').click();
+  assert.ok(wOut.textContent.includes(TEXTS.en.quickReasons.non_refundable));
+  assert.equal(requests.length, reqCountBefore, 'step 1 diff must also send zero requests');
+});
+
 test('accessibility: skip link, localized ARIA labels, bar reveal names, aria-expanded, WCAG focus/border contrast, and print rules', async (t) => {
   const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
   assert.ok(HTML.includes('href="#main-content"') && HTML.includes('id="main-content"'), 'skip link points to main');

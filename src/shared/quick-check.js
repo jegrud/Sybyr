@@ -9,9 +9,112 @@ const INVISIBLE = /[\u00ad\u200b-\u200d\u2060\ufeff]/g;
 const MAX_CLAUSE_CHARS = 500;
 const MIN_CLAUSE_CHARS = 10;
 
+// Confusable single-letter swaps used to disguise words across Cyrillic and Latin.
+const LATIN_TO_CYRILLIC = {
+  a: 'а', A: 'А', b: 'в', B: 'В', c: 'с', C: 'С', e: 'е', E: 'Е',
+  h: 'н', H: 'Н', i: 'і', I: 'І', k: 'к', K: 'К', m: 'м', M: 'М',
+  o: 'о', O: 'О', p: 'р', P: 'Р', t: 'т', T: 'Т', x: 'х', X: 'Х',
+  y: 'у', Y: 'У',
+};
+const CYRILLIC_TO_LATIN = {
+  а: 'a', А: 'A', в: 'B', В: 'B', е: 'e', Е: 'E', і: 'i', І: 'I',
+  к: 'k', К: 'K', м: 'm', М: 'M', н: 'h', Н: 'H', о: 'o', О: 'O',
+  р: 'p', Р: 'P', с: 'c', С: 'C', т: 't', Т: 'T', у: 'y', У: 'Y',
+  х: 'x', Х: 'X',
+};
+
+// Rewrites mixed-alphabet words to their dominant script so lookalike letters
+// (such as Latin "e" inside "Дeпозит") cannot bypass rules.
+export function foldHomoglyphs(text) {
+  // A whole word can be disguised too: Latin "HE" between Cyrillic words is "НЕ".
+  const whole = String(text ?? '').replace(
+    /(?<=\p{Script=Cyrillic}[\s,(«"]{1,3})(?:[aceopxy]{1,6}|[ABCEHKMOPTXY]{1,6})(?=[\s,.;)»"]{1,3}\p{Script=Cyrillic})/gu,
+    (word) => [...word].map((ch) => LATIN_TO_CYRILLIC[ch]).join(''),
+  );
+  return whole.replace(/\p{L}+/gu, (word) => {
+    const cyr = word.match(/\p{Script=Cyrillic}/gu)?.length ?? 0;
+    const lat = word.match(/[A-Za-z]/g)?.length ?? 0;
+    if (cyr === 0 || lat === 0) return word;
+    const map = cyr >= lat ? LATIN_TO_CYRILLIC : CYRILLIC_TO_LATIN;
+    return [...word].map((ch) => map[ch] ?? ch).join('');
+  });
+}
+
+// Lists unique words that mix Cyrillic and Latin letters (e.g. "Дeпозит").
+export function findMixedScriptWords(text, limit = 12) {
+  const found = new Set();
+  for (const [word] of String(text ?? '').matchAll(/\p{L}+/gu)) {
+    if (/\p{Script=Cyrillic}/u.test(word) && /[A-Za-z]/.test(word)) {
+      found.add(word);
+      if (found.size >= limit) break;
+    }
+  }
+  return [...found];
+}
+
+// A new clause starts here even in the middle of a sentence. Numbers of the sentence itself
+// ("1.5 percent", "01.09.2026") and references ("see п. 4.2") only happen to start a line.
+const CLAUSE_LINE_STARTS = [
+  /^\d{1,3}(?:\.\d{1,3})*[.)](?!\d)/u,
+  /^[1-9]\d?(?:\.[1-9]\d?){1,3}\s+["«(]?\p{Lu}(?:\p{Ll}|\s)/u,
+  /^(?:[-–—•·]|\p{L}\))\s+/u,
+  /^(?:П\.|Пункт|ПУНКТ|Ст\.|Статья|СТАТЬЯ|Раздел|РАЗДЕЛ|Тармақ|ТАРМАҚ|Бөлім|БӨЛІМ|Clause|CLAUSE|Section|SECTION|Article|ARTICLE)\s*\d/u,
+];
+// A full stop after these does not end a sentence. One letter is an initial or "г.", "д.".
+const ABBREVIATION =
+  /(?<!\p{L})(?:\p{L}|ул|кв|пр|просп|пер|мкр|корп|стр|оф|обл|тел|им|пп|ст|см|руб|тг|көш|үй|пәт|no|mr|mrs|ms|dr|st|apt|ave|tel)\.$/iu;
+const TOP_HEADING =
+  /^\s*(?:\d+\.\s+[\p{Lu}][\p{L}\s-]{1,48}|[\p{Lu}\d№«»"'().,\s-]{4,80})$/u;
+
+// Rejoins soft-wrapped lines from PDF/Word copies into logical paragraphs while
+// preserving blank lines, headings, and numbered clauses.
+export function joinWrappedLines(raw) {
+  const lines = String(raw ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let current = '';
+
+  const flush = () => {
+    const trimmed = current.trim();
+    if (trimmed) out.push(trimmed);
+    current = '';
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flush();
+      continue;
+    }
+    if (!current) {
+      current = line;
+      continue;
+    }
+    const prevIsBareNumber = /^\s*\d+(?:\.\d+)*[.)]\s*$/.test(current);
+    const startsClause = CLAUSE_LINE_STARTS.some((pattern) => pattern.test(line));
+    const prevEnded = /[.!?;:]\s*$/.test(current) && !prevIsBareNumber && !ABBREVIATION.test(current.slice(-12));
+    const startsUpperOrDigit = /^[\p{Lu}\d«"'(]/u.test(line);
+    const lineAllCaps = /\p{Lu}/u.test(line) && !/\p{Ll}/u.test(line);
+    const prevIsAllCapsHeading =
+      current.length <= 80 && /\p{Lu}/u.test(current) && !/\p{Ll}/u.test(current) && !lineAllCaps;
+    const prevIsSectionHeading =
+      current.length <= 60 && TOP_HEADING.test(current) && !/[.,;:]$/.test(current) && !/^\d+\.\d+/.test(current) && !lineAllCaps;
+
+    if (!prevIsBareNumber && (startsClause || (prevEnded && startsUpperOrDigit) || prevIsAllCapsHeading || prevIsSectionHeading)) {
+      flush();
+      current = line;
+    } else {
+      current = current.endsWith('-') && !current.endsWith(' -')
+        ? `${current.slice(0, -1)}${line}`
+        : `${current} ${line}`;
+    }
+  }
+  flush();
+  return out;
+}
+
 // Normalizes case and typography for matching while leaving original text intact for verbatim quotes.
 function normalizeForMatch(text) {
-  return text
+  return foldHomoglyphs(text)
     .replace(NORMALIZE_SPACES, ' ')
     .replace(INVISIBLE, '')
     .replace(/[’‘`´]/g, "'")
@@ -20,11 +123,11 @@ function normalizeForMatch(text) {
     .replace(/ё/g, 'е');
 }
 
-// Splits text into { quote, norm } clauses where `quote` is always an exact substring of `raw`.
+// Splits text into { quote, norm } clauses after rejoining PDF/Word line wraps.
 function splitClauses(raw) {
   const out = [];
-  for (const line of raw.split(/\r?\n+/)) {
-    const trimmed = line.trim();
+  for (const paragraph of joinWrappedLines(raw)) {
+    const trimmed = paragraph.trim();
     if (trimmed.length < MIN_CLAUSE_CHARS) continue;
     let start = 0;
     for (let i = 0; i < trimmed.length; i += 1) {
@@ -158,13 +261,13 @@ const FAIR_PAY_COMPLETED =
   /(?:оплатив\s+(?:фактически\s+)?выполненн|с\s+оплатой\s+(?:фактически\s+)?выполненн|нақты\s+орындалған\s+жұмыс[а-яәғқңөұүһі]*\s+төлеп|paying\s+for\s+(?:all\s+)?(?:work\s+)?(?:already\s+)?(?:completed|performed|done))/;
 
 const WORD_DAYS_SHORT =
-  /(?:(?<![a-zа-яәғқңөұүһі0-9])(?:один|одного|одну|одни|одних|одним|два|две|двух|три|трех|четыре|четырех|пять|пяти|шесть|шести|семь|семи|пар[ауы]|нескольк[а-я]*)\s+(?:календарн[а-я]*\s+|рабоч[а-я]*\s+)?(?:дн[а-я]*|сут[а-я]*)|(?<!двух\s)(?<!трех\s)(?:за\s+|в\s+течение\s+)(?:сутки|суток|одни\s+сутки|неделю|одну\s+неделю)|(?<![a-zа-яәғқңөұүһі0-9])(?:бір|екі|үш|төрт|бес|алты|жеті|бірнеше)\s+(?:күнтізбелік\s+|жұмыс\s+)?(?:күн[а-яәғқңөұүһі]*|тәулік[а-яәғқңөұүһі]*)|бір\s+апта(?:\s+(?:бұрын|ішінде))?|\b(?:a\s+single|one|two|three|four|five|six|seven|a\s+couple\s+of|a\s+few)\s+(?:calendar\s+|business\s+|working\s+)?days?(?:'s)?\b|\b(?:one|a)\s+week(?:'s)?\s+(?:notice|warning)\b|\bwithin\s+(?:a|one)\s+(?:day|week)\b)/;
+  /(?:(?<![a-zа-яәғқңөұүһі0-9])(?:один|одного|одну|одни|одних|одним|два|две|двух|три|трех|четыре|четырех|пять|пяти|шесть|шести|семь|семи|пар[ауы]|нескольк[а-я]*)\s+(?:календарн[а-я]*\s+|рабоч[а-я]*\s+)?(?:день|дн[а-я]*|сут[а-я]*)|(?<!двух\s)(?<!трех\s)(?:за\s+|в\s+течение\s+)(?:сутки|суток|одни\s+сутки|неделю|одну\s+неделю)|(?<![a-zа-яәғқңөұүһі0-9])(?:бір|екі|үш|төрт|бес|алты|жеті|бірнеше)\s+(?:күнтізбелік\s+|жұмыс\s+)?(?:күн[а-яәғқңөұүһі]*|тәулік[а-яәғқңөұүһі]*)|бір\s+апта(?:\s+(?:бұрын|ішінде))?|\b(?:a\s+single|one|two|three|four|five|six|seven|a\s+couple\s+of|a\s+few)\s+(?:calendar\s+|business\s+|working\s+)?days?(?:'s)?\b|\b(?:one|a)\s+week(?:'s)?\s+(?:notice|warning)\b|\bwithin\s+(?:a|one)\s+(?:day|week)\b)/;
 
 const WORD_HOURS_SHORT =
   /(?:двадцат[а-я]*\s+четыр[а-я]*|сорок[а-я]*\s+восьм[а-я]*|сорок\s+восемь|семьдесят\s+дв[а-я]*|жиырма\s+төрт|қырық\s+сегіз|жетпіс\s+екі|twenty[- ]?four|forty[- ]?eight|seventy[- ]?two)\s*(?:час[а-я]*|сағат[а-яәғқңөұүһі]*|hours?)/;
 
 function hasShortDuration(s) {
-  for (const m of s.matchAll(/(?<!\d)(\d{1,3})\s*(?:календарн[а-я]*\s+|рабоч[а-я]*\s+|банковск[а-я]*\s+|күнтізбелік\s+|жұмыс\s+|calendar\s+|business\s+|working\s+)?(?:дн(?:я|ей|ень)|сут(?:ок|ки|ках)|күн[а-яәғқңөұүһі]*|тәулік[а-яәғқңөұүһі]*|days?(?:'s)?)(?![a-zа-яәғқңөұүһі0-9])/g)) {
+  for (const m of s.matchAll(/(?<!\d)(\d{1,3})\s*(?:календарн[а-я]*\s+|рабоч[а-я]*\s+|банковск[а-я]*\s+|күнтізбелік\s+|жұмыс\s+|calendar\s+|business\s+|working\s+)?(?:день|дн(?:я|ей|ю|ем|е)|сут(?:ок|ки|ках)|күн[а-яәғқңөұүһі]*|тәулік[а-яәғқңөұүһі]*|days?(?:'s)?)(?![a-zа-яәғқңөұүһі0-9])/g)) {
     const n = Number(m[1]);
     if (n >= 1 && n <= 7) return true;
   }

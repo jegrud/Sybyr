@@ -147,6 +147,10 @@
           </div>
           <div id="recover-preview" class="key-preview" role="status" aria-live="polite" hidden></div>
         </details>
+        <details id="compare-versions" class="version-diff">
+          <summary data-i18n="diffToggle"></summary>
+          <div id="write-diff" class="diff-body"></div>
+        </details>
       </section>
 
       <section id="step-review" hidden>
@@ -278,10 +282,15 @@
           <button type="button" id="copy-report" data-i18n="copyReport"></button>
           <button type="button" id="save-report" data-i18n="saveReport"></button>
           <button type="button" id="to-share" data-i18n="toShare" aria-expanded="false" aria-controls="share" hidden></button>
+          <button type="button" id="to-diff" data-i18n="diffToggle" aria-expanded="false" aria-controls="result-diff-wrap" hidden></button>
           <button type="button" id="to-letter" data-i18n="toLetter" hidden></button>
           <button type="button" id="new-order" data-i18n="newOrder"></button>
         </div>
         <section id="share" class="share" hidden></section>
+        <section id="result-diff-wrap" class="diff-panel" hidden>
+          <h3 data-i18n="diffTitle"></h3>
+          <div id="result-diff" class="diff-body"></div>
+        </section>
         <section id="letter" class="letter" hidden></section>
       </section>
 

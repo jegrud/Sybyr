@@ -2,6 +2,7 @@
 // making the key, encrypting the contract and decrypting the answer.
 
 import qrcode from './vendor/qrcode.mjs';
+import { mountVersionDiff } from './diff.js';
 import { readDocx } from './docx.js';
 import { renderEvidence } from './evidence.js';
 import { createFourViews } from './four-views.js';
@@ -78,6 +79,9 @@ let shownAlert = null;
 let placing = null; // AbortController for an order waiting for the server to wake up.
 let fourViews = null;
 let storageBlocked = false;
+let orderSourceText = ''; // Kept only in this tab's memory for offline version diff; never stored or sent.
+let writeDiff = null;
+let resultDiff = null;
 
 const t = (key, values = {}) =>
   TEXTS[language][key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
@@ -270,6 +274,8 @@ function setLanguage(next) {
   }
   renderInfo();
   fourViews?.refreshLanguage();
+  writeDiff?.refresh();
+  resultDiff?.refresh();
   updateLiveRedact();
   updateRecoverPreview();
   updateRefundHint();
@@ -411,6 +417,7 @@ function renderEconomics() {
 
 function updateLiveRedact() {
   clearTimeout(liveTimer);
+  writeDiff?.refresh();
   const node = $('live-redact');
   const text = $('source').value.trim();
   if (text.length < MIN_CHARS) {
@@ -551,21 +558,23 @@ function resetRedaction() {
   renderPreview();
 }
 
+async function extractContractText(file) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.pdf')) return readPdf(file);
+  if (name.endsWith('.docx')) return readDocx(file);
+  if (file.size > MAX_TEXT_BYTES) throw new Error('The file is too large');
+  const text = await file.text();
+  // Reject binary files (such as legacy .doc or photos) instead of pasting garbage.
+  if (text.includes('\0')) throw new Error('Binary file');
+  return text;
+}
+
 async function readFile(file) {
   const seq = ++sourceSeq;
   $('open-file').disabled = true;
   $('use-example').disabled = true;
   try {
-    const name = file.name.toLowerCase();
-    let text;
-    if (name.endsWith('.pdf')) text = await readPdf(file);
-    else if (name.endsWith('.docx')) text = await readDocx(file);
-    else {
-      if (file.size > MAX_TEXT_BYTES) throw new Error('The file is too large');
-      text = await file.text();
-      // Reject binary files (such as legacy .doc or photos) instead of pasting garbage.
-      if (text.includes('\0')) throw new Error('Binary file');
-    }
+    const text = await extractContractText(file);
     if (seq !== sourceSeq) return;
     $('source').value = text;
     exampleText = null;
@@ -625,6 +634,7 @@ async function createOrder() {
   const { signal } = attempt;
   // Frozen before any await, so later edits cannot drift from what was sealed.
   const { text, entries } = redacted;
+  const rawSource = $('source').value.trim();
   const isExample = text === exampleText;
   $('to-payment').disabled = true;
   try {
@@ -643,6 +653,7 @@ async function createOrder() {
     $('to-payment').disabled = false;
     // Our own example with the automatic hiding, so nothing in it is the visitor's.
     order = { id, key: toBase64Url(key), entries, sent, isExample, demoPaid: false, sealedAt: Date.now(), ...created };
+    orderSourceText = rawSource;
     // This tab only: closing it erases the key.
     saveOrder();
     status = { state: 'waiting' };
@@ -730,7 +741,12 @@ function clearOrder() {
   $('to-letter').hidden = true;
   $('to-share').hidden = true;
   $('to-share').setAttribute('aria-expanded', 'false');
+  $('to-diff').hidden = true;
+  $('to-diff').setAttribute('aria-expanded', 'false');
   $('share').hidden = true;
+  $('result-diff-wrap').hidden = true;
+  resultDiff?.reset();
+  orderSourceText = '';
   $('shared-note').hidden = true;
   $('wallet-link').removeAttribute('href');
 }
@@ -1206,6 +1222,7 @@ function renderReview() {
   renderReportBody();
   $('to-letter').hidden = review.findings.length === 0;
   $('to-share').hidden = false;
+  $('to-diff').hidden = false;
   $('recovered-note').hidden = Boolean(order.address || order.saved || order.shared);
   $('example-note').hidden = !order.saved;
   const sharedNote = $('shared-note');
@@ -1223,6 +1240,7 @@ function renderReview() {
   if (order.address) $('backup-key').replaceChildren(...copyField('memo', buildMemo(fromBase64Url(order.key))));
   renderReviewInfo();
   if (!$('share').hidden) renderSharePanel();
+  if (!$('result-diff-wrap').hidden) resultDiff?.refresh();
   renderLetter($('letter'), { findings: review.findings, show: showRestored, t, element });
 }
 
@@ -1309,7 +1327,8 @@ async function showExample() {
     review = reviewJson;
     activeSeverity = null;
     clearOrder();
-    order = { entries: redact(sourceText.trim()).entries, saved: true };
+    orderSourceText = sourceText.trim();
+    order = { entries: redact(orderSourceText).entries, saved: true };
     renderReview();
     showStep('result');
   } catch {
@@ -1362,6 +1381,8 @@ async function discard() {
   }
   $('source').value = '';
   updateLiveRedact();
+  writeDiff?.reset();
+  $('compare-versions').open = false;
   clearOrder();
   showStep('write');
   if (!id) return;
@@ -1375,6 +1396,22 @@ for (const button of document.querySelectorAll('[data-language]')) {
   button.addEventListener('click', () => setLanguage(button.dataset.language));
 }
 fourViews = createFourViews({ $, t, kindLabel });
+writeDiff = mountVersionDiff($('write-diff'), {
+  idPrefix: 'write-diff',
+  getBaseText: () => $('source').value,
+  readContractFile: extractContractText,
+  t,
+  reasons: () => TEXTS[language].quickReasons,
+  element,
+});
+resultDiff = mountVersionDiff($('result-diff'), {
+  idPrefix: 'result-diff',
+  getBaseText: () => orderSourceText,
+  readContractFile: extractContractText,
+  t,
+  reasons: () => TEXTS[language].quickReasons,
+  element,
+});
 $('jump-to-form').addEventListener('click', () => {
   $('source').scrollIntoView({ block: 'center' });
   $('source').focus();
@@ -1456,6 +1493,16 @@ $('to-share').addEventListener('click', () => {
   if (opening) {
     renderSharePanel();
     $('share').scrollIntoView({ block: 'start' });
+  }
+});
+$('to-diff').addEventListener('click', () => {
+  if (!review) return;
+  const opening = $('result-diff-wrap').hidden;
+  $('result-diff-wrap').hidden = !opening;
+  $('to-diff').setAttribute('aria-expanded', String(opening));
+  if (opening) {
+    resultDiff?.refresh();
+    $('result-diff-wrap').scrollIntoView({ block: 'start' });
   }
 });
 addEventListener('hashchange', () => {

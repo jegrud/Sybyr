@@ -834,6 +834,41 @@ summary { width: fit-content; color: var(--accent); font-weight: 620; cursor: po
 .who dd { margin: .125rem 0 0; color: var(--muted); font-size: .95rem; }
 .who { margin-top: 2.5rem; padding-top: .25rem; border-top: 1px solid var(--line); }
 .who-wallet { margin: 1rem 0 0; padding: .625rem .875rem; border-left: 3px solid var(--accent); background: var(--accent-tint); border-radius: .35rem; color: var(--ink); font-size: .9375rem; }
+
+.version-diff { margin-top: .75rem; padding: .65rem .9rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
+.version-diff > summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.diff-panel { margin-top: 1.5rem; padding: 1rem 1.125rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--paper); }
+.diff-panel h3 { margin: 0 0 .5rem; }
+.diff-body { margin-top: .65rem; }
+.diff-lead { margin: 0 0 .6rem; }
+.diff-base-note { margin: 0 0 .5rem; font-weight: 560; color: var(--accent-strong); }
+.diff-label { display: block; margin: .5rem 0 .25rem; font-weight: 600; font-size: .925rem; color: var(--ink); }
+.diff-input { min-height: 7.5rem; }
+.diff-actions { margin: .6rem 0 .75rem; }
+.diff-traps { display: grid; gap: .65rem; margin: .5rem 0 .9rem; }
+.diff-trap-group { padding: .65rem .85rem; border-radius: .4375rem; border: 1px solid var(--line); border-left: 4px solid var(--line); background: var(--bg); }
+.diff-trap-group[data-kind="appeared"] { border-left-color: var(--danger); background: #fdf3f2; }
+.diff-trap-group[data-kind="gone"] { border-left-color: var(--accent); background: var(--accent-tint); }
+.diff-trap-group[data-kind="stayed"] { border-left-color: var(--gold); background: #fcf8ec; }
+.diff-trap-group h4 { margin: 0 0 .35rem; font-size: .95rem; }
+.diff-trap-list { margin: 0; padding: 0; list-style: none; }
+.diff-trap-list li { padding: .35rem 0; border-top: 1px solid var(--line-soft); }
+.diff-trap-list li:first-child { border-top: 0; padding-top: 0; }
+.diff-trap-side { margin: .25rem 0 0; font: .9375rem/1.45 var(--sheet-font); color: var(--muted); }
+.diff-trap-now { color: var(--ink); }
+.diff-side-label { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; font-weight: 640; font-size: .84375rem; color: var(--ink); }
+.diff-warn { margin: 0 0 .65rem; }
+.diff-summary { margin: .5rem 0; font-weight: 620; color: var(--ink); }
+.diff-same { margin: .5rem 0; padding: .55rem .75rem; border-radius: .4375rem; background: var(--accent-tint); color: var(--accent-strong); font-weight: 580; }
+.diff-output h4 { margin: .85rem 0 .4rem; font-size: .95rem; }
+.diff-clauses { margin: 0; padding: 0; list-style: none; display: grid; gap: .5rem; }
+.diff-clause { padding: .6rem .8rem; border-radius: .4375rem; border: 1px solid var(--line-soft); border-left: 4px solid var(--line); background: var(--bg); }
+.diff-clause[data-kind="changed"] { border-left-color: var(--gold); }
+.diff-clause[data-kind="added"] { border-left-color: var(--accent); background: var(--accent-tint); }
+.diff-clause[data-kind="removed"] { border-left-color: var(--danger); background: #fdf3f2; }
+.diff-clause-text { margin: 0; font: .95rem/1.5 var(--sheet-font); white-space: pre-wrap; }
+.diff-clause-text del { background: #f8d7d5; color: #7a1919; text-decoration: line-through; padding: 0 .12rem; border-radius: .18rem; }
+.diff-clause-text ins { background: #d4efe2; color: #0f4c36; text-decoration: none; font-weight: 600; padding: 0 .12rem; border-radius: .18rem; }
 footer { padding-top: 1.25rem; padding-bottom: 2.5rem; color: var(--muted); font-size: .90625rem; }
 
 /* On a phone the wallet is usually on the same screen as the page, so the link
@@ -970,7 +1005,7 @@ footer { padding-top: 1.25rem; padding-bottom: 2.5rem; color: var(--muted); font
 @media print {
   body { background: #fff; color: #000; }
   .top, main { max-width: none; padding: 0; }
-  .skip-link, .top .languages, .chain-tip, .testnet, #temporary, #no-script, #intro, .stepper, .compare, .economics, .who, .share, .letter, .backup, .receipt, #proof, #cost, #alert, footer, .actions { display: none; }
+  .skip-link, .top .languages, .chain-tip, .testnet, #temporary, #no-script, #intro, .stepper, .compare, .economics, .who, .share, .version-diff, .diff-panel, .letter, .backup, .receipt, #proof, #cost, #alert, footer, .actions { display: none; }
   h2, h3 { break-after: avoid; }
   .sheet, #preview.sheet { max-height: none; overflow: visible; box-shadow: none; border-color: #999; }
   .tally-filter { border-color: #777; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
