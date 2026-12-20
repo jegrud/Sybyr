@@ -147,7 +147,7 @@ const NATIVE_CLEAR_TIMEOUT = globalThis.clearTimeout;
 const NATIVE_FETCH = globalThis.fetch;
 
 // Boots a fresh copy of public/app.js against the ids declared in index.html.
-async function openPage(t, { fetch: handleFetch, initialStorage = null, blockStorage = false, clipboardWrite = null, search = '' }) {
+async function openPage(t, { fetch: handleFetch, initialStorage = null, blockStorage = false, clipboardWrite = null, search = '', hash = '' }) {
   const elements = new Map();
   const byAttr = { i18n: [], i18nLabel: [], language: [] };
   for (const [, tag, raw] of HTML.matchAll(/<([a-z0-9]+)\b([^>]*)>/gi)) {
@@ -227,7 +227,7 @@ async function openPage(t, { fetch: handleFetch, initialStorage = null, blockSto
       },
     },
   });
-  setGlobal('location', { search });
+  setGlobal('location', { search, hash, pathname: '/', href: `https://sybyr.onrender.com/${search}${hash}` });
   setGlobal('isSecureContext', true);
   const listeners = new Map();
   setGlobal('addEventListener', (event, handler) => listeners.set(event, handler));
@@ -1742,4 +1742,78 @@ test('blocked sessionStorage never crashes the page and warns honestly on step 3
   await page.$('cancel').click();
   assert.equal(page.$('step-write').hidden, false);
   assert.equal(page.$('storage-warning').hidden, true);
+});
+
+test('share panel creates a zero-server #share link with redacted names by default and opens it cleanly', async (t) => {
+  const sampleReview = JSON.parse(readFileSync(new URL('../samples/review-ru.json', import.meta.url), 'utf8'));
+  const page = await openPage(t, {
+    search: '?example=ru',
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, INFO);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/samples/review-ru.json') return json(200, sampleReview);
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await page.waitUntil(() => !page.$('step-result').hidden, 'example opened');
+  assert.equal(page.$('to-share').hidden, false);
+
+  await page.$('to-share').click();
+  assert.equal(page.$('share').hidden, false);
+
+  const findById = (root, id) => {
+    if (!root || typeof root !== 'object') return null;
+    if (root.id === id) return root;
+    for (const child of root.children ?? []) {
+      const hit = findById(child, id);
+      if (hit) return hit;
+    }
+    return null;
+  };
+
+  await page.waitUntil(() => Boolean(findById(page.$('share'), 'share-url')?.value), 'share url encoded');
+  const urlNode = findById(page.$('share'), 'share-url');
+  const lengthNode = findById(page.$('share'), 'share-length');
+  const namesToggle = findById(page.$('share'), 'share-include-names');
+  assert.equal(namesToggle.checked, false, 'personal names must be hidden by default');
+  assert.equal(lengthNode.dataset.tone, 'good');
+  const fullShareUrl = urlNode.value;
+  assert.ok(fullShareUrl.includes('#share=z.'));
+  assert.ok(fullShareUrl.length <= 4_096);
+  await page.close();
+
+  // Open the shared link in a fresh browser tab that already has its own saved order.
+  const ownStorage = new Map([['sybyr-order', JSON.stringify({ id: 'own-order', key: 'own-key' })]]);
+  const requests = [];
+  const recipient = await openPage(t, {
+    hash: fullShareUrl.slice(fullShareUrl.indexOf('#')),
+    initialStorage: ownStorage,
+    fetch: async (url) => {
+      requests.push(url);
+      if (url === '/api/info') return json(200, INFO);
+      return json(404, { error: 'not_found' });
+    },
+  });
+  await recipient.waitUntil(() => !recipient.$('step-result').hidden, 'shared review opened');
+  assert.equal(recipient.$('shared-note').hidden, false, 'must warn that shared link is an unverified copy');
+  assert.equal(recipient.$('receipt').hidden, true);
+  assert.equal(recipient.$('backup').hidden, true);
+  assert.equal(recipient.$('recovered-note').hidden, true);
+  assert.equal(recipient.$('example-note').hidden, true);
+  assert.ok(recipient.$('report').textContent.includes(sampleReview.documentType));
+  assert.deepEqual(requests, ['/api/info'], 'shared fragment must never be sent to the server');
+
+  // Discarding a shared copy must NOT erase the visitor's own saved order in sessionStorage.
+  await recipient.$('new-order').click();
+  assert.equal(recipient.$('step-write').hidden, false);
+  assert.equal(ownStorage.has('sybyr-order'), true, 'opening or closing a shared link must preserve own order');
+  await recipient.close();
+
+  // Corrupted shared link fails cleanly with an alert.
+  const broken = await openPage(t, {
+    hash: '#share=z.corrupt_payload',
+    fetch: async (url) => (url === '/api/info' ? json(200, INFO) : json(404, { error: 'not_found' })),
+  });
+  await broken.waitUntil(() => !broken.$('alert').hidden, 'invalid share alert');
+  assert.equal(broken.$('step-write').hidden, false);
 });

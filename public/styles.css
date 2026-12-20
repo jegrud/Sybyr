@@ -636,6 +636,30 @@ details li { margin: .375rem 0; overflow-wrap: anywhere; }
 .econ-grid .econ-sub { margin-top: .25rem; font-size: .84375rem; font-weight: 400; color: var(--muted); line-height: 1.38; }
 .econ-funding-note { margin: .75rem 0 0; }
 
+.share {
+  margin-top: 1.75rem;
+  padding: 1.125rem 1.375rem;
+  border: 1px solid var(--accent);
+  border-radius: .5rem;
+  background: var(--paper);
+}
+.share h3 { margin: 0 0 .45rem; }
+.share > p { margin: 0 0 .75rem; }
+.share-choice { margin: .5rem 0 .75rem; }
+.share-names-toggle {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin: 0 0 .75rem;
+  font-size: .9375rem;
+  cursor: pointer;
+}
+.share-names-toggle input { width: 1.125rem; height: 1.125rem; accent-color: var(--accent); flex: none; }
+.share-url { font-size: .875rem; }
+.share-length { margin: .55rem 0 0; }
+.share-length[data-tone="good"] { color: var(--accent-strong); font-weight: 600; }
+.share-length[data-tone="problem"] { color: var(--danger); font-weight: 650; }
+
 .letter { margin-top: 2.25rem; padding-top: .25rem; border-top: 1px solid var(--line); }
 .letter-choice { margin: .875rem 0; padding: 0; list-style: none; }
 .letter-choice label { display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: .75rem; padding: .45rem 0; cursor: pointer; }
@@ -790,10 +814,13 @@ footer { padding-top: 1.25rem; padding-bottom: 2.5rem; color: var(--muted); font
 }
 
 @media (max-width: 42rem) {
-  .top { padding-top: .625rem; padding-bottom: .5rem; gap: .45rem .75rem; }
+  .top { padding-top: .5rem; padding-bottom: .45rem; gap: .35rem .625rem; }
   .tagline { display: none; }
-  .top-right { gap: .4rem; }
-  .chain-tip { padding: .16rem .48rem; font-size: .75rem; }
+  .top-right { display: contents; }
+  .brand { order: 1; }
+  .languages { order: 2; }
+  .chain-tip { order: 3; padding: .14rem .48rem; font-size: .75rem; }
+  .chain-net { display: none; }
   .journal { padding: .75rem .875rem; }
   .journal-list li { gap: .15rem .55rem; font-size: .84375rem; }
   .journal-time { font-size: .78125rem; }
@@ -908,7 +935,7 @@ footer { padding-top: 1.25rem; padding-bottom: 2.5rem; color: var(--muted); font
 
 @media print {
   body { background: #fff; }
-  .top .languages, .testnet, #temporary, #no-script, #intro, .stepper, .compare, .economics, .who, .letter, .backup, .receipt, #proof, #cost, footer, .actions { display: none; }
+  .top .languages, .testnet, #temporary, #no-script, #intro, .stepper, .compare, .economics, .who, .share, .letter, .backup, .receipt, #proof, #cost, footer, .actions { display: none; }
   .findings { border: 0; }
   .finding { break-inside: avoid; padding-inline: 0; border-left: 0; }
   .finding mark, .tally li, .finding .level { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

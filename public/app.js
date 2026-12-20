@@ -7,6 +7,7 @@ import { renderEvidence } from './evidence.js';
 import { createFourViews } from './four-views.js';
 import { renderLetter } from './letter.js';
 import { readPdf } from './pdf.js';
+import { renderShare } from './share.js';
 import { TEXTS } from './i18n.js';
 import {
   buildMemo,
@@ -24,6 +25,7 @@ import { buildJournalEvents, formatBlock, formatClock } from './shared/journal.j
 import { quickCheck } from './shared/quick-check.js';
 import { redact, restore } from './shared/redact.js';
 import { formatReport } from './shared/report.js';
+import { decodeShareFragment } from './shared/share.js';
 import { buildPaymentUri, classifyAddress, formatZec } from './shared/zip321.js';
 
 const POLL_MS = 2_000;
@@ -245,10 +247,17 @@ function renderInfo() {
   const tipBlock = formatBlock(info?.block);
   $('chain-tip').hidden = !tipBlock;
   if (tipBlock) {
-    $('chain-tip-text').textContent = t('chainTip', {
-      network: info.network === 'main' ? 'mainnet' : 'testnet',
-      block: tipBlock,
-    });
+    const netLabel = info.network === 'main' ? 'mainnet' : 'testnet';
+    const full = t('chainTip', { network: netLabel, block: tipBlock });
+    const splitAt = full.indexOf(' · ');
+    if (splitAt > 0) {
+      $('chain-tip-text').replaceChildren(
+        element('span', { className: 'chain-net', textContent: full.slice(0, splitAt + 3) }),
+        element('span', { textContent: full.slice(splitAt + 3) }),
+      );
+    } else {
+      $('chain-tip-text').textContent = full;
+    }
   }
   $('ai-down').hidden = !info?.aiDown;
   $('to-payment').textContent = t('toPayment', { tenge: info?.tenge ?? '' });
@@ -626,7 +635,7 @@ function copyField(label, value, shown = value, className = '') {
 
 // Everything on the page that holds the key or text of an order.
 const ORDER_PARTS = [
-  'qr', 'fields', 'evidence', 'report', 'letter', 'preview', 'backup-key',
+  'qr', 'fields', 'evidence', 'report', 'share', 'letter', 'preview', 'backup-key',
   'proof', 'receipt-checks', 'quick-list', 'pay-journal-list', 'result-journal-list',
 ];
 
@@ -652,6 +661,9 @@ function clearOrder() {
   $('hide-word').value = '';
   $('reset-redaction').hidden = true;
   $('to-letter').hidden = true;
+  $('to-share').hidden = true;
+  $('share').hidden = true;
+  $('shared-note').hidden = true;
   $('wallet-link').removeAttribute('href');
 }
 
@@ -1024,10 +1036,14 @@ async function poll({ showPay = false } = {}) {
 
 // ---- step 4: the answer ----
 
-const showRestored = (text) =>
-  restore(text, order?.entries ?? []).replace(/\[(\p{L}+)_(\d+)\]/gu, (token, kind, number) =>
+const formatPlaceholders = (text) =>
+  text.replace(/\[(\p{L}+)_(\d+)\]/gu, (token, kind, number) =>
     kind in TEXTS[language].kinds ? `[${kindLabel(kind)} ${number}]` : token,
   );
+
+const showRedacted = (text) => formatPlaceholders(text);
+
+const showRestored = (text) => formatPlaceholders(restore(text, order?.entries ?? []));
 
 function renderReportBody() {
   const show = showRestored;
@@ -1095,16 +1111,33 @@ function renderReportBody() {
   $('report').replaceChildren(...parts);
 }
 
+function renderSharePanel() {
+  renderShare($('share'), {
+    review,
+    hasHiddenNames: Boolean(order?.entries?.length),
+    showRedacted,
+    showRestored,
+    language,
+    baseUrl: location.href ?? 'https://sybyr.onrender.com/',
+    copyText,
+    t,
+    element,
+  });
+}
+
 function renderReview() {
   renderReportBody();
   $('to-letter').hidden = review.findings.length === 0;
-  $('recovered-note').hidden = Boolean(order.address ?? order.saved);
+  $('to-share').hidden = false;
+  $('recovered-note').hidden = Boolean(order.address || order.saved || order.shared);
   $('example-note').hidden = !order.saved;
+  $('shared-note').hidden = !order.shared;
   // The memo opens the review again in any browser. Who paid from our wallet has
   // no wallet history to take it from.
   $('backup').hidden = !order.address;
   if (order.address) $('backup-key').replaceChildren(...copyField('memo', buildMemo(fromBase64Url(order.key))));
   renderReviewInfo();
+  if (!$('share').hidden) renderSharePanel();
   renderLetter($('letter'), { findings: review.findings, show: showRestored, t, element });
 }
 
@@ -1135,8 +1168,8 @@ function renderReviewInfo() {
   } else {
     $('cost').textContent = t('cost', { cost, model: review.model, tenge });
   }
-  // Pre-saved example has no real payment or server erasure to certify.
-  $('receipt').hidden = Boolean(order.saved);
+  // Pre-saved examples and shared copies have no real server payment to certify.
+  $('receipt').hidden = Boolean(order.saved || order.shared);
   if (!$('receipt').hidden) {
     const privacyLine = order.address
       ? order.entries.length > 0
@@ -1203,10 +1236,33 @@ async function showExample() {
   }
 }
 
+async function openShared(hash) {
+  const decoded = await decodeShareFragment(hash);
+  if (!decoded) {
+    showAlert('shareInvalid');
+    return false;
+  }
+  clearTimeout(pollTimer);
+  abandonLoads();
+  clearOrder();
+  review = decoded.review;
+  activeSeverity = null;
+  status = null;
+  order = { entries: [], shared: true };
+  if (decoded.language && decoded.language in TEXTS && decoded.language !== language) {
+    setLanguage(decoded.language);
+  } else {
+    renderReview();
+  }
+  showStep('result');
+  return true;
+}
+
 // Erases the order here and on the server.
 async function discard() {
   clearTimeout(pollTimer);
   abandonLoads();
+  const wasShared = Boolean(order?.shared);
   const { id, key } = order ?? {};
   order = null;
   review = null;
@@ -1214,7 +1270,10 @@ async function discard() {
   status = null;
   redacted = null;
   quickFindings = [];
-  removeSavedOrder();
+  if (!wasShared) removeSavedOrder();
+  if (wasShared && (location.hash ?? '').startsWith('#share=')) {
+    globalThis.history?.replaceState?.(null, '', `${location.pathname ?? '/'}${location.search ?? ''}`);
+  }
   $('source').value = '';
   updateLiveRedact();
   clearOrder();
@@ -1303,6 +1362,18 @@ $('refund-address').addEventListener('input', updateRefundHint);
 $('refund-send').addEventListener('click', askRefund);
 $('new-order').addEventListener('click', discard);
 $('to-letter').addEventListener('click', () => $('letter').scrollIntoView({ block: 'start' }));
+$('to-share').addEventListener('click', () => {
+  if (!review) return;
+  const opening = $('share').hidden;
+  $('share').hidden = !opening;
+  if (opening) {
+    renderSharePanel();
+    $('share').scrollIntoView({ block: 'start' });
+  }
+});
+addEventListener('hashchange', () => {
+  if ((location.hash ?? '').startsWith('#share=')) openShared(location.hash);
+});
 $('print').addEventListener('click', () => print());
 $('copy-report').addEventListener('click', async () => {
   if (!review) return;
@@ -1350,7 +1421,10 @@ setInterval(() => {
 
 // Browsers allow encryption only on https pages and on localhost.
 const saved = readSavedOrder();
-if (!isSecureContext) {
+const sharedHash = (location.hash ?? '').startsWith('#share=') ? location.hash : null;
+if (sharedHash) {
+  openShared(sharedHash);
+} else if (!isSecureContext) {
   showAlert('errorInsecure');
   $('to-review').disabled = true;
 } else if (example in EXAMPLES) {
