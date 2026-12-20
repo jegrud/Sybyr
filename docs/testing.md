@@ -10,7 +10,7 @@ npm test
 
 Expected: all tests pass in about ten seconds, without keys, coins or network. They cover encryption, payments in parts, orders a wiped server has lost, refunds and attacks on them, calls to the AI that fail halfway, limits against floods, PDF files, automatic top-ups and the demo payment. Many began as a script that broke an earlier version.
 
-One thing the tests cannot show: the order files on the server never hold a key or readable text, but the memo itself, with the key in it, stays in the server's wallet database, as in any wallet.
+One thing the tests cannot show: the order files on the server never hold a key or readable text, but the memo itself, with the key in it, stays in the server's wallet database, as in any wallet. What the tests do show is that this memo, an old copy of the order files and a recorded upload together do not open a contract once it was reviewed ([memory-keys.md](memory-keys.md), `test/memory-keys.test.js`).
 
 ## Hiding personal data
 

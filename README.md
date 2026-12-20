@@ -12,7 +12,7 @@
 
 | | |
 | --- | --- |
-| **Attack it yourself** | On the site, under *Try to cheat us*, one button makes your own browser place a real order on the live server and try to break it in eight ways: open it with another key, read it without paying, delete it as a stranger and so on. Nothing to install or pay |
+| **Attack it yourself** | On the site, under *Try to cheat us*, one button makes your own browser place a real order on the live server and try to break it in nine ways: open it with another key, read it without paying, delete it as a stranger, open a recording of the upload with the memo alone and so on. Nothing to install or pay |
 | **Real shielded payments** | More than 25 orders paid on testnet, from an ordinary wallet ([`d016f66521ca280d…`](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6)) and from ours. The memo of each carried the key. `npm run verify:chain` asks a public server that is not ours about every payment named here and finds no transparent input or output: the chain shows no address and no amount |
 | **Failures are handled** | [Twenty things that can break](docs/failures.md), from a payment in parts to a wiped disk: what happens, and the test that proves it. Where the protection is incomplete, it says so |
 | **A real AI, bought from Overpay** | 33 of 33 planted traps found in [8 contracts](eval/results.md), for 0.6 to 3.2 cents a review |
@@ -20,7 +20,7 @@
 | **Personal data stays home** | [Measured](docs/testing.md) on 31 invented contracts in three languages, the last 9 by somebody who had not read the rules, with the misses written down |
 | **Not proven yet** | Mainnet, real phones, and what a native speaker says about the Kazakh. See [limitations](#7-project-limitations) |
 
-![Eight attacks on a real order, all of them blocked by the live server](docs/images/cheat.jpg)
+![Nine attacks on a real order, all of them blocked by the live server](docs/images/cheat.jpg)
 
 ## Why Zcash and not a card plus a secret link
 
@@ -75,24 +75,24 @@ Each finding quotes the contract, says what it can cost you, and suggests a bett
 ```
  browser                                server                        Zcash
  ───────                                ──────                        ─────
- hide personal data
- key  = 32 random bytes
- id   = HKDF(key)
- blob = AES-256-GCM(key, text) ──id, blob──▶ store ciphertext
+ hide personal data; key = 32 random bytes; id = HKDF(key)
+ blob = AES-256-GCM(key, text)
+ wrap = blob, sealed again for the      take the wrap off in memory,
+ server's hour key ───id, wrap──▶       store the blob under a key kept only in memory
                                ◀──address, price──
  memo = "SYBYR1 " + key ─────────────────────────── shielded payment ──▶
                                         memo ◀───── zecd, our wallet ────
                                         key → open the blob in memory
                                         ask the AI through Overpay
                                ◀──answer, encrypted with the key──
- decrypt, restore hidden data           erase the blob
+ decrypt, restore hidden data           erase the blob and its memory key
 ```
 
 - **Wallet:** [zecd](https://zecd.org) 0.11.0-rc1, watch-only through a unified full viewing key: one address per order, incoming payments with memos. The server cannot spend the money it earns.
 - **Standards:** [ZIP 321](https://zips.z.cash/zip-0321) payment link and QR code, [ZIP 302](https://zips.z.cash/zip-0302) text memo of 50 ASCII characters.
 - **Paid** means: outputs on the order's address, with a memo key that derives to the order id, reach the price together, each with one confirmation. Too little gets a new code for the rest ([`src/server/payments.js`](src/server/payments.js)).
 - **Refunds** go to a shielded address the customer pastes, less the network fee, with the refund mark described above ([`src/server/refunds.js`](src/server/refunds.js)).
-- **The chain is our backup.** After a wiped disk the wallet rebuilds itself from the viewing key, and an open tab brings the order back with a ticket the server signed.
+- **The chain is our backup.** After a wiped disk the wallet rebuilds itself from the viewing key, and an open tab brings the order back with a ticket the server signed. **Memory keys:** the memo stays in our wallet for ever, so the upload is sealed once more for a server key that changes every hour, and the stored contract sits under a key kept only in memory. A leaked viewing key plus an old disk copy or a recorded upload no longer opens a reviewed contract ([docs/memory-keys.md](docs/memory-keys.md)).
 - **The AI** is bought per call from [Overpay](https://overpay.com/docs/services/inference). Claude Sonnet first; Claude Haiku or GPT Luna only when it cannot be reached.
 
 **Who can see what, who guarantees what, and the IP address:** [docs/zcash.md](docs/zcash.md#who-can-see-what). In short: the Zcash chain sees that a shielded transaction happened; our server sees the IP address, like any site, and keeps it in memory for up to an hour only to limit new orders. That is a promise and not cryptography.
@@ -163,7 +163,7 @@ The 9 contracts are known contracts now: after the fixes they give 115 of 115 va
 
 - Hiding personal data is pattern matching. A rare name can be missed, which is why the customer sees the text before it is sent.
 - Whoever runs the server could change the page code to leak keys. This is true of every web app that encrypts in the browser.
-- There is no forward secrecy. The memos stay in the wallet, so whoever has its viewing key has the keys of all past orders. They open nothing once the document and the answer are erased, but a copy of the disk made earlier could be opened.
+- Forward secrecy only in part. The memos stay in the wallet, so whoever has its viewing key has the keys of all past orders. Since the [memory keys](docs/memory-keys.md), an old copy of the disk or a recording of the upload no longer opens a contract with them, because that also needs a server key that lived only in memory. Not covered: the answer still opens with the memo alone while it is stored, up to a day after it is ready; a server taken over while it runs sees the keys in its memory; and a host that changes the page can change the key too.
 - Overpay keeps the orders placed with it, and its documentation says that long answers may be stored behind a link that needs no sign-in.
 - A backup service, where one is set, is a company we did not check: we do not know whether it keeps the texts it gets, or whether the model is the one it names. That is why it is asked only with permission, and never costs Overpay credit.
 - One confirmation is accepted, which is reasonable for this price but not for large sums.
