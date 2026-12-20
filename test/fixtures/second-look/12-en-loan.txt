@@ -1,0 +1,18 @@
+LOAN AGREEMENT
+Karaganda, December 11, 2026
+
+Lender: Quick Money MFO LLP, BIN 160640017722.
+Borrower: Ruslan Tokhtarov, IIN 950427300615, email ruslan.t@example.com.
+
+1. The Lender lends the Borrower 300,000 tenge for 6 months.
+2. The Borrower pays interest of 2% per day on the full amount of the loan.
+3. Interest is not charged on unpaid interest or on penalties.
+4. If any payment is late, the Lender may demand repayment of the whole loan together with interest for the full term within 24 hours.
+5. The Borrower may repay the loan early without any fee, paying interest only for the days of use.
+6. The Borrower authorizes the Lender to debit any bank account or card of the Borrower without further consent.
+7. The Lender may contact the Borrower's family, friends and employer about the debt.
+8. The Lender sends a written reminder at least 5 days before each payment date.
+9. The interest rate is 24% per year and does not change during the term.
+10. This Agreement is governed by the laws of the Republic of Kazakhstan.
+
+Signed: Quick Money MFO LLP / Ruslan Tokhtarov

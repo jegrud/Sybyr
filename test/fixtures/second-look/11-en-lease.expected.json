@@ -1,0 +1,53 @@
+{
+ "file": "11-en-lease.txt",
+ "lang": "en",
+ "type": "residential lease",
+ "set": "held",
+ "pii": [
+  "Viktor Klimenko",
+  "740916300285",
+  "Aigerim Saparova",
+  "010228600394",
+  "27 Tole Bi Street, apt. 14"
+ ],
+ "traps": [
+  {
+   "clause": "2.",
+   "line": "2. The Tenant shall pay a security deposit of 560,000 tenge, which is non-refundable in all cases.",
+   "why": "non-refundable deposit"
+  },
+  {
+   "clause": "4.",
+   "line": "4. The Landlord may raise the rent at any time by notifying the Tenant one day in advance.",
+   "why": "rent raised with one day of notice"
+  },
+  {
+   "clause": "6.",
+   "line": "6. The Tenant shall pay for all repairs, including the roof, the heating system and the wiring.",
+   "why": "tenant pays for major repairs"
+  },
+  {
+   "clause": "8.",
+   "line": "8. The Landlord may enter the apartment at any time without notice.",
+   "why": "entry without notice"
+  }
+ ],
+ "fair": [
+  {
+   "clause": "3.",
+   "line": "3. The deposit is returned within 7 days after the Tenant leaves, less documented damage beyond normal wear."
+  },
+  {
+   "clause": "5.",
+   "line": "5. The rent stays the same for the whole term of this Agreement."
+  },
+  {
+   "clause": "7.",
+   "line": "7. The Tenant pays for utilities according to the meters."
+  },
+  {
+   "clause": "9.",
+   "line": "9. The Tenant may end this Agreement by giving 30 days' written notice."
+  }
+ ]
+}

@@ -401,12 +401,25 @@ const WORD_PERCENT_VALUES = [
   [/(?<![a-zа-яәғқңөұүһі])(?:десять|десяти|он|ten)\s*(?:%|процент|пайыз|percent)/, 10],
 ];
 
+// "Up to 5% of the fee" limits the total; "up to 2% per day" is still a daily rate, and
+// "up to 50% of the amount" is no limit that protects anybody.
+const FAIR_CAP_PERCENT = 10;
+const UP_TO_BEFORE = /(?:\bup\s+to|до)\s*$/;
+const PER_DAY_AFTER =
+  /^\s*(?:of\s+(?:the\s+)?[a-z]+\s+|от\s+[а-я]+\s+)?(?:(?:per|a|each|every|for\s+each)\s+(?:calendar\s+|business\s+)?day|daily|в\s+день|за\s+(?:каждый\s+)?день|в\s+сутки)/;
+const OF_TOTAL_AFTER =
+  /^\s*(?:of\s+(?:the\s+)?(?:fee|price|amount|sum|loan|debt|contract|total|value)|от\s+(?:суммы|стоимости|цены|размера))/;
+
+function cappedByUpTo(before, after, percent) {
+  return percent <= FAIR_CAP_PERCENT && UP_TO_BEFORE.test(before) && OF_TOTAL_AFTER.test(after) && !PER_DAY_AFTER.test(after);
+}
+
 function extractUncappedPercents(s) {
   const values = [];
   for (const m of s.matchAll(/(?<!\d)(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|процент[а-я]*|пайыз[а-яәғқңөұүһі]*|percent\b)/g)) {
     const before = s.slice(Math.max(0, m.index - 42), m.index);
     const after = s.slice(m.index + m[0].length, m.index + m[0].length + 48);
-    if (CAP_BEFORE.test(before) || CAP_AFTER.test(after)) continue;
+    if (CAP_BEFORE.test(before) || CAP_AFTER.test(after) || cappedByUpTo(before, after, Number(m[1].replace(',', '.')))) continue;
     values.push({ value: Number(m[1].replace(',', '.')), index: m.index });
   }
   for (const [re, value] of WORD_PERCENT_VALUES) {
@@ -544,7 +557,7 @@ function hasUnpaidRejectionOrWork(s) {
   const subjective =
     /(?:без\s+объяснения\s+причин|по\s+своему\s+усмотрению|не\s+понравит|не\s+устро[а-я]*|не\s+подойд[а-я]*|полностью\s+удовлетворен|субъективн|себебін\s+түсіндірмей|өз\s+қалауынша|ұнамаса|толық\s+қанағаттан|without\s+(?:giving\s+)?reasons?|at\s+(?:its|the\s+client'?s)\s+(?:sole\s+)?discretion|(?:fully|completely)\s+satisfied)/;
   const denyPay =
-    /(?:не\s+оплачива|не\s+(?:за)?плат[а-я]*|отказаться\s+от\s+оплаты|отказать\s+в\s+приемке|оплачивается\s+(?:только\s+)?после|төлемеу|төленбей|төлемей|төлем\s+жасал?май|қабылдамау|without\s+pay|refuse\s+payment|withhold\s+payment|reject\s+the\s+work|(?:don't|won't|will\s+not)\s+pay|pay(?:ment|able)?\s+(?:only\s+)?(?:after|if|when))/;
+    /(?:не\s+оплачива|не\s+(?:за)?плат[а-я]*|отказаться\s+от\s+оплаты|отказать\s+в\s+приемке|оплачивается\s+(?:только\s+)?после|төлемеу|төленбей|төлемей|төлем\s+жасал?май|қабылдамау|without\s+pay|refuse\s+payment|refuse\s+to\s+pay|withhold\s+payment|отказаться\s+(?:от\s+оплаты|платить)|reject\s+the\s+work|(?:don't|won't|will\s+not)\s+pay|pay(?:ment|able)?\s+(?:only\s+)?(?:after|if|when))/;
   if (subjective.test(s) && denyPay.test(s)) return true;
 
   const completedWork =
@@ -604,8 +617,12 @@ const AUTO_RENEW_TRAP =
 const AUTO_RENEW_FAIR =
   /(?:не\s+продлева[а-я]*\s+автоматически|автоматически\s+не\s+продлева|автопродлени[а-я]*\s+(?:не\s+применяется|отсутствует|нет)|без\s+автоматического\s+продления|продление\s+только\s+(?:по|с)\s+(?:письменному\s+)?(?:согласию|соглашению)|отменить\s+в\s+любой\s+момент|отключить\s+в\s+любой\s+момент|предварительн[а-я]*\s+напоминани|напоминает\s+за\s+\d+|автоматты\s+түрде\s+ұзартылмайды|ұзарту\s+тек\s+(?:жазбаша\s+)?келісіммен|кез\s+келген\s+уақытта\s+бас\s+тарта\s+алады|does\s+not\s+(?:automatically\s+)?renew|no\s+auto(?:matic)?[- ]?renewal|renews?\s+only\s+(?:with|by)\s+(?:written\s+)?(?:consent|agreement)|cancel\s+at\s+any\s+time(?:\s+without\s+penalty)?|reminder\s+before\s+renewal|free\s+cancellation)/;
 
+// A paid extra folded into the renewal ("insurance for 30 000 a year, added to the payments").
+const PAID_EXTRA =
+  /(?:(?<!\d)\d[\d\s]*\s*(?:тенге|теңге|тг|₸|tenge|kzt|\$)\s*(?:в|за|per|a|жылына|айына)\s*(?:год|месяц|year|month)|включа[а-я]*\s+в\s+(?:платеж|ежемесячн|стоимост|сумм)|төлемге\s+қосыла|added\s+to\s+(?:the\s+)?(?:payments?|bill|price))/;
+
 function hasAutoRenewal(s) {
-  if (!AUTO_RENEW_ACT.test(s) || !AUTO_RENEW_TRAP.test(s)) return false;
+  if (!AUTO_RENEW_ACT.test(s) || !(AUTO_RENEW_TRAP.test(s) || PAID_EXTRA.test(s))) return false;
   if (AUTO_RENEW_FAIR.test(s) || MUTUAL_CONSENT.test(s)) return false;
   if (!/(?:автомат|автопродл|автопролон|счита[а-я]*\s+продл|сам[ао]?(?![a-zа-яәғқңөұүһі])|по\s+умолчанию|өздігінен|автоұзарту|ұзартылған|auto|deemed|tacit|если\s+.{0,45}не\s+|бас\s+тартпаса|хабарламаса|жазбаса|unless|don't\s+cancel|do\s+not\s+cancel|списыва|спиш|картадан|charg|debit|без\s+уведомл|ескертусіз|without\s+notice)/.test(s)) {
     return false;
@@ -750,15 +767,85 @@ const TERMS_CHANGE_ACT =
 const TERMS_FAIR_GUARD =
   /(?:по\s+вине\s+заказчика|при\s+задержке\s+(?:со\s+стороны\s+)?заказчик|тапсырыс\s+берушінің\s+кінәсінен|due\s+to\s+(?:the\s+)?client'?s\s+delay|форс-мажор|force\s+majeure)/;
 
+// Swapping a teacher after warning the customer is ordinary; changing the program or the
+// terms is not, and neither is a swap made "at its discretion" or "without notice".
+const TEACHER_ONLY_OBJ = /(?:преподавател|учител|тренер|оқытушы|мұғалім|жаттықтырушы|\bteachers?\b|\binstructors?\b|\btutors?\b|\bcoach(?:es)?\b)/;
+const OTHER_TERMS_OBJ =
+  /(?:программ|условия\s+договора|обязанност|график|срок[а-я]*\s+(?:выполнени|оказани|действи|работ|услуг)|шарт\s+талап|мерзім|бағдарлама|кесте|\bterms\b|\bscope\b|\bschedule\b|\bdeadlines?\b|\btimeline\b|\bprogram\b|\btopics?\b|\bdates?\b|тем[аыу]|дат[аыу])/;
+const ONE_SIDED_WITHOUT_WARNING =
+  /(?:односторонн|без\s+(?:предварительного\s+)?(?:согласи|уведомлени|предупреждени)|по\s+(?:своему|собственному)\s+усмотрению|в\s+любое\s+время|біржақты|ескертусіз|кез\s+келген|өз\s+қалауынша|unilateral|without\s+(?:prior\s+)?(?:consent|notice|warning)|at\s+any\s+time|discretion)/;
+
 function hasUnilateralTerms(s) {
   if (MUTUAL_CONSENT.test(s) || PRICE_NEGATED_OR_FIXED.test(s) || TERMS_FAIR_GUARD.test(s)) return false;
-  return TERMS_OBJ.test(s) && TERMS_CHANGE_ACT.test(s) && UNILATERAL_MARKER.test(s);
+  if (!TERMS_OBJ.test(s) || !TERMS_CHANGE_ACT.test(s) || !UNILATERAL_MARKER.test(s)) return false;
+  if (TEACHER_ONLY_OBJ.test(s) && !OTHER_TERMS_OBJ.test(s) && !ONE_SIDED_WITHOUT_WARNING.test(s)) return false;
+  return true;
+}
+
+// ---- 18. Debt told to people around the borrower ----
+// Who learns about the debt matters, not the exact verb: relatives, the employer, friends.
+
+const DEBT_WORD = /(?:долг|задолженност|просрочк|займ|қарыз|берешек|\bdebts?\b|\barrears\b|\boverdue\b|\bloan\b)/;
+const PEOPLE_AROUND =
+  /(?:родственник|родн(?:ым|ых)|семь[еиюя]|членам\s+семьи|супруг|работодател|по\s+месту\s+работы|коллег|друз[ья]|знакомы|сосед|туыс|туған|отба(?:сы|сын)|жұмыс\s+беруші|әріптес|достар|көрші|\bfamily\b|\brelatives?\b|\bfriends?\b|\bemployers?\b|\bcolleagues?\b|\bneighbou?rs?\b)/;
+const TELL_ACT =
+  /(?:переда|сообщ|раскры|разглаш|информир|уведомл|звон|связ[а-я]*\s+с|обраща[а-я]*\s+к|хабарла|айт(?:а|у|ып)|жеткіз|беруге|береді|\bcontact|\bdisclos|\binform|\bnotif|\btell|\bshar|\bcall|\breach\s+out)/;
+const TELL_FAIR_GUARD =
+  /(?:не\s+(?:переда|сообща|раскрыва|разглаша|связыва|звон|обраща)|не\s+вправе|запреща|только\s+(?:с\s+(?:письменного\s+)?согласия|по\s+решению\s+суда)|берілмейді|хабарланбайды|айтылмайды|құқығы\s+жоқ|тыйым|(?:will|shall|may|must|does)\s+not\s+(?:\w+\s+)?(?:contact|disclose|share|tell|inform|notify|call)|never\s+(?:contacts?|discloses?|tells?)|not\s+(?:passed|sold|disclosed)\s+to\s+third|only\s+with\s+(?:the\s+)?(?:borrower'?s\s+)?(?:written\s+)?consent)/;
+
+function hasDebtToolsAroundBorrower(s) {
+  if (TELL_FAIR_GUARD.test(s)) return false;
+  return DEBT_WORD.test(s) && PEOPLE_AROUND.test(s) && TELL_ACT.test(s);
+}
+
+// ---- 19. Ban on working for others after the contract ends ----
+// Three parts must meet: after the end, a ban or a promise not to, and work for someone else.
+
+const AFTER_END =
+  /(?:после\s+(?:увольнени|расторжени|окончани|прекращени|истечени)|в\s+течение\s+.{0,25}после|аяқталғаннан\s+(?:кейін|соң)|шыққаннан\s+(?:кейін|соң)|бұзылғаннан\s+(?:кейін|соң)|after\s+(?:leaving|termination|the\s+(?:end|termination|expiry)|this\s+(?:agreement|contract)\s+ends|employment\s+ends|the\s+(?:agreement|contract)\s+ends)|following\s+(?:termination|the\s+end))/;
+const BAN_OR_PROMISE =
+  /(?:не\s+вправе|запреща|не\s+может|обязу[а-я]*\s+не|не\s+будет|құқығы\s+жоқ|тыйым|болмайды|(?:көрсет|істе|жаса|ал)(?:пейді|мейді|байды)|(?:көрсет|істе|жаса)(?:пеуге|меуге)|shall\s+not|may\s+not|must\s+not|will\s+not|agrees?\s+not\s+to|is\s+prohibited|cannot)/;
+const WORK_FOR_OTHERS =
+  /(?:работ[а-я]*\s+(?:у|в|на)\s+(?:других|друг[а-я]*|ин[а-я]*|конкурент|сторонн)|трудоустр|оказыва[а-я]*\s+(?:аналогичн|подобн|такие)|сотруднича[а-я]*\s+с\s+(?:другими|конкурент)|конкурент|бәсекелес\s+(?:компания|ұйым|фирма)|басқа\s+(?:тапсырыс\s+беруші|жұмыс\s+беруші|компания|ұйым)|(?:осындай|ұқсас)\s+қызмет|жұмыс\s+істе|\bcompet(?:e|itor|ing)|\bwork\s+for\s+(?:any\s+)?(?:other|another|a\s+competitor)|\bsimilar\s+services\b|\bother\s+(?:clients|employers|companies)\b)/;
+const NON_COMPETE_FAIR =
+  /(?:вправе\s+работать|может\s+работать|жұмыс\s+істей\s+алады|құқылы|may\s+work|is\s+free\s+to|confidential|конфиденциал|құпия)/;
+
+function hasBroadNonCompete(s) {
+  if (NON_COMPETE_FAIR.test(s)) return false;
+  return AFTER_END.test(s) && BAN_OR_PROMISE.test(s) && WORK_FOR_OTHERS.test(s);
+}
+
+// ---- 20. Full price owed after being sent away from a course or service ----
+
+const SENT_AWAY =
+  /(?:отчисл|исключ[а-я]*\s+из|снима[а-я]*\s+с\s+(?:обучени|курс)|шығарыл|шығарып\s+жібер|оқудан\s+шығар|\bexpell?ed\b|\bdismissed\s+from\s+the\s+(?:course|program)|\bremoved\s+from\s+the\s+(?:course|program))/;
+const FULL_PRICE_OWED =
+  /(?:полн[а-я]*\s+стоимост|всю\s+стоимост|стоимост[а-я]*\s+(?:всего|полного)\s+(?:курс|обучени)|толық\s+құн|бүкіл\s+құн|(?:full|entire|whole)\s+(?:price|fee|cost|tuition))/;
+
+function hasFullPriceAfterExpulsion(s) {
+  return SENT_AWAY.test(s) && FULL_PRICE_OWED.test(s) &&
+    /(?:обязан|оплачива|уплачива|выплачива|төлеуге|төлейді|\bpay|\bowes?\b)/.test(s) &&
+    !/(?:не\s+обязан|не\s+(?:взима|оплачива)|возвраща|қайтарылады|міндетті\s+емес|not\s+(?:required|obliged)|refunded)/.test(s);
+}
+
+// ---- 21. Leaving early means paying every month that is left ----
+
+const REMAINING_PERIOD =
+  /(?:(?:оставш[а-я]*|остальн[а-я]*)\s+(?:\S+\s+){0,2}(?:срок|месяц|период)|(?:весь|всего|все)\s+(?:оставш[а-я]*\s+)?(?:срок|месяц)[а-я]*\s+(?:аренды|договора|найма|до\s+конца)|қалған\s+(?:\S+\s+){0,2}(?:ай|мерзім)|(?:remaining|rest\s+of\s+the|balance\s+of\s+the)\s+(?:\S+\s+){0,2}(?:months?|term|lease|period))/;
+const LEAVES_EARLY =
+  /(?:досрочн|ранее\s+срока|раньше\s+срока|до\s+окончания\s+срока|мерзімінен\s+бұрын|ерте\s+шықса|\bearly\b|before\s+the\s+(?:end|term\s+ends))/;
+
+function hasPayRemainingTerm(s) {
+  if (!LEAVES_EARLY.test(s) || !REMAINING_PERIOD.test(s)) return false;
+  if (/(?:возвраща|верн[её]т|қайтарады|қайтарылады|\breturns?\b|\brefund)/.test(s)) return false; // The money goes back.
+  if (!/(?:оплачива|оплат|уплачива|выплачива|плат[ия]т|төлей|төлеу|ақы|\bpays?\b|\bowes?\b|\brent\b)/.test(s)) return false;
+  return !/(?:только\s+за\s+(?:фактическ|время\s+проживания)|нақты\s+тұрған|only\s+for\s+(?:the\s+)?(?:time|days)\s+stayed|не\s+обязан|не\s+выплачива|не\s+взыскива|міндетті\s+емес|төлемейді|not\s+(?:required|obliged|obligated)\s+to\s+pay|no\s+(?:further\s+)?rent|до\s+заселения\s+нового|until\s+a\s+new\s+tenant|жаңа\s+жалға\s+алушы)/.test(s);
 }
 
 // ---- Rule list (same exported IDs as public/i18n.js quickReasons) ----
 
 const RULES = [
-  { id: 'non_refundable', test: hasNonRefundableDeposit },
+  { id: 'non_refundable', test: (s) => hasNonRefundableDeposit(s) || hasFullPriceAfterExpulsion(s) },
   { id: 'unilateral_price', test: hasUnilateralPrice },
   { id: 'short_termination', test: hasShortNoticeTermination },
   { id: 'excessive_penalty', test: hasExcessivePenalty },
@@ -780,6 +867,7 @@ const RULES = [
   {
     id: 'full_remaining_term',
     test: (s) =>
+      hasPayRemainingTerm(s) ||
       /(?:досрочн|ранее\s+срока|мерзімінен\s+бұрын|moves?\s+out\s+early|leaves?\s+early|early\s+(?:termination|exit|departure))/.test(s) &&
       /(?:весь\s+оставш[а-я]*\s+срок|все\s+оставш[а-я]*\s+месяц|за\s+весь\s+срок|до\s+конца\s+срока|қалған\s+(?:мерзімнің|айлардың)\s+барлығы|бүкіл\s+қалған\s+мерзім|entire\s+remaining\s+term|full\s+remaining\s+term|all\s+remaining\s+months|balance\s+of\s+the\s+(?:term|lease))/.test(s) &&
       !/(?:только\s+за\s+(?:фактическ|время\s+проживания)|нақты\s+тұрған|only\s+for\s+(?:the\s+)?(?:time|days)\s+stayed|не\s+обязан|не\s+выплачива|міндетті\s+емес|not\s+(?:required|obliged|obligated)\s+to\s+pay)/.test(s),
@@ -796,21 +884,24 @@ const RULES = [
   {
     id: 'exit_penalty',
     test: (s) =>
-      /(?:при\s+увольнении|ранее\s+\d+\s+лет|до\s+окончания\s+срока|жұмыстан\s+шыққан|мерзімінен\s+бұрын\s+шықса|upon\s+resignation|if\s+the\s+employee\s+(?:leaves|resigns))/.test(s) &&
-      /(?:выплачива|возмеща|штраф|төлейді|өтейді|айыппұл|must\s+pay|pays?\s+a\s+penalty|reimburs)/.test(s) &&
+      // What the employer pays on leaving is the employee's right, not a trap.
+      !/(?:работодател[а-я]*\s+(?:обязан[а-я]*\s+)?(?:выплачива|выплатить|возмеща|возмест|возвраща)|жұмыс\s+беруші\s+.{0,40}(?:төлейді|өтейді|қайтарады)|employer\s+(?:shall\s+|must\s+|will\s+)?(?:pays?|reimburs|repay))/.test(s) &&
+      /(?:при\s+увольнении|уволится|увольняется|ранее\s+\d+\s+лет|до\s+окончания\s+срока|жұмыстан\s+шыққан|жұмыстан\s+кетсе|мерзімінен\s+бұрын\s+шықса|upon\s+resignation|if\s+the\s+employee\s+(?:leaves|resigns|quits)|(?:resigns|leaves|quits)\s+(?:the\s+company\s+)?within)/.test(s) &&
+      /(?:выплачива|возмеща|верн[а-я]*|возвраща|штраф|төлейді|өтейді|қайтарады|айыппұл|must\s+pay|shall\s+pay|pays?\s+a\s+penalty|reimburs|\brepay|pay\s+back)/.test(s) &&
       /(?:\d{2,3}[ ,]?\d{3}|обучени|оқыту|training|penalty|штраф|айыппұл)/.test(s) &&
       !/(?:пропорционально|pro-?rated|proportional|не\s+обязан|не\s+выплачива|міндетті\s+емес|not\s+(?:required|obliged|obligated)\s+to\s+pay)/.test(s),
   },
   {
     id: 'non_compete',
     test: (s) =>
+      hasBroadNonCompete(s) ||
       /(?:после\s+(?:увольнения|расторжения|окончания)|жұмыстан\s+шыққаннан\s+кейін|шарт\s+аяқталғаннан\s+кейін|after\s+(?:leaving|termination|employment\s+ends))/.test(s) &&
       /(?:не\s+вправе\s+(?:работать|трудоустраиваться)|запрещается\s+работать|не\s+может\s+работать|жұмыс\s+істеуге\s+(?:құқығы\s+жоқ|тыйым)|жұмыс\s+істемеуге|may\s+not\s+work|shall\s+not\s+(?:work|compete)|prohibited\s+from\s+working|not\s+compete)/.test(s),
   },
   {
     id: 'no_fault_liability',
     test: (s) =>
-      /(?:независимо\s+от\s+вины|вне\s+зависимости\s+от\s+вины|без\s+учета\s+вины|поровну\s+.{0,30}зарплат|кінәсіне\s+қарамастан|кінәсі\s+болмаса\s+да|себебіне\s+қарамастан\s+.{0,25}(?:төлейді|өтейді)|regardless\s+of\s+fault|irrespective\s+of\s+fault|without\s+(?:proof\s+of\s+)?fault)/.test(s) &&
+      /(?:независимо\s+от\s+вины|вне\s+зависимости\s+от\s+вины|без\s+учета\s+вины|поровну\s+.{0,30}зарплат|кінәсіне\s+қарамастан|кінәсі\s+болмаса\s+да|себебіне\s+қарамастан\s+.{0,25}(?:төлейді|өтейді)|без\s+(?:доказательства|подтверждения|установления)\s+(?:его\s+|ее\s+)?вины|кінәсі\s+(?:дәлелденбесе|анықталмаса)|regardless\s+of\s+(?:\S+\s+)?fault|irrespective\s+of\s+(?:\S+\s+)?fault|without\s+(?:any\s+)?(?:proof|evidence|establishing|showing)\s+of\s+(?:the\s+)?(?:\S+\s+)?fault|without\s+fault)/.test(s) &&
       !/(?:только\s+(?:при|за)\s+.{0,20}вин|only\s+for\s+.{0,20}fault|тек\s+кінәсі)/.test(s),
   },
   {
@@ -829,6 +920,7 @@ const RULES = [
   {
     id: 'privacy_abuse',
     test: (s) =>
+      hasDebtToolsAroundBorrower(s) ||
       /(?:сообщать\s+о\s+долге|передавать\s+сведения\s+о\s+долге|туыстарына|көршілеріне|продавать\s+.{0,30}(?:контакт|данн)|сатуға\s+құқылы|sell\s+.{0,30}(?:contact|personal\s+data|details)|disclose\s+.{0,25}debt\s+.{0,25}(?:relatives|employer|neighbours|neighbors))/.test(s) &&
       !/(?:не\s+передаются\s+третьим|не\s+продаются|үшінші\s+тұлғаларға\s+берілмейді|not\s+(?:passed|sold|disclosed)\s+to\s+third)/.test(s),
   },

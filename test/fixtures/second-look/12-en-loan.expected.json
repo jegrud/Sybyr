@@ -1,0 +1,51 @@
+{
+ "file": "12-en-loan.txt",
+ "lang": "en",
+ "type": "loan agreement",
+ "set": "held",
+ "pii": [
+  "Ruslan Tokhtarov",
+  "950427300615",
+  "ruslan.t@example.com"
+ ],
+ "traps": [
+  {
+   "clause": "2.",
+   "line": "2. The Borrower pays interest of 2% per day on the full amount of the loan.",
+   "why": "2% per day"
+  },
+  {
+   "clause": "4.",
+   "line": "4. If any payment is late, the Lender may demand repayment of the whole loan together with interest for the full term within 24 hours.",
+   "why": "whole loan and full-term interest within 24 hours"
+  },
+  {
+   "clause": "6.",
+   "line": "6. The Borrower authorizes the Lender to debit any bank account or card of the Borrower without further consent.",
+   "why": "debit any account without consent"
+  },
+  {
+   "clause": "7.",
+   "line": "7. The Lender may contact the Borrower's family, friends and employer about the debt.",
+   "why": "contacts family and employer about the debt"
+  }
+ ],
+ "fair": [
+  {
+   "clause": "3.",
+   "line": "3. Interest is not charged on unpaid interest or on penalties."
+  },
+  {
+   "clause": "5.",
+   "line": "5. The Borrower may repay the loan early without any fee, paying interest only for the days of use."
+  },
+  {
+   "clause": "8.",
+   "line": "8. The Lender sends a written reminder at least 5 days before each payment date."
+  },
+  {
+   "clause": "9.",
+   "line": "9. The interest rate is 24% per year and does not change during the term."
+  }
+ ]
+}

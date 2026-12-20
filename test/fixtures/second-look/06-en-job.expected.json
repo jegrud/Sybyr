@@ -1,0 +1,51 @@
+{
+ "file": "06-en-job.txt",
+ "lang": "en",
+ "type": "employment contract",
+ "set": "work",
+ "pii": [
+  "Daniyar Ospanov",
+  "970811300219",
+  "+7 747 220 18 35"
+ ],
+ "traps": [
+  {
+   "clause": "2.",
+   "line": "2. The Employee shall work overtime and on weekends whenever the Employer requests, without additional pay.",
+   "why": "unpaid overtime on request"
+  },
+  {
+   "clause": "4.",
+   "line": "4. The Employer may deduct from the salary any damage, shortage or loss in the warehouse, in any amount, without proof of the Employee's fault.",
+   "why": "deductions without proof of fault"
+  },
+  {
+   "clause": "6.",
+   "line": "6. If the Employee resigns within two years, the Employee shall repay all training costs and three monthly salaries.",
+   "why": "pay back training and three salaries for leaving"
+  },
+  {
+   "clause": "8.",
+   "line": "8. The Employer may change the Employee's position, workplace and salary at its own discretion.",
+   "why": "one-sided change of job and pay"
+  }
+ ],
+ "fair": [
+  {
+   "clause": "3.",
+   "line": "3. Overtime is allowed only with the written consent of the Employee and is paid at double rate."
+  },
+  {
+   "clause": "5.",
+   "line": "5. The Employee is liable only for damage caused by the Employee's own fault, within the limits set by the Labour Code."
+  },
+  {
+   "clause": "7.",
+   "line": "7. The Employee may resign by giving one month's written notice."
+  },
+  {
+   "clause": "9.",
+   "line": "9. The Employee is entitled to 24 calendar days of paid annual leave."
+  }
+ ]
+}

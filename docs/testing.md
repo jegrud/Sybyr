@@ -51,6 +51,15 @@ The last row is the honest one: rules do worse on what their author did not thin
 
 So outside the exam the free check found about half of the traps, most of them in rental and job contracts and few in loans. It is a first look, and the page says so; the paid review is there for the rest. After the fixes the same contracts give 115 of 115 values hidden and 34 of 45 traps, still without a false alarm; they are known contracts now, so this shows repair and not skill. On 20 sentences written after the last change, half of them traps, it found 6 of 10 and flagged none of the fair ones.
 
+**A second look.** On December 20 we wrote 12 more invented contracts ([`test/fixtures/second-look`](../test/fixtures/second-look)): four in Russian, four in Kazakh and four in English, for loans, installments, courses, rent, a job and freelance work. Each has 4 or 5 traps and as many fair clauses that look like traps, and both lists were committed before the first run. Six contracts were used to improve the rules; the other six were kept aside and run once at the end.
+
+| 12 new contracts | Traps found before | Traps found after | False alarms before | False alarms after |
+| --- | --- | --- | --- | --- |
+| 6 used for the changes | 14 of 25 | 21 of 25 | 1 of 25 | 0 of 25 |
+| 6 kept aside, run once | 15 of 24 | 18 of 24 | 1 of 24 | 1 of 24 |
+
+The one false alarm on the kept-aside six (a teacher replaced after a three-day warning) was there before the changes too. It was fixed after that run, so those six are no longer unseen. The rules now look at meaning in a few more places: who learns about a debt, a ban on working for others after the contract ends, paying every month left after leaving early, deductions without proof of fault, and a penalty capped at a share of the fee. The 9 unseen contracts above now give 35 of 45 traps, and the exam still gives 40 of 48 and 0 of 40. Still missed: a lender that may debit any account without asking, rights to the work that pass before payment, a warranty lost after a late payment and a ban on studying elsewhere. Each needs a new explanation text on the page, which this change did not touch. The kept-aside six also show misses: being on call day and night, lessons lost to illness, a card debit that can only be stopped in person, a car taken without a court (in Kazakh) and a whole loan due within 24 hours.
+
 Today's rules give 40 of 48 and 0 of 40 on the exam. It is public now ([`eval/quick-check-exam.js`](../eval/quick-check-exam.js), repeat it with `npm run eval:quick`), so later results no longer measure unseen sentences. The check shows where to look. What a clause can cost and how to change it is the work of the paid review.
 
 ## The paid AI review

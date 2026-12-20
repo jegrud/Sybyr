@@ -1,0 +1,18 @@
+FREELANCE SERVICES AGREEMENT
+Almaty, December 2, 2026
+
+Client: Northwind Media LLP, BIN 210240019944.
+Contractor: Kamila Yessenova, IIN 980227400556, email kamila.y@example.com.
+
+1. The Contractor will design a website for the Client within 30 days for a fee of 900,000 tenge.
+2. The Client may refuse to pay for the work without giving reasons if the Client is not satisfied with the result.
+3. The Client may ask for up to two rounds of changes, listed in writing within 5 days of delivery.
+4. The Client may request unlimited revisions at no extra cost until the Client approves the work.
+5. All rights to the work pass to the Client upon delivery, before any payment is made.
+6. The rights to the work pass to the Client after the fee is paid in full.
+7. For any delay the Contractor pays a penalty of 10% of the fee for each day of delay.
+8. For a delay caused by the Contractor, a penalty of 0.1% of the fee per day applies, up to 5% of the fee.
+9. The Client pays 50% in advance and 50% within 5 working days after acceptance.
+10. This Agreement is governed by the laws of the Republic of Kazakhstan.
+
+Signed: Northwind Media LLP / Kamila Yessenova
