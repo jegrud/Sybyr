@@ -24,7 +24,9 @@ Open https://sybyr.onrender.com. The coins are free test coins. The free host fa
    **With a wallet**, such as [Zingo PC](https://github.com/zingolabs/zingo-pc), choose *Wallet → Pay URI* and paste *Everything in one link*. Free coins: [fauzec.com](https://fauzec.com) or [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev).
 4. The review usually appears one to two minutes later, with what it cost us. Now and then the test network makes no block for a few minutes; the page says so, and nothing is lost. Copy *Your spare key* from under it, or take the memo from your wallet, then open the site in another browser and paste it under *Already paid?*: the memo is the key.
 
-In a hurry? *See a finished review* shows what the AI said about our example earlier, with nothing sent or paid.
+In a hurry? https://sybyr.onrender.com/?example=en shows what the AI said about our example earlier, with nothing sent or paid.
+
+The AI behind the site can be unreachable, as it was early on December 20. The page then says so before you pay, the server asks two other models and keeps trying, and a paid order is not lost.
 
 [`npm run dev`](#quick-look-simulated) shows the same on your computer with a simulated payment. `/api/info` on the live site names the commit it runs.
 
@@ -80,7 +82,7 @@ Encryption does not protect the text from our server after the payment, because 
 | [ZIP 321](https://zips.z.cash/zip-0321) | Payment link and QR code with amount and memo |
 | [ZIP 302](https://zips.z.cash/zip-0302) | Text memo, one line of 50 ASCII characters. Wallets pass such memos on unchanged, according to the [Applied Zcash survey](https://appliedzcash.com/patterns/wallet-native-orders/) |
 | zec.rocks light server | Chain data for zecd, so no full node is needed |
-| [Overpay](https://overpay.com/docs/services/inference) inference API | The AI model, paid per call from prepaid credits |
+| [Overpay](https://overpay.com/docs/services/inference) inference API | The AI model, paid per call from prepaid credits. Claude Sonnet first; Claude Haiku or GPT Luna only when it cannot be reached. The page names the model that answered |
 
 **The server cannot spend the money it earns.** It runs on a copy of the merchant wallet made from the viewing key only: it can create addresses, see payments and read memos, and every attempt to send is refused by zecd. Whoever breaks into the server does not get the funds, and the seed phrase of the merchant can live on another computer. Only [automatic top-ups](#it-can-pay-for-its-own-ai) need a wallet that can spend, and the server refuses to start them without one.
 
