@@ -141,6 +141,8 @@ export class BackupAiClient {
         },
         body: JSON.stringify({ model: this.#model, messages, max_tokens: maxTokens }),
         signal,
+        // Our key must not follow a redirect to somebody else.
+        redirect: 'error',
       });
     } catch (error) {
       // Never forward upstream transport error messages: they may include URLs or headers.

@@ -55,6 +55,7 @@ export function renderEvidence(node, { order, t, kindLabel, element }) {
         element('dl', {},
           ...row('sentId', code(sent.id)),
           ...row('sentLanguage', code(sent.language)),
+          ...(sent.backup ? row('sentBackup', code('true')) : []),
           ...row('sentErase', code(sent.eraseHash)),
           ...row('sentDocument', code(ends(sent.document)), element('p', { textContent: t('sentSize', { n: sent.document.length }) })),
         ),

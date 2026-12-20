@@ -238,7 +238,10 @@ export class Worker {
       }));
     } catch (error) {
       // Backup runs only after every Overpay model refused an outage without charging.
-      const canUseBackup = Boolean(this.#backup) && error.allRefused === true && !error.unfinished && !(error.costCents > 0);
+      // It is a company the customer did not choose, so a contract goes there only with their
+      // permission. Our own example, known to the last character, needs none.
+      const permitted = order.backup === true || Boolean(this.#recorded(document));
+      const canUseBackup = Boolean(this.#backup) && permitted && error.allRefused === true && !error.unfinished && !(error.costCents > 0);
       let fallback = null;
       if (canUseBackup) {
         try {

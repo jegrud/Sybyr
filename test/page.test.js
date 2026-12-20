@@ -2907,3 +2907,53 @@ test('a photo of a contract gets advice and is never read as text', async (t) =>
   await page.waitUntil(() => page.$('alert').textContent === TEXTS.ru.errorScan, 'advice about the photo');
   assert.equal(page.$('source').value, '');
 });
+
+test('the page asks before a contract goes to the backup AI, and sends the permission only when given', async (t) => {
+  const bodies = [];
+  const info = { ...INFO, aiDown: true, aiProblem: 'upstream_unavailable', backupAi: { name: 'Acme AI', model: 'gpt-backup' } };
+  const page = await openPage(t, {
+    fetch: async (url, options = {}) => {
+      if (url === '/api/info') return json(200, info);
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      if (url === '/api/orders') {
+        bodies.push(JSON.parse(options.body));
+        return json(201, { address: `utest1${'q'.repeat(60)}`, zatoshis: '160000', network: 'test' });
+      }
+      if (url.startsWith('/api/orders/') && options.method !== 'DELETE') {
+        return json(200, { state: 'waiting', zatoshis: '160000', receivedZatoshis: '0' });
+      }
+      return json(200, { state: 'deleted' });
+    },
+  });
+  page.setManualTimers(true);
+  await page.waitUntil(() => !page.$('ai-down').hidden, 'the offer');
+  assert.ok(page.$('ai-down-text').textContent.includes('Acme AI'));
+  const own = `${SAMPLE_RU} Ещё один пункт от меня.`;
+  const order = async (tick) => {
+    page.$('source').value = own;
+    await page.$('to-review').click();
+    assert.equal(page.$('backup-consent').hidden, false);
+    assert.equal(page.$('backup-allowed').checked, false, 'never ticked beforehand, also not from the last contract');
+    assert.ok(page.$('backup-consent-text').textContent.includes('Acme AI'));
+    page.$('backup-allowed').checked = tick;
+    await page.$('to-payment').click();
+    await page.waitUntil(() => !page.$('step-pay').hidden, 'payment step');
+    return page.$('ai-down-text').textContent;
+  };
+
+  const fill = (key) => TEXTS.ru[key].replaceAll('{name}', 'Acme AI').replaceAll('{model}', 'gpt-backup');
+  assert.equal(await order(true), fill('aiBackupActive'));
+  assert.equal(bodies.at(-1).backup, true);
+  assert.equal(JSON.parse(page.storage.get('sybyr-order')).sent.backup, true, 'a lost order comes back with it');
+  assert.ok(page.$('evidence').textContent.includes(TEXTS.ru.sentBackup), 'what was sent is shown in full');
+  await page.$('cancel').click();
+
+  assert.equal(await order(false), fill('aiBackupWaits'));
+  assert.ok(!('backup' in bodies.at(-1)));
+  await page.$('cancel').click();
+
+  // Our invented example has nothing to protect, so nobody is asked.
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  assert.equal(page.$('backup-consent').hidden, true);
+});

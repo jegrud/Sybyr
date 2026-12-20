@@ -226,7 +226,7 @@ export function createApp({
   async function createOrder(request) {
     if (!allowOrder(visitor(request))) throw new HttpError(429, 'too_many_orders');
     const body = await readJson(request);
-    const { id, document, language, eraseHash, restore } = body ?? {};
+    const { id, document, language, eraseHash, restore, backup } = body ?? {};
     if (
       !isOrderId(id) ||
       typeof document !== 'string' ||
@@ -252,6 +252,7 @@ export function createApp({
     if (store.get(id)) throw new HttpError(409, 'order_exists');
     if (!store.makeRoom(MAX_STORED_ORDERS, now())) throw new HttpError(503, 'busy');
     const order = { id, createdAt, language, document, eraseHash, address, zatoshis, state: 'waiting' };
+    if (backup === true) order.backup = true; // Permission to ask the backup AI. See worker.js.
     if (restore) order.restoredAt = now();
     store.save(order);
     if (restore) onRestore(id);

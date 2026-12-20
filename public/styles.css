@@ -677,6 +677,7 @@ textarea.sheet:hover { border-color: var(--ink-soft); }
 .hide-word-row button { flex: 1 1 auto; }
 .hide-word-hint { margin: 0 0 1.25rem; font-size: .875rem; }
 #step-review .note { margin: .625rem 0 0; }
+.consent { display: flex; gap: .75rem; align-items: flex-start; max-width: 46rem; margin: 1.25rem 0 0; padding: 1rem 1.25rem; border-radius: var(--radius-field); background: var(--ground); font-size: .9375rem; line-height: 1.45; cursor: pointer; }
 
 #step-review .actions {
   position: sticky;

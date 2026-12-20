@@ -137,12 +137,12 @@ async function startServer(t, { complete, backup = null, recorded, retryMs = 5, 
     });
     return { status: response.status, body: await response.json() };
   };
-  const placeAndPay = async (text = DOCUMENT) => {
+  const placeAndPay = async (text = DOCUMENT, { permitted = true } = {}) => {
     const orderKey = createOrderKey();
     const id = await deriveOrderId(orderKey);
     const document = toBase64Url(await seal(orderKey, 'document', text));
     const eraseHash = await eraseHashOf(orderKey);
-    const created = (await request('POST', '/api/orders', { id, document, language: 'ru', eraseHash })).body;
+    const created = (await request('POST', '/api/orders', { id, document, language: 'ru', eraseHash, ...(permitted && { backup: true }) })).body;
     payments = [
       ...payments,
       {
@@ -836,5 +836,55 @@ test('page shows honest backup notices before payment, on review, in receipt, an
     assert.ok(elements.get('backup-provider-note').textContent.includes('gpt-backup-4'));
     assert.ok(elements.get('receipt-checks').children[3].textContent.includes(expectedBadge));
     assert.ok(elements.get('sees-model-text').textContent.includes('Acme AI'));
+  }
+});
+
+test('without permission a contract never reaches the backup AI, and our own example needs none', async (t) => {
+  const asked = [];
+  const backup = new BackupAiClient({
+    url: 'https://backup.example.com/v1',
+    key: 'sk-backup',
+    model: 'backup-m',
+    name: 'Acme AI',
+    fetch: async (url, options) => {
+      assert.equal(options.redirect, 'error', 'the key must not follow a redirect');
+      asked.push(JSON.parse(options.body).messages[1].content);
+      return chatReply(VALID_REVIEW);
+    },
+  });
+  const down = async () => {
+    throw Object.assign(new Error('down'), { code: 'upstream_unavailable' });
+  };
+  const saved = { ...JSON.parse(VALID_REVIEW), isContract: true, documentType: 'Аренда', model: 'recorded-m', costCents: 2.2 };
+  const server = await startServer(t, { complete: down, backup, recorded: createRecordedReviews([[DOCUMENT, saved]]) });
+
+  const mine = `${DOCUMENT} И ещё один пункт, которого нет в примере.`;
+  const refused = await server.placeAndPay(mine, { permitted: false });
+  await server.settle(refused.id, ['delayed']);
+  await new Promise((resolve) => setTimeout(resolve, 60)); // Several more tries.
+  assert.equal(asked.length, 0, 'nothing was sent without permission');
+  assert.equal(server.store.get(refused.id).state, 'delayed', 'the order waits and can be refunded');
+
+  const allowed = await server.placeAndPay(mine, { permitted: true });
+  await server.settle(allowed.id, ['done']);
+  assert.equal(asked.length, 1);
+
+  const example = await server.placeAndPay(DOCUMENT, { permitted: false });
+  await server.settle(example.id, ['done']);
+  assert.equal((await example.readReview()).provider, 'Acme AI');
+  // The waiting order would go on trying after the folder of this test is gone.
+  server.store.remove(refused.id, { byCustomer: true });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+});
+
+test('only a plain true in the order counts as permission', async (t) => {
+  const server = await startServer(t, { complete: async () => assert.fail('not paid yet') });
+  for (const backup of ['true', 1, {}, null, undefined, false]) {
+    const orderKey = createOrderKey();
+    const id = await deriveOrderId(orderKey);
+    const document = toBase64Url(await seal(orderKey, 'document', DOCUMENT));
+    const placed = await server.request('POST', '/api/orders', { id, document, language: 'ru', eraseHash: await eraseHashOf(orderKey), backup });
+    assert.equal(placed.status, 201);
+    assert.equal(server.store.get(id).backup, undefined, String(backup));
   }
 });

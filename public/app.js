@@ -247,7 +247,12 @@ function updateAiDown() {
     (currentStep === 'pay' && !order?.done && (!status || PAYABLE.has(status.state)));
   const show = Boolean(info?.aiDown && (backup ? beforePayment : currentStep === 'write' || currentStep === 'review'));
   $('ai-down').hidden = !show;
-  $('ai-down-text').textContent = backup ? t('aiBackupActive', backup) : t('aiDown');
+  // Before the order the offer, after it what the customer decided. An order opened by its
+  // memo in another browser does not say what that was.
+  const decided = currentStep === 'pay' && order?.sent;
+  const allowed = Boolean(order?.sent?.backup || order?.isExample);
+  const key = decided ? (allowed ? 'aiBackupActive' : 'aiBackupWaits') : 'aiBackupOffer';
+  $('ai-down-text').textContent = backup ? t(key, backup) : t('aiDown');
   $('ai-down-example').hidden = Boolean(backup);
   // The warning brings the same button when no backup is configured.
   $('see-example').hidden = show && !backup;
@@ -362,6 +367,11 @@ function updatePaymentButton() {
   const note = $('payment-next-note');
   note.textContent = t(isExample ? 'paymentNextDemo' : 'paymentNextOwn');
   note.dataset.tone = isExample ? 'demo' : 'own';
+  // Asked only when it matters, and never ticked beforehand.
+  const ask = Boolean(info?.aiDown && info.backupAi && redacted && redacted.text !== exampleText);
+  $('backup-consent').hidden = !ask;
+  $('backup-consent-text').textContent = ask ? t('backupConsent', info.backupAi) : '';
+  if (!ask) $('backup-allowed').checked = false;
 }
 
 function renderInfo() {
@@ -382,11 +392,8 @@ function renderInfo() {
   }
   updateAiDown();
   updatePaymentButton();
-  $('sees-model-text').textContent = info?.backupAi
-    ? info.aiDown
-      ? t('seesModelTextBackup', info.backupAi)
-      : t('seesModelTextWithBackup', info.backupAi)
-    : t('seesModelText');
+  $('sees-model-text').textContent =
+    info?.backupAi && info.aiDown ? t('seesModelTextBackup', info.backupAi) : t('seesModelText');
   const price = formatPrice(info);
   $('price-pitch').hidden = !price;
   $('price-pitch').textContent = price ? t('pricePitch', { price }) : '';
@@ -534,6 +541,7 @@ function openReview() {
   extraTerms = [];
   keep = [];
   $('hide-word').value = '';
+  $('backup-allowed').checked = false; // Permission is for one contract.
   // Asked anew each time: the AI may have gone down or come back since.
   loadInfo();
   quickFindings = quickCheck(text);
@@ -709,6 +717,7 @@ async function createOrder() {
   const { text, entries } = redacted;
   const rawSource = $('source').value.trim();
   const isExample = text === exampleText;
+  const backup = !$('backup-consent').hidden && $('backup-allowed').checked;
   $('to-payment').disabled = true;
   try {
     const key = createOrderKey();
@@ -718,6 +727,7 @@ async function createOrder() {
       document: toBase64Url(await seal(key, 'document', text)),
       language,
       eraseHash: await fingerprint(await deriveErasePassword(key)),
+      ...(backup && { backup }),
     };
     if (signal.aborted) return;
     const created = await placeOrder(sent, signal);
