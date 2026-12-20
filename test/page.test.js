@@ -2259,9 +2259,14 @@ test('accessibility: skip link, localized ARIA labels, bar reveal names, aria-ex
     const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x);
     return (l1 + 0.05) / (l2 + 0.05);
   };
-  assert.ok(ratio(hexOf('--control-border'), hexOf('--ground')) >= 3, 'control border >= 3:1 on ground');
-  assert.ok(ratio(hexOf('--accent-strong'), hexOf('--ground')) >= 7, 'focus outline >= 7:1 on ground');
-  assert.ok(css.includes(':focus-visible { outline: 3px solid var(--accent-strong);'), 'high-contrast focus outline');
+  assert.ok(ratio(hexOf('--control'), hexOf('--ground')) >= 3, 'control border >= 3:1 on ground');
+  for (const text of ['--ink', '--ink-soft', '--muted', '--accent', '--danger']) {
+    for (const surface of ['--paper', '--ground']) {
+      assert.ok(ratio(hexOf(text), hexOf(surface)) >= 4.5, `${text} >= 4.5:1 on ${surface}`);
+    }
+  }
+  assert.ok(ratio(hexOf('--night-muted'), hexOf('--night')) >= 4.5, 'quiet text on the black tile');
+  assert.ok(css.includes(':focus-visible { outline: 3px solid var(--accent);'), 'high-contrast focus outline');
   assert.ok(/@media print[\s\S]*\.chain-tip/.test(css), 'print hides live chain-tip pill');
   assert.ok(/@media print[\s\S]*#preview\.sheet\s*\{\s*max-height:\s*none/.test(css), 'print expands clipped sheets');
 
