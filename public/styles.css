@@ -324,6 +324,20 @@ summary { width: fit-content; color: var(--accent); font-weight: 620; cursor: po
 .alert { margin: 1rem 0 0; padding: .7rem 1rem; border: 1px solid var(--danger); border-left: 4px solid var(--danger); border-radius: .4375rem; background: var(--paper); color: var(--danger); }
 .alert.calm { border-color: var(--accent); border-left-color: var(--accent); color: var(--ink); }
 
+.quick-check {
+  margin: .625rem 0 0;
+  padding: .55rem .875rem;
+  border: 1px solid var(--line);
+  border-radius: .4375rem;
+  background: var(--paper);
+}
+.quick-check[data-highlight="true"] { border-color: var(--accent); background: var(--accent-tint); }
+.quick-check > p { margin: .5rem 0 .625rem; }
+.quick-list { margin: 0; padding: 0; list-style: none; }
+.quick-list li { padding: .5rem 0; border-top: 1px solid var(--line-soft); }
+.quick-reason { display: block; font-size: .9375rem; color: var(--ink); }
+.quick-quote { margin: .25rem 0 0; padding-left: .625rem; border-left: 3px solid var(--gold); color: var(--muted); font: .96875rem/1.45 var(--sheet-font); }
+
 .status { margin: .5rem 0 .875rem; padding: .875rem 1rem; border-radius: .4375rem; background: var(--ink); color: #fff; font-weight: 550; }
 .status[data-tone="problem"] { background: var(--danger); }
 .status[data-tone="good"] { background: var(--accent); }

@@ -19,6 +19,7 @@ import {
   unseal,
 } from './shared/envelope.js';
 import { countKinds, extractAccessKey, inspectAccessKey } from './shared/evidence.js';
+import { quickCheck } from './shared/quick-check.js';
 import { redact, restore } from './shared/redact.js';
 import { formatReport } from './shared/report.js';
 import { buildPaymentUri, classifyAddress, formatZec } from './shared/zip321.js';
@@ -51,6 +52,7 @@ let info = null;
 let extraTerms = [];
 let keep = [];
 let redacted = null;
+let quickFindings = [];
 // { id, key, entries, sent, address, zatoshis, network }, and a ticket where the
 // server may lose its disk. `sent` is the request that created it. An order opened with a memo
 // has no address and no entries: they existed only in the tab that was closed.
@@ -170,7 +172,10 @@ function setLanguage(next) {
   updateRecoverPreview();
   updateRefundHint();
   if (shownAlert) $('alert').textContent = t(shownAlert.key, shownAlert.values);
-  if (redacted) renderPreview();
+  if (redacted) {
+    renderPreview();
+    renderQuickCheck();
+  }
   if (order && !review) renderPayment();
   if (status) renderStatus();
   if (review) renderReview();
@@ -225,6 +230,7 @@ function renderInfo() {
     sum: ((funding?.toppedUpCents ?? 0) / 100).toFixed(2),
   });
   renderEconomics();
+  if (redacted) renderQuickCheck();
 }
 
 function renderEconomics() {
@@ -321,8 +327,30 @@ function openReview() {
   $('hide-word').value = '';
   // Asked anew each time: the AI may have gone down or come back since.
   loadInfo();
+  quickFindings = quickCheck(text);
+  $('quick-check').open = false;
   renderPreview();
+  renderQuickCheck();
   return showStep('review');
+}
+
+function renderQuickCheck() {
+  const box = $('quick-check');
+  box.hidden = false;
+  box.dataset.highlight = info?.aiDown && quickFindings.length > 0 ? 'true' : 'false';
+  $('quick-summary').textContent =
+    quickFindings.length > 0 ? t('quickFound', { n: quickFindings.length }) : t('quickNone');
+  const reasons = TEXTS[language].quickReasons;
+  $('quick-list').replaceChildren(
+    ...quickFindings.map(({ id, quote }) =>
+      element(
+        'li',
+        {},
+        element('strong', { className: 'quick-reason', textContent: reasons[id] ?? id }),
+        element('blockquote', { className: 'quick-quote', textContent: quote }),
+      ),
+    ),
+  );
 }
 
 function renderPreview() {
@@ -538,12 +566,14 @@ function copyField(label, value, shown = value, className = '') {
 }
 
 // Everything on the page that holds the key or text of an order.
-const ORDER_PARTS = ['qr', 'fields', 'evidence', 'report', 'letter', 'preview', 'backup-key', 'proof', 'receipt-checks'];
+const ORDER_PARTS = ['qr', 'fields', 'evidence', 'report', 'letter', 'preview', 'backup-key', 'proof', 'receipt-checks', 'quick-list'];
 
 function clearOrder() {
   for (const id of ORDER_PARTS) $(id).replaceChildren();
   $('evidence').hidden = true;
   $('evidence').open = false;
+  $('quick-check').hidden = true;
+  $('quick-check').open = false;
   $('receipt').hidden = true;
   $('proof').hidden = true;
   $('cost').hidden = true;
@@ -1037,6 +1067,7 @@ async function discard() {
   activeSeverity = null;
   status = null;
   redacted = null;
+  quickFindings = [];
   sessionStorage.removeItem(SAVED_ORDER);
   $('source').value = '';
   updateLiveRedact();

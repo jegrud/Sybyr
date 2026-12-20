@@ -1369,6 +1369,30 @@ test('reloading a completed order opens step 4 directly without flashing step 3,
   await reloaded.waitUntil(() => !reloaded.$('step-result').hidden, 'step 4 opened');
 });
 
+test('step 2 runs the offline quick check locally, translates reasons, and highlights when AI is down', async (t) => {
+  const page = await openPage(t, {
+    fetch: async (url) => {
+      if (url === '/api/info') return json(200, { ...INFO, aiDown: true });
+      if (url === '/samples/rental-ru.txt') return new Response(SAMPLE_RU, { status: 200 });
+      return json(404, { error: 'not_found' });
+    },
+  });
+
+  await page.$('use-example').click();
+  await page.$('to-review').click();
+  await page.waitUntil(() => !page.$('quick-check').hidden, 'quick-check box');
+  assert.equal(page.$('quick-check').open, false, 'stays collapsed so step 2 stays short');
+  assert.equal(page.$('quick-check').dataset.highlight, 'true');
+  assert.ok(page.$('quick-summary').textContent.includes('7'));
+  assert.equal(page.$('quick-list').children.length, 7);
+
+  // Language switch re-translates both summary and per-finding reasons.
+  await page.languageButton('en').click();
+  assert.ok(page.$('quick-summary').textContent.includes('Quick check without AI'));
+  await page.languageButton('kk').click();
+  assert.ok(page.$('quick-summary').textContent.includes('ЖИ-сыз жылдам тексеру'));
+});
+
 test('leaving step 1 while the example is still loading does not lock its buttons', async (t) => {
   const waiting = [];
   const page = await openPage(t, {
