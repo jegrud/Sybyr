@@ -246,7 +246,7 @@ function renderInfo() {
     sum: ((funding?.toppedUpCents ?? 0) / 100).toFixed(2),
   });
   renderEconomics();
-  if (redacted) renderQuickCheck();
+  if (!$('quick-check').hidden) renderQuickCheck();
 }
 
 function renderEconomics() {
@@ -312,6 +312,11 @@ function updateLiveRedact() {
   if (text.length < MIN_CHARS) {
     node.hidden = true;
     node.textContent = '';
+    quickFindings = [];
+    $('quick-check').hidden = true;
+    $('quick-check').open = false;
+    $('quick-list').replaceChildren();
+    $('review-quick-note').hidden = true;
     return;
   }
   const max = info?.maxDocumentChars ?? 60_000;
@@ -319,6 +324,11 @@ function updateLiveRedact() {
     node.dataset.tone = 'warn';
     node.textContent = t('errorLong', { max });
     node.hidden = false;
+    quickFindings = [];
+    $('quick-check').hidden = true;
+    $('quick-check').open = false;
+    $('quick-list').replaceChildren();
+    $('review-quick-note').hidden = true;
     return;
   }
   const { entries } = redact(text);
@@ -331,6 +341,8 @@ function updateLiveRedact() {
     node.textContent = t('liveRedactNone');
   }
   node.hidden = false;
+  quickFindings = quickCheck(text);
+  renderQuickCheck();
 }
 
 function openReview() {
@@ -344,7 +356,6 @@ function openReview() {
   // Asked anew each time: the AI may have gone down or come back since.
   loadInfo();
   quickFindings = quickCheck(text);
-  $('quick-check').open = false;
   renderPreview();
   renderQuickCheck();
   return showStep('review');
@@ -367,6 +378,9 @@ function renderQuickCheck() {
       ),
     ),
   );
+  const note = $('review-quick-note');
+  note.hidden = quickFindings.length === 0;
+  note.textContent = quickFindings.length > 0 ? t('reviewQuickNote', { n: quickFindings.length }) : '';
 }
 
 function renderPreview() {
@@ -593,6 +607,8 @@ function clearOrder() {
   $('evidence').open = false;
   $('quick-check').hidden = true;
   $('quick-check').open = false;
+  $('review-quick-note').hidden = true;
+  $('review-quick-note').textContent = '';
   $('pay-journal').hidden = true;
   $('result-journal').hidden = true;
   $('receipt').hidden = true;

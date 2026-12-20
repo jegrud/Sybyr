@@ -121,6 +121,11 @@
         <textarea id="source" class="sheet" spellcheck="false" autocomplete="off"
           data-i18n-placeholder="placeholder" data-i18n-label="step1"></textarea>
         <p id="live-redact" class="live-redact" role="status" aria-live="polite" hidden></p>
+        <details id="quick-check" class="quick-check" hidden>
+          <summary id="quick-summary"></summary>
+          <p class="note" data-i18n="quickNote"></p>
+          <ul id="quick-list" class="quick-list"></ul>
+        </details>
         <div class="actions">
           <button type="button" class="primary" id="to-review" data-i18n="toReview"></button>
           <button type="button" id="open-file" data-i18n="openFile"></button>
@@ -159,11 +164,7 @@
         </div>
         <div id="preview" class="sheet"></div>
         <p class="note" data-i18n="reviewWarning"></p>
-        <details id="quick-check" class="quick-check" hidden>
-          <summary id="quick-summary"></summary>
-          <p class="note" data-i18n="quickNote"></p>
-          <ul id="quick-list" class="quick-list"></ul>
-        </details>
+        <p id="review-quick-note" class="note review-quick-note" hidden></p>
         <div class="actions">
           <button type="button" class="primary" id="to-payment"></button>
           <button type="button" id="back" data-i18n="back"></button>
@@ -294,6 +295,26 @@
               <li data-i18n="compareSybyr3"></li>
             </ul>
           </article>
+        </div>
+        <div class="facts" id="facts">
+          <h3 data-i18n="factsTitle"></h3>
+          <div class="facts-grid">
+            <article class="fact-card">
+              <p data-i18n="fact1"></p>
+              <p class="fact-sources">
+                <span data-i18n="factSources"></span>:
+                <a href="https://en.orda.kz/data-leak-exposes-personal-information-of-over-16-million-kazakhstanis-6908/" target="_blank" rel="noreferrer">Orda.kz</a>,
+                <a href="https://en.tengrinews.kz/kazakhstan_news/minister-of-digital-development-commented-on-data-leak-of-16-268336" target="_blank" rel="noreferrer">Tengrinews.kz</a>
+              </p>
+            </article>
+            <article class="fact-card">
+              <p data-i18n="fact2"></p>
+              <p class="fact-sources">
+                <span data-i18n="factSource"></span>:
+                <a href="https://www.helpnetsecurity.com/2025/08/05/genai-sensitive-data-exposure/" target="_blank" rel="noreferrer">Help Net Security</a>
+              </p>
+            </article>
+          </div>
         </div>
       </section>
 

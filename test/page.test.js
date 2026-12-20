@@ -1395,7 +1395,7 @@ test('reloading a completed order opens step 4 directly without flashing step 3,
   await reloaded.waitUntil(() => !reloaded.$('step-result').hidden, 'step 4 opened');
 });
 
-test('step 2 runs the offline quick check locally, translates reasons, and highlights when AI is down', async (t) => {
+test('step 1 runs the offline quick check immediately, translates reasons, and step 2 shows a short summary', async (t) => {
   const page = await openPage(t, {
     fetch: async (url) => {
       if (url === '/api/info') return json(200, { ...INFO, aiDown: true });
@@ -1404,10 +1404,11 @@ test('step 2 runs the offline quick check locally, translates reasons, and highl
     },
   });
 
+  // Step 1: pasting or inserting the example immediately triggers the free quick check.
   await page.$('use-example').click();
-  await page.$('to-review').click();
-  await page.waitUntil(() => !page.$('quick-check').hidden, 'quick-check box');
-  assert.equal(page.$('quick-check').open, false, 'stays collapsed so step 2 stays short');
+  await page.waitUntil(() => !page.$('quick-check').hidden, 'step 1 quick-check box');
+  assert.equal(page.$('step-write').hidden, false, 'quick check appears already on step 1');
+  assert.equal(page.$('quick-check').open, false, 'stays collapsed so step 1 stays compact');
   assert.equal(page.$('quick-check').dataset.highlight, 'true');
   assert.ok(page.$('quick-summary').textContent.includes('7'));
   assert.equal(page.$('quick-list').children.length, 7);
@@ -1417,6 +1418,18 @@ test('step 2 runs the offline quick check locally, translates reasons, and highl
   assert.ok(page.$('quick-summary').textContent.includes('Quick check without AI'));
   await page.languageButton('kk').click();
   assert.ok(page.$('quick-summary').textContent.includes('ЖИ-сыз жылдам тексеру'));
+
+  // Step 2: shows only a short summary note instead of repeating the whole quick-check box.
+  await page.languageButton('ru').click();
+  await page.$('to-review').click();
+  assert.equal(page.$('step-review').hidden, false);
+  assert.equal(page.$('review-quick-note').hidden, false);
+  assert.ok(page.$('review-quick-note').textContent.includes('7'));
+
+  // Header tagline does not duplicate the whisper kicker.
+  assert.ok(!TEXTS.ru.tagline.includes('шёпот'));
+  assert.ok(!TEXTS.en.tagline.toLowerCase().includes('whisper'));
+  assert.equal(page.$('facts').hidden, false);
 });
 
 test('leaving step 1 while the example is still loading does not lock its buttons', async (t) => {
