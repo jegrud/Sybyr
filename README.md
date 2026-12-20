@@ -21,10 +21,11 @@
 | | |
 | --- | --- |
 | **Attack it yourself** | On the site, under *Try to cheat us*, one button makes your own browser place a real order on the live server and try to break it in eight ways: open it with another key, read it without paying, delete it as a stranger and so on. Nothing to install or pay |
-| **Real shielded payments** | More than 25 orders paid on testnet, from an ordinary wallet ([`d016f66521ca280d…`](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6)) and from ours. The memo of each carried the key |
+| **Real shielded payments** | More than 25 orders paid on testnet, from an ordinary wallet ([`d016f66521ca280d…`](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6)) and from ours. The memo of each carried the key. `npm run verify:chain` asks a public server that is not ours about every payment named here and finds no transparent input or output: the chain shows no address and no amount |
+| **Failures are handled** | [Twenty things that can break](docs/failures.md), from a payment in parts to a wiped disk: what happens, and the test that proves it. Where the protection is incomplete, it says so |
 | **A real AI, bought from Overpay** | 33 of 33 planted traps found in [8 contracts](eval/results.md), for 0.6 to 3.2 cents a review |
 | **It can pay for its AI itself** | Rehearsed with real test coins and a restart in the middle: [`fa2bb4bd2422b6f2…`](https://testnet.zcashexplorer.app/transactions/fa2bb4bd2422b6f23d352a035bec41480083c37e58c73259a03adcfac99d1e82), see [Business](#8-business) |
-| **Personal data stays home** | [Measured](#6-testing) on 22 invented contracts in three languages, with the misses written down |
+| **Personal data stays home** | [Measured](#6-testing) on 31 invented contracts in three languages, the last 9 by somebody who had not read the rules, with the misses written down |
 | **Not proven yet** | Mainnet, real phones, and what a native speaker says about the Kazakh. See [limitations](#7-project-limitations) |
 
 ![Eight attacks on a real order, all of them blocked by the live server](docs/images/cheat.jpg)
@@ -264,6 +265,15 @@ The last row is the honest one: rules do worse on what their author did not thin
 | First rules, which had learned whole phrases by heart | 5 of 48 | 2 of 40 |
 | New rules, which look for who does what on which condition: first and only run | 40 of 48 (83%) | 1 of 40 |
 
+**And by a stranger to the rules.** On December 20 a teammate who had not read them wrote 9 more contracts, fixed the lists of values and traps first, and ran both checks once:
+
+| 9 unseen contracts | Found | Wrongly flagged |
+| --- | --- | --- |
+| Personal values hidden completely | 107 of 115 (93%), 5 more in part | 1 car model |
+| Traps found by the free check | 23 of 45 (51%) | 0 of 35 fair clauses |
+
+So outside the exam the free check finds about half of the traps, most of them in rental and job contracts and few in loans. It is a first look, and the page says so; the paid review is there for the rest. What the test found is being fixed, which makes these 9 contracts known ones from now on.
+
 The exam is public now ([`eval/quick-check-exam.js`](eval/quick-check-exam.js), repeat it with `npm run eval:quick`), so later results no longer measure unseen sentences. The check shows where to look. What a clause can cost and how to change it is the work of the paid review.
 
 **How well the review works.** We wrote 8 more contracts: 6 with 33 planted traps (job, loan, freelance, rental and course; Russian, Kazakh and English) and 2 fair ones. The list of traps was fixed before the first complete run, and the prompt was not changed afterwards.
@@ -283,6 +293,7 @@ The contracts are in [`eval/contracts.js`](eval/contracts.js), the full table is
 | --- | --- | --- |
 | `npm run check:overpay` | The Overpay key works | free |
 | `npm run try:analysis -- samples/rental-en.txt en` | The real model reviews an invented rental contract with 7 planted traps ([English](samples/rental-en.txt), [Russian](samples/rental-ru.txt), [Kazakh](samples/rental-kk.txt)). It found all 7 in every run we recorded: three in Russian, two in English, one in Kazakh. A run took 10 to 25 seconds | about 3 cents |
+| `npm run verify:chain` | The payments named here are on the chain and show no address or amount, asked from a public server without our keys | free |
 | `npm run try:payment` | Encrypts a text, forgets the key, and waits for a testnet payment whose memo brings it back | 0.001 TAZ |
 | `npm run try:topup` | The service pays for its AI on its own, with a second wallet of ours in the place of Overpay, and a restart in the middle does not make it pay twice | about 0.0015 TAZ, which stay ours |
 
