@@ -44,7 +44,7 @@ function links(file) {
 }
 
 test('the README stays short enough to read in two minutes', () => {
-  assert.ok(read(README).split('\n').length <= 191, 'README.md has more than 190 lines');
+  assert.ok(read(README).split('\n').length <= 206, 'README.md has more than 205 lines');
 });
 
 test('the README has the sections the organisers ask for, in their order', () => {

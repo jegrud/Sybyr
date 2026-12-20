@@ -14,6 +14,7 @@
 | --- | --- |
 | **Attack it yourself** | On the site, under *Try to cheat us*, one button makes your own browser place a real order on the live server and try to break it in nine ways: open it with another key, read it without paying, delete it as a stranger, open a recording of the upload with the memo alone and so on. Nothing to install or pay |
 | **Real shielded payments** | More than 25 orders paid on testnet, from an ordinary wallet ([`d016f66521ca280d…`](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6)) and from ours. The memo of each carried the key. `npm run verify:chain` asks a public server that is not ours about every payment named here and finds no transparent input or output: the chain shows no address and no amount. Four checks you can do yourself: [docs/zcash.md](docs/zcash.md#check-it-yourself) |
+| **Attackers are named** | [The threat model](docs/threat-model.md): who could hurt a customer, what stops them, the test that proves it and what is left open |
 | **Failures are handled** | [Twenty things that can break](docs/failures.md), from a payment in parts to a wiped disk: what happens, and the test that proves it. Where the protection is incomplete, it says so |
 | **A real AI, bought from Overpay** | 33 of 33 planted traps found in [8 contracts](eval/results.md), for 0.6 to 3.2 cents a review |
 | **It can pay for its AI itself** | Rehearsed with real test coins and a restart in the middle: [`fa2bb4bd2422b6f2…`](https://testnet.zcashexplorer.app/transactions/fa2bb4bd2422b6f23d352a035bec41480083c37e58c73259a03adcfac99d1e82), see [Business](#8-business) |
@@ -44,7 +45,18 @@ Open https://sybyr.onrender.com. The coins are free test coins. The free host ma
 3. **No testnet wallet?** Press *Pay from our wallet*. A real testnet transaction with the key in its memo goes out, and the server treats it like any other payment. This works only with our unchanged example, because here the key passes through our server first.
    **With a wallet**, such as [Zingo PC](https://github.com/zingolabs/zingo-pc), choose *Wallet → Pay URI* and paste *Everything in one link*. Free coins: [faucet.testnet.valargroup.dev](https://faucet.testnet.valargroup.dev). On December 20 the other known faucet, fauzec.com, sent coins on an old branch of the test network, where they cannot be spent here.
 4. The review usually appears one to two minutes later, with what it cost us. Now and then the test network makes no block for a few minutes; the page says so, and nothing is lost. Copy *Your spare key* from under it, or take the memo from your wallet, then open the site in another browser and paste it under *Already paid?*: the memo is the key.
-In a hurry? https://sybyr.onrender.com/?example=en shows what the AI said about our example earlier, with nothing sent or paid. `?lang=kk` or `?lang=ru` opens the site in Kazakh or Russian. `npm run check:site` attacks a real order on the live site from a separate program, the way the button under *Try to cheat us* does from the page.
+
+**Only one minute?**
+
+| Open or press | What it shows |
+| --- | --- |
+| https://sybyr.onrender.com/?example=en | A finished review, with nothing sent or paid |
+| *Change 1 letter* on the first screen, on the tab *Server* | What our server sees before the payment, computed in your browser |
+| *Start the attack* under *Try to cheat us* | Nine attacks on a real order, answered by the live server |
+| [One of our payments](https://testnet.zcashexplorer.app/transactions/d016f66521ca280d4136919decc2b33897cbc6c632c5fd2dfd17aef16d99a5d6) in a public explorer | No address, no amount, no memo |
+| `npm run check:site`, `npm run verify:chain` | The same from separate programs, which need no trust in our page |
+
+`?lang=kk` or `?lang=ru` opens the site in Kazakh or Russian.
 
 The AI behind the site can be unreachable: for most of December 20 inference at Overpay refused every model, for other teams too, and came back in the evening. The page then says so before you pay, and the server tries three models and keeps trying, so a paid order is not lost. Our own example can still be followed to the end with the review the AI wrote about it on December 19, shown with that date ([`src/server/recorded.js`](src/server/recorded.js)). Any other contract waits for the live AI. The host can also name a backup service ([`src/server/backup-ai.js`](src/server/backup-ai.js)): our example goes there right away, any other contract only if its owner ticks a box, and the page and the review say which service it was.
 
