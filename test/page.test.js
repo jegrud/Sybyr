@@ -9,6 +9,8 @@ import { test } from 'node:test';
 
 import { TEXTS } from '../public/i18n.js';
 import { buildMemo, createOrderKey, deriveOrderId, seal, toBase64Url } from '../src/shared/envelope.js';
+import { redact } from '../src/shared/redact.js';
+import { decodeShareFragment } from '../src/shared/share.js';
 import { buildPaymentUri } from '../src/shared/zip321.js';
 
 // The server maps /shared/ and /vendor/ onto other folders (see folders.js).
@@ -1746,6 +1748,9 @@ test('blocked sessionStorage never crashes the page and warns honestly on step 3
 
 test('share panel creates a zero-server #share link with redacted names by default and opens it cleanly', async (t) => {
   const sampleReview = JSON.parse(readFileSync(new URL('../samples/review-ru.json', import.meta.url), 'utf8'));
+  // The AI may mention a hidden person by the placeholder it was given.
+  sampleReview.summary = `[ИМЯ_1] рискует депозитом. ${sampleReview.summary}`;
+  const person = redact(SAMPLE_RU.trim()).entries.find(({ token }) => token === '[ИМЯ_1]').value;
   const page = await openPage(t, {
     search: '?example=ru',
     fetch: async (url) => {
@@ -1776,6 +1781,18 @@ test('share panel creates a zero-server #share link with redacted names by defau
   const lengthNode = findById(page.$('share'), 'share-length');
   const namesToggle = findById(page.$('share'), 'share-include-names');
   assert.equal(namesToggle.checked, false, 'personal names must be hidden by default');
+  // What counts is inside the link.
+  const inside = async () => JSON.stringify(await decodeShareFragment(urlNode.value.slice(urlNode.value.indexOf('#'))));
+  assert.ok(page.$('report').textContent.includes(person), 'the owner sees the name');
+  assert.ok(!(await inside()).includes(person), 'the link does not');
+  const closed = urlNode.value;
+  namesToggle.checked = true;
+  await namesToggle.dispatch('change');
+  await page.waitUntil(() => urlNode.value !== closed, 'a link with names');
+  assert.ok((await inside()).includes(person), 'only after the owner opened it');
+  namesToggle.checked = false;
+  await namesToggle.dispatch('change');
+  await page.waitUntil(() => urlNode.value === closed, 'the first link again');
   assert.equal(lengthNode.dataset.tone, 'good');
   const fullShareUrl = urlNode.value;
   assert.ok(fullShareUrl.includes('#share=z.'));

@@ -49,6 +49,8 @@ The AI behind the site can be unreachable, as it was early on December 20. The p
 
 **What comes out.** You paste the contract or open a .pdf, .docx or .txt file, and it never leaves the browser as it is. The review lists the dangerous clauses, and from the ones you tick the page writes a polite letter to the other side, in Russian, Kazakh or English. The stored contract is erased right after the review, the encrypted answer after a day or when you press *Delete*.
 
+**You decide who else gets access.** *Share with someone* makes a link with only the findings you tick, for a lawyer or a parent. The review is inside the link, after the `#`, a part that browsers do not send to servers: ours stores nothing and learns nothing. Hidden names stay hidden unless you open them. Whoever has the link can read it, the messenger that carries it included, and the page says so.
+
 Each finding quotes the contract, says what it can cost you, and suggests a better wording. **A finding whose quote is not really in the contract is thrown away**, so the AI cannot point at a clause that does not exist. What it says about a real clause is still an opinion and can be wrong.
 
 ## 3. Zcash integration

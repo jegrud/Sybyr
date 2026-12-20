@@ -1114,7 +1114,8 @@ function renderReportBody() {
 function renderSharePanel() {
   renderShare($('share'), {
     review,
-    hasHiddenNames: Boolean(order?.entries?.length),
+    // Only when the review mentions some of the hidden values at all.
+    hasHiddenNames: (order?.entries ?? []).some(({ token }) => JSON.stringify(review).includes(token)),
     showRedacted,
     showRestored,
     language,
