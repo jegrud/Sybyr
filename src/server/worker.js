@@ -55,14 +55,16 @@ export class Worker {
   #retryMs;
   #log;
   #now;
+  #recorded;
   #active = new Map();
   // The code of the last outage, such as 'upstream_unavailable', null when the AI answered,
   // and undefined until we have heard anything: a fresh start must not claim that all is well.
   #aiProblem;
   #heard = 0; // How often an order has told us something about the AI.
 
-  constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log, now = Date.now, readRefund }) {
+  constructor({ store, wallet, client, minConfirmations, retryMs = 5_000, log = console.log, now = Date.now, readRefund, recorded = () => null }) {
     this.#store = store;
+    this.#recorded = recorded;
     this.#client = client;
     this.#retryMs = retryMs;
     this.#log = log;
@@ -151,8 +153,7 @@ export class Worker {
       if (!order || FINAL.has(order.state)) return; // Deleted or settled (such as refunded) meanwhile.
       const run = order.run ?? 1;
       try {
-        await this.#answer(order, orderKey, run);
-        this.#hearAi(null);
+        this.#hearAi(await this.#answer(order, orderKey, run));
         return;
       } catch (error) {
         // Only the error code is logged: messages could quote the document.
@@ -193,6 +194,7 @@ export class Worker {
     }
   }
 
+  // Returns the outage it had to work around, or null when the AI really answered.
   async #answer(order, orderKey, run) {
     let document;
     try {
@@ -202,12 +204,19 @@ export class Worker {
     }
     // The run number is part of the payment key at Overpay: repeating a run
     // after a crash returns the same paid call, a new run buys a new one.
+    let outage = null;
     const { costCents, ...review } = await analyzeContract({
       client: this.#client,
       document,
       language: order.language,
       orderId: await callName(order.id, run),
       taken: order.taken,
+    }).catch((error) => {
+      // Only for our own example, and marked with its date. See recorded.js.
+      const earlier = OUTAGES.has(error.code) && !error.unfinished ? this.#recorded(document) : null;
+      if (!earlier) throw error;
+      outage = error.code;
+      return { ...earlier, costCents: error.costCents ?? 0 };
     });
     const spentCents = (order.spentCents ?? 0) + costCents;
     // The customer sees what the review cost us, so the price can be judged.
@@ -217,7 +226,9 @@ export class Worker {
     const latest = this.#store.get(order.id);
     if (latest && !FINAL.has(latest.state) && this.#store.update(order.id, done)) {
       const zatoshis = order.receivedZatoshis ?? order.zatoshis;
-      this.#store.recordCompleted({ zatoshis, costCents: spentCents });
+      // The totals on the page speak of reviews the AI wrote, not of repeated ones.
+      if (!outage) this.#store.recordCompleted({ zatoshis, costCents: spentCents });
     }
+    return outage;
   }
 }

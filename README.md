@@ -43,7 +43,7 @@ Open https://sybyr.onrender.com. The coins are free test coins. The free host ma
 
 In a hurry? https://sybyr.onrender.com/?example=en shows what the AI said about our example earlier, with nothing sent or paid.
 
-The AI behind the site can be unreachable, as it was for hours on December 20. The page then says so before you pay, the server asks two other models and keeps trying, and a paid order is not lost.
+The AI behind the site can be unreachable: on December 20 inference at Overpay refused every model, for other teams too. The page then says so before you pay, and the server tries three models and keeps trying, so a paid order is not lost. Our own example can still be followed to the end: after the real payment it gets the review that the AI wrote about it on December 19, with that date next to it ([`src/server/recorded.js`](src/server/recorded.js)). Any other contract waits for the live AI.
 
 **Do not trust our page?** The button under *Try to cheat us* runs in that page. `npm run check:site` is a second customer, a separate program that shares nothing with the page but the encryption and the hiding rules. It makes its own key, places an order on the live site, tries what nobody should be able to do, such as opening it with another key or deleting it without the password, and cleans up. With `-- --pay` it also has the demo wallet pay for real and opens the review itself.
 
@@ -322,7 +322,7 @@ In Zingo, choose *Wallet → Pay URI* and paste the link from *Everything in one
 - AI can be wrong. The page says so and recommends a lawyer before an important signature.
 - Smaller ones: the size of the ciphertext shows how long the contract is; a light server operator sees when our wallet fetches a transaction; the hidden data lives in one browser tab only; zecd 0.11.0-rc1 is a release candidate, the first version that can send since network upgrade NU8.
 
-**Simulated:** `npm run dev`, the automated tests, and automatic top-ups on testnet. Everything else in `npm start` uses the real wallet, network and model.
+**Simulated:** `npm run dev`, the automated tests, and automatic top-ups on testnet. **Recorded:** the review of our own example while no model can be reached, marked with its date. Everything else in `npm start` uses the real wallet, network and model.
 
 ## 8. Business
 

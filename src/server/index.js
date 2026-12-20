@@ -11,6 +11,7 @@ import { OrderStore } from './orders.js';
 import { OverpayClient } from './overpay.js';
 import { PayerWallet } from './payer-wallet.js';
 import { PriceFeed, TESTNET_ESTIMATE } from './price.js';
+import { createRecordedReviews } from './recorded.js';
 import { createRefundMarks, Refunder } from './refunds.js';
 import { readSettings, Treasury } from './treasury.js';
 import { Worker } from './worker.js';
@@ -75,12 +76,16 @@ const treasury = new Treasury({
 const ticketSecret = env.TICKET_SECRET || null;
 // Only where a page can bring an order back does a refund need a mark.
 const marks = ticketSecret && createRefundMarks(ticketSecret);
+const sample = (name) => readFileSync(new URL(`../../samples/${name}`, import.meta.url), 'utf8');
 const worker = new Worker({
   store,
   wallet,
   client: overpay,
   minConfirmations: Number(env.MIN_CONFIRMATIONS ?? 1),
   readRefund: marks?.read,
+  recorded: createRecordedReviews(
+    ['ru', 'kk', 'en'].map((language) => [sample(`rental-${language}.txt`), JSON.parse(sample(`review-${language}.json`))]),
+  ),
 });
 
 // Only on testnet, and only for our own example contracts.
@@ -99,11 +104,10 @@ function createDemoWallet() {
 
 function createDemoPayer() {
   if (!demoWallet) return null;
-  const example = (name) => readFileSync(new URL(`../../samples/${name}.txt`, import.meta.url), 'utf8');
   return new DemoPayer({
     perDay: demoPerDay,
     pay: (payment) => demoWallet.pay(payment),
-    examples: ['rental-ru', 'rental-kk', 'rental-en'].map(example),
+    examples: ['rental-ru.txt', 'rental-kk.txt', 'rental-en.txt'].map(sample),
   });
 }
 

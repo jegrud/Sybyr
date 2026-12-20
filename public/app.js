@@ -1287,6 +1287,10 @@ function renderReview() {
   $('to-diff').hidden = false;
   $('recovered-note').hidden = Boolean(order.address || order.saved || order.shared);
   $('example-note').hidden = !order.saved;
+  // The AI was away, and the server gave the answer it had to our own example.
+  const recorded = /^\d{4}-\d\d-\d\d$/.test(review.recorded ?? '') ? review.recorded.split('-').reverse().join('.') : null;
+  $('recorded-note').hidden = !recorded;
+  $('recorded-note').textContent = recorded ? t('recordedNote', { date: recorded }) : '';
   const sharedNote = $('shared-note');
   sharedNote.hidden = !order.shared;
   if (order.shared) {

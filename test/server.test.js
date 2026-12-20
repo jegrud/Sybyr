@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { MODELS } from '../src/server/analyze.js';
 import { createApp, MAX_SEALED_CHARS, visitorName } from '../src/server/app.js';
 import { KEEP_MS, KEEP_PAID_MS, OrderStore } from '../src/server/orders.js';
+import { createRecordedReviews, RECORDED_ON } from '../src/server/recorded.js';
 import { PriceFeed, TESTNET_ESTIMATE, tengeToZatoshis } from '../src/server/price.js';
 import { callName, Worker } from '../src/server/worker.js';
 import {
@@ -37,7 +38,7 @@ const eraseHashOf = async (orderKey) => fingerprint(await deriveErasePassword(or
 
 // A real HTTP server and real files. The wallet, the model and the exchange
 // rate are simulated; live versions are in scripts/.
-async function start(t, { replies = [], retryMs = 0, options = {}, price, complete } = {}) {
+async function start(t, { replies = [], retryMs = 0, options = {}, price, complete, recorded } = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'sybyr-'));
   let payments = [];
   let addresses = 0;
@@ -59,7 +60,7 @@ async function start(t, { replies = [], retryMs = 0, options = {}, price, comple
   const boot = () => {
     const store = new OrderStore(directory);
     const log = (line) => logs.push(line);
-    return { store, worker: new Worker({ store, wallet, client, minConfirmations: 1, retryMs, log, now: () => Date.now() + clock.ahead }) };
+    return { store, worker: new Worker({ store, wallet, client, minConfirmations: 1, retryMs, log, now: () => Date.now() + clock.ahead, recorded }) };
   };
   const running = boot();
   const app = createApp({
@@ -887,4 +888,56 @@ test('a refund does not name its transaction to a stranger either', async (t) =>
   const ask = async (value) => (await s.request('GET', `/api/orders/${order.id}`, undefined, { Authorization: value })).body.refund.txid;
   assert.equal(await ask(`sybyr ${password}`), txid);
   assert.equal(await ask(`Sybyr ${password.toUpperCase()}`), null);
+});
+
+test('while the AI is away our own example gets its recorded review, and nobody else does', async (t) => {
+  const failure = Object.assign(new Error('x'), { code: 'upstream_unavailable' });
+  const saved = { ...JSON.parse(REVIEW), isContract: true, documentType: 'Аренда', model: 'm', costCents: 2.2 };
+  let away = true;
+  const s = await start(t, {
+    retryMs: 300,
+    recorded: createRecordedReviews([[DOCUMENT, saved]]),
+    complete: async () => {
+      if (away) throw failure;
+      return { text: REVIEW, model: 'live', chargedCents: 3 };
+    },
+  });
+  const read = async (order) => JSON.parse(await unseal(order.orderKey, 'answer', fromBase64Url((await order.look()).answer)));
+  const settle = async (order, states) => {
+    while (!states.includes(s.store.get(order.id).state)) await new Promise((resolve) => setTimeout(resolve, 5));
+  };
+
+  const example = await s.order();
+  s.pay(example);
+  await s.worker.poll();
+  await settle(example, ['done', 'delayed']);
+  assert.equal((await example.look()).state, 'done');
+  const answer = await read(example);
+  assert.deepEqual([answer.recorded, answer.model, answer.costCents, answer.findings.length], [RECORDED_ON, 'm', 0, 1]);
+  const info = (await s.request('GET', '/api/info')).body;
+  assert.equal(info.aiDown, true, 'a recorded answer must not look as if the AI were back');
+  assert.equal(info.stats.completed, 0, 'it is not counted as a review the AI wrote');
+
+  // One character more, and it is somebody's own contract.
+  const orderKey = createOrderKey();
+  const document = toBase64Url(await seal(orderKey, 'document', `${DOCUMENT}!`));
+  const own = await s.order({ id: await deriveOrderId(orderKey), document, eraseHash: await eraseHashOf(orderKey) });
+  s.pay({ orderKey, created: own.created });
+  await s.worker.poll();
+  const ownId = await deriveOrderId(orderKey);
+  await settle({ id: ownId }, ['done', 'delayed']);
+  assert.equal(s.store.get(ownId).state, 'delayed');
+
+  // With the AI back, the example is reviewed for real.
+  away = false;
+  const later = await s.order();
+  s.pay(later);
+  await s.worker.poll();
+  await settle(later, ['done', 'delayed']);
+  const live = await read(later);
+  assert.deepEqual([live.recorded, live.model], [undefined, 'live']);
+  // And the customer who had to wait gets a live one too.
+  await settle({ id: ownId }, ['done']);
+  await s.worker.idle();
+  assert.equal(s.store.stats.completed, 2);
 });

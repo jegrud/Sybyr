@@ -4,6 +4,7 @@
 export function formatReport({ review, show, t }) {
   const lines = [show(review.documentType), '', show(review.summary)];
   if (!review.isContract) lines.push('', t('notContract'));
+  if (review.recorded) lines.push('', t('recordedNote', { date: review.recorded.split('-').reverse().join('.') }));
 
   if (review.findings.length > 0) {
     const counts = ['high', 'medium', 'low']

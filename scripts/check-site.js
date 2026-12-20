@@ -159,6 +159,7 @@ async function tryOrders() {
       check('another key does not open the review', locked === null);
       const review = JSON.parse(await unseal(order.key, 'answer', fromBase64Url(now.answer)));
       check('our key does', review.findings.length > 0, `${review.findings.length} findings by ${review.model}`);
+      if (review.recorded) unchecked.push(`a fresh review: the AI is unreachable, and the site gave the one it recorded on ${review.recorded}, which it says`);
       check('every finding quotes the contract', review.findings.every(({ quote }) => plain(quote).length > 10 && plain(text).includes(plain(quote))));
     } else {
       const { aiDown } = (await api('GET', '/info')).body;
